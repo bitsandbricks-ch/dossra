@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import os
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -225,6 +226,42 @@ def test_part_of_a_number_is_no_hit(env, monkeypatch):
     assert _labels(c.get("/api/grundstuecke", params={"q": "Oberägeri 221"})) == []  # not 2210
     r = c.get("/api/grundstuecke", params={"q": "Lindenstrasse 12"}).json()
     assert _labels_json(r) == ["Oberägeri 1234"] and r["online"] is None  # a stored address needs no lookup
+
+
+def test_building_listed_twice_is_stored_once(env):
+    """The GWR answers one row per entrance (Hofgarten 3 and 5 in Altdorf are one EGID)."""
+    from dossra.core.db import session_scope
+    from dossra.core.models import ParcelBuilding
+    from dossra.modules import parcels as pc
+
+    data = _parcel("CH900000000050", "Altdorf", "UR", "55", "Hofgarten 5", "W3", 900, [1990])
+    data["buildings"].append({**data["buildings"][0], "address": "Hofgarten 3"})
+    with session_scope() as s:
+        x = pc.upsert(s, data)
+        assert [b.address for b in s.query(ParcelBuilding).filter_by(parcel_id=x.id)] == ["Hofgarten 5"]
+
+
+def test_same_parcel_looked_up_twice_at_once(env):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Parcel, ParcelBuilding
+    from dossra.modules import parcels as pc
+
+    start = Barrier(4)
+
+    def store(area):
+        with session_scope() as s:
+            start.wait(10)
+            pc.upsert(s, _parcel("CH900000000051", "Altdorf", "UR", "56", "Hofgarten 7", "W3", area, [1990, 1991]))
+            time.sleep(0.1)  # the other transactions are inserting meanwhile
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(store, [100, 200, 300, 400]))  # raises if one of them failed
+    with session_scope() as s:
+        x = s.query(Parcel).filter_by(egrid="CH900000000051").one()
+        assert s.query(ParcelBuilding).filter_by(parcel_id=x.id).count() == 2
 
 
 def test_online_off(env, monkeypatch):

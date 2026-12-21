@@ -25,6 +25,7 @@ from importlib import resources
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..core.access import EVERYONE
@@ -353,25 +354,27 @@ FORBIDDEN = {"owner", "owners", "eigentuemer", "eigentümer", "eigentum", "name_
 
 
 def upsert(s: Session, data: dict[str, Any], fetched_at: datetime | None = None) -> Parcel:
-    """Insert or update one parcel and its buildings by E-GRID. ``data`` has the Parcel fields plus ``buildings``."""
+    """Insert or update one parcel and its buildings by E-GRID. ``data`` has the Parcel fields plus ``buildings``.
+
+    Safe when two people look the same parcel up at once: ON CONFLICT DO UPDATE locks the parcel's row until the
+    transaction ends, so the second one waits and then updates what the first one stored."""
     if FORBIDDEN & {k.lower() for k in data}:
         raise ValueError("Eigentümerdaten werden nicht gespeichert.")
     egrid = str(data["egrid"]).upper()
-    x = s.scalar(select(Parcel).where(Parcel.egrid == egrid))
-    if x is None:
-        x = Parcel(egrid=egrid)
-        s.add(x)
-    for k in PARCEL_FIELDS:
-        if k in data and data[k] is not None:
-            setattr(x, k, data[k])
-    x.canton = (x.canton or "").upper()
-    x.fetched_at = fetched_at or datetime.now(UTC)
-    s.flush()
+    values = {k: data[k] for k in PARCEL_FIELDS if data.get(k) is not None}
+    if "canton" in values:
+        values["canton"] = values["canton"].upper()
+    values["fetched_at"] = fetched_at or datetime.now(UTC)
+    s.execute(insert(Parcel).values(**{"canton": "", "egrid": egrid, **values})
+              .on_conflict_do_update(index_elements=["egrid"], set_=values))
+    x = s.scalars(select(Parcel).where(Parcel.egrid == egrid).execution_options(populate_existing=True)).one()
     if "buildings" in data:
         seen = set()
         old = {b.egid: b for b in s.scalars(select(ParcelBuilding).where(ParcelBuilding.parcel_id == x.id))}
         for b in data["buildings"] or []:
             egid = int(b["egid"])
+            if egid in seen:
+                continue  # a source may list a building once per entrance
             seen.add(egid)
             y = old.get(egid) or ParcelBuilding(parcel_id=x.id, egid=egid)
             for k in BUILDING_FIELDS:
