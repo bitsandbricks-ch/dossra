@@ -1,0 +1,149 @@
+/**
+ * Calls for the Projekte pages (/api/projects*). Built on the helpers in src/api.ts.
+ *
+ * Rule from the server: a project never shows what the NAS hides. Linked folders the person cannot
+ * see come back only as a count (`hidden_folders`), and the folder picker lists only folders with
+ * files the person may open. Admins do not bypass this.
+ */
+import { del, get, patch, post, put } from '../../api';
+
+export type ProjectStatus = 'aktiv' | 'abgeschlossen' | 'archiviert';
+/** buero = everyone in the office sees it; mitglieder = only members and admins. */
+export type Visibility = 'buero' | 'mitglieder';
+/** leitung may change the project; mitarbeit and lesen may see it and search in it. */
+export type MemberRole = 'leitung' | 'mitarbeit' | 'lesen';
+
+export const STATUS_LABEL: Record<ProjectStatus, string> = {
+  aktiv: 'Aktiv',
+  abgeschlossen: 'Abgeschlossen',
+  archiviert: 'Archiviert',
+};
+
+export const ROLE_LABEL: Record<MemberRole, string> = {
+  leitung: 'Projektleitung',
+  mitarbeit: 'Mitarbeit',
+  lesen: 'Nur lesen',
+};
+
+export const VISIBILITY_LABEL: Record<Visibility, string> = {
+  buero: 'Ganzes Büro',
+  mitglieder: 'Nur Mitglieder',
+};
+
+export interface ProjectSummary {
+  id: string;
+  number: string;
+  name: string;
+  phase: string | null;
+  status: ProjectStatus;
+  municipality: string | null;
+  canton: string | null;
+  tags: string[];
+  visibility: Visibility;
+}
+
+export interface LinkedFolder {
+  id: string;
+  source_id: string;
+  source: string | null;
+  path: string;
+  /** Files in it that the signed-in person may see. */
+  files: number;
+}
+
+export interface Member {
+  user_id: string;
+  name: string;
+  email: string;
+  role: MemberRole;
+}
+
+export interface ProjectNorm {
+  id: string;
+  code: string;
+  edition: string;
+  title: string;
+  status: string;
+  note: string | null;
+}
+
+export interface ProjectAlert {
+  id: string;
+  title: string;
+  body: string | null;
+  created: string;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  address: string | null;
+  egrid: string | null;
+  description: string | null;
+  folders: LinkedFolder[];
+  /** Linked folders this person cannot see on the NAS: no name, no path, only the count. */
+  hidden_folders: number;
+  members: Member[];
+  norms: ProjectNorm[];
+  alerts: ProjectAlert[];
+  my_role: MemberRole | null;
+  can_edit: boolean;
+}
+
+/** The fields of the create and edit form. */
+export interface ProjectInput {
+  number: string;
+  name: string;
+  phase: string | null;
+  status: ProjectStatus;
+  address: string | null;
+  municipality: string | null;
+  canton: string | null;
+  egrid: string | null;
+  tags: string[];
+  visibility: Visibility;
+  description: string | null;
+}
+
+export interface FolderOptions {
+  sources: { id: string; name: string }[];
+  path: string;
+  folders: { name: string; path: string; files: number }[];
+  /** Visible files in `path` and below. */
+  files: number;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface NormOption {
+  id: string;
+  code: string;
+  edition: string;
+  title: string;
+  status: string;
+}
+
+const base = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
+
+export const listProjects = (params: { q?: string; status?: string }) => get<ProjectSummary[]>('/api/projects', params);
+export const getProject = (id: string) => get<ProjectDetail>(base(id));
+export const createProject = (body: ProjectInput) => post<ProjectSummary>('/api/projects', body);
+export const updateProject = (id: string, body: Partial<ProjectInput>) => patch<ProjectSummary>(base(id), body);
+export const deleteProject = (id: string) => del<void>(base(id));
+
+export const folderOptions = (id: string, sourceId?: string | null, path?: string) =>
+  get<FolderOptions>(`${base(id)}/folder-options`, { source_id: sourceId, path });
+export const linkFolder = (id: string, sourceId: string, path: string) =>
+  post<{ id: string; path: string }>(`${base(id)}/folders`, { source_id: sourceId, path_prefix: path });
+export const unlinkFolder = (id: string, folderId: string) => del<void>(`${base(id)}/folders/${encodeURIComponent(folderId)}`);
+
+export const listPeople = (id: string) => get<Person[]>(`${base(id)}/people`);
+export const setMember = (id: string, userId: string, role: MemberRole) => put<{ ok: boolean }>(`${base(id)}/members`, { user_id: userId, role });
+export const removeMember = (id: string, userId: string) => del<void>(`${base(id)}/members/${encodeURIComponent(userId)}`);
+
+/** The norm register (all entries; register only, never norm text). */
+export const listNorms = (q?: string) => get<NormOption[]>('/api/norms', { q });
+export const linkNorm = (id: string, normId: string, note: string | null) => put<{ ok: boolean }>(`${base(id)}/norms`, { norm_id: normId, note });
+export const unlinkNorm = (id: string, normId: string) => del<void>(`${base(id)}/norms/${encodeURIComponent(normId)}`);

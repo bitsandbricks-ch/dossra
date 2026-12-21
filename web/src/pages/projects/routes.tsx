@@ -1,15 +1,25 @@
 /**
- * Routes under the Projekte section. This folder (web/src/pages/projects/) belongs to the Projekte pages;
- * replace the placeholder with them. Paths here are relative to the section's path in App.tsx.
+ * Routes under /projekte. Paths are relative to the section's path in App.tsx.
+ *
+ *   /projekte                 list
+ *   /projekte/neu             create (admins)
+ *   /projekte/:id             detail: search in the project, folders, members, norms, alerts
+ *   /projekte/:id/bearbeiten  edit (project lead, admins)
  */
 import { Route, Routes } from 'react-router-dom';
-import { Placeholder } from '../Placeholder';
+import { NotFoundPage } from '../NotFoundPage';
+import { ProjectDetailPage } from './ProjectDetailPage';
+import { ProjectFormPage } from './ProjectFormPage';
+import { ProjectListPage } from './ProjectListPage';
 
 export default function ProjectsRoutes() {
   return (
     <Routes>
-      <Route index element={<Placeholder title="Projekte" />} />
-      <Route path="*" element={<Placeholder title="Projekte" />} />
+      <Route index element={<ProjectListPage />} />
+      <Route path="neu" element={<ProjectFormPage />} />
+      <Route path=":id" element={<ProjectDetailPage />} />
+      <Route path=":id/bearbeiten" element={<ProjectFormPage />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

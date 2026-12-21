@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from ..core.access import EVERYONE, norm_prefix
 from ..core.auth import Principal
-from ..core.models import Project, ProjectMember
+from ..core.models import Document, Project, ProjectMember, Source
 
 
 def visible_query(p: Principal):
@@ -50,3 +51,42 @@ def resolve_numbers(s: Session, p: Principal, text_: str) -> list[str]:
         if proj.number.lower() == t or proj.number.lower().startswith(t) or t in proj.name.lower():
             out.append(proj.number.lower())
     return out
+
+
+# --- linked folders: only what the person's NAS groups let them see -------------------------------------------------
+
+def like_under(prefix: str) -> str:
+    """LIKE pattern for everything below a folder. Escapes % and _ (folders like ``_Office`` are common)."""
+    esc = norm_prefix(prefix).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return esc + "/%"
+
+
+def visible_docs(p: Principal, source_id: uuid.UUID, prefix: str):
+    """Documents of one source below ``prefix`` that this person may see. Admins do not bypass the NAS groups."""
+    pre = norm_prefix(prefix)
+    q = select(Document).where(Document.source_id == source_id, Document.groups.overlap(list(p.nas_groups) + [EVERYONE]))
+    if pre:
+        q = q.where(or_(Document.rel_path.like(like_under(pre), escape="\\"), Document.rel_path == pre))
+    return q
+
+
+def visible_file_count(s: Session, p: Principal, source_id: uuid.UUID, prefix: str) -> int:
+    sub = visible_docs(p, source_id, prefix).subquery()
+    return s.scalar(select(func.count()).select_from(sub)) or 0
+
+
+def folder_options(s: Session, p: Principal, source_id: uuid.UUID, prefix: str) -> list[dict]:
+    """Subfolders directly below ``prefix`` that hold at least one file this person may see, with a file count.
+    Built from the index, not from the NAS, so a folder the person cannot see never shows up."""
+    pre = norm_prefix(prefix)
+    sub = visible_docs(p, source_id, pre).subquery()
+    rest = func.substr(sub.c.rel_path, len(pre) + 2) if pre else sub.c.rel_path
+    child = func.split_part(rest, "/", 1).label("child")
+    rows = s.execute(select(child, func.count()).where(rest.like("%/%")).group_by(child).order_by(child)).all()
+    return [{"name": name, "path": f"{pre}/{name}" if pre else name, "files": n} for name, n in rows if name]
+
+
+def visible_sources(s: Session, p: Principal) -> list[Source]:
+    """Sources with at least one file this person may see."""
+    has = select(Document.source_id).where(Document.groups.overlap(list(p.nas_groups) + [EVERYONE])).distinct()
+    return list(s.scalars(select(Source).where(Source.id.in_(has)).order_by(Source.name)))
