@@ -37,7 +37,7 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
 @router.get("/search")
 def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
            quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
-           offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=100),
+           offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
            s: Session = DB, p: Principal = Depends(principal)) -> dict:
     numbers = None
     scope = None
@@ -47,16 +47,28 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
             raise HTTPException(404, "Projekt nicht gefunden.")
         numbers, scope = [pr.number.lower()], {"id": str(pr.id), "number": pr.number, "name": pr.name}
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t))
-    r = searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers, hidden_projects=proj.hidden_numbers(s, p),
-                        ext=typ, sources=[str(x) for x in quelle or []], year=jahr, offset=offset, limit=limit)
-    ids = [uuid.UUID(h.doc_id) for h in r.hits]
-    docs = {d.id: d for d in s.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
+    for _attempt in range(3):
+        r = searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers,
+                            hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
+                            year=jahr, offset=offset, limit=limit)
+        ids = [uuid.UUID(h.doc_id) for h in r.hits]
+        docs = {d.id: d for d in s.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
+        # Files in the index that are no longer in the database (deleted, or the database was reset while the
+        # index stayed): remove them and search again, so this page and the counts are right.
+        stale = [h.doc_id for h in r.hits if uuid.UUID(h.doc_id) not in docs]
+        if not stale:
+            break
+        index = get_index()
+        for doc_id in stale:
+            index.delete_document(doc_id)
     sources = {x.id: x.name for x in s.scalars(select(Source))}
     projects = {x.number.lower(): x for x in s.scalars(proj.visible_query(p))}
     hits = []
     for h in r.hits:
         d = docs.get(uuid.UUID(h.doc_id))
-        if d is None or not may_see(p.nas_groups, d.groups):  # index and database disagree: trust the database
+        if d is None:
+            continue
+        if not may_see(p.nas_groups, d.groups):  # index and database disagree: trust the database
             continue
         pr = next((projects[n] for n in h.projects if n in projects), None)
         hits.append({

@@ -50,3 +50,24 @@ def test_files_not_read_yet_are_found_by_name_and_marked(env):
     assert [h["name"] for h in hits][-1] == "Holzelementbau_Offerte.pdf"  # below the files whose text matched
     assert hits[-1]["text_searched"] is False and hits[-1]["text_note"] == "Wird noch gelesen"
     assert all(h["text_searched"] for h in hits[:-1]) and len(hits) == 3
+
+
+def test_files_gone_from_the_database_are_cleaned_out_of_the_index(env):
+    # Mike's lab: "1'000 Treffer" but nothing on the next page. The index still held files whose database rows were
+    # gone (deleted, or the database was reset while the index stayed); the API dropped them and showed an empty page.
+    from sqlalchemy import delete
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document, DocumentPage
+    from dossra.modules.indexing import push_documents
+
+    with session_scope() as s:
+        push_documents(s, [env["konzept"], env["bericht"]])
+    with session_scope() as s:
+        s.execute(delete(DocumentPage).where(DocumentPage.document_id == env["konzept"]))
+        s.execute(delete(Document).where(Document.id == env["konzept"]))
+    client = env["as"]("mit")
+    first = client.get("/api/search", params={"q": "Holzelementbau", "limit": 1}).json()
+    assert [h["name"] for h in first["hits"]] == ["bericht.docx"]  # the stale file did not take the slot
+    again = client.get("/api/search", params={"q": "Holzelementbau"}).json()
+    assert again["documents"] == 1  # and it is gone from the counts

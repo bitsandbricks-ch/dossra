@@ -295,6 +295,13 @@ def test_files_without_text_come_after_files_with_text(tmp_path):
     assert [(h.doc_id, h.has_text) for h in hits] == [("bericht", True), ("offerte", False)]
 
 
+def test_wildcards_around_a_letter(searcher):
+    # Mike's lab: "*a*" found nothing. The query works; his account had no NAS groups, and nobody without groups
+    # sees a file (the page now says so).
+    assert len(ids(searcher, "*a*")) > 5
+    assert [h.doc_id for h in searcher.search("*a*", groups=[]).hits] == ["alle"]  # only files open to everyone
+
+
 def test_star_alone_shows_no_norms(tmp_path):
     index = SearchIndex(tmp_path)
     index.replace_many({"n1": [IndexDoc(key="norm:n1", kind="norm", doc_id="n1", title="TEST 901 Holzbau", name="TEST 901",

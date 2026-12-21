@@ -6,7 +6,7 @@
  * pages/admin/routes.tsx, pages/saved/routes.tsx. See docs/web.md.
  */
 import { BnbProvider } from '@bitsandbricks/ui';
-import { Center, Loader, MantineProvider } from '@mantine/core';
+import { Loader, MantineProvider } from '@mantine/core';
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { AuthProvider, isAdmin, useAuth } from './auth';
@@ -38,13 +38,8 @@ export function App() {
 
 function AppRoutes() {
   const { user } = useAuth();
-  if (user === undefined) {
-    return (
-      <Center h="100vh">
-        <Loader color="dark" size="sm" aria-label="Lädt" />
-      </Center>
-    );
-  }
+  // First visit in this tab: a plain page while we ask who is signed in (a spinner here flashed on every refresh).
+  if (user === undefined) return <div className="boot" aria-busy="true" />;
   if (user === null) return <LoginPage />;
   return (
     <Shell>

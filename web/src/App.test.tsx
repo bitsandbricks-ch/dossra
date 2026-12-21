@@ -44,6 +44,34 @@ describe('sign-in', () => {
   });
 });
 
+describe('search without NAS groups', () => {
+  it('tells an admin without NAS groups why nothing is found, and where to fix it', async () => {
+    mockFetch({ '/api/auth/me': { ...ME, role: 'admin', nas_groups: [] }, '/api/overview': OVERVIEW });
+    renderApp('/?q=a*');
+    expect(await screen.findByText(/keine NAS-Gruppe zugeordnet/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'System › Personen' })).toHaveAttribute('href', '/admin/personen');
+  });
+});
+
+describe('page refresh', () => {
+  it('draws the shell at once from the last known user, without a loading screen', async () => {
+    sessionStorage.setItem('dossra.me', JSON.stringify(ME));
+    let answer: (r: Response) => void = () => {};
+    mockFetch({ '/api/auth/me': () => new Promise<Response>((r) => { answer = r; }), '/api/overview': OVERVIEW });
+    renderApp();
+    expect(screen.getByRole('navigation', { name: 'Bereiche' })).toBeInTheDocument(); // before /me has answered
+    answer(new Response(JSON.stringify(ME), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  });
+
+  it('forgets the cached user when the session has ended', async () => {
+    sessionStorage.setItem('dossra.me', JSON.stringify(ME));
+    mockFetch({ '/api/auth/me': () => new Response('{}', { status: 401 }) });
+    renderApp();
+    expect(await screen.findByLabelText(/E-Mail/)).toBeInTheDocument();
+    expect(sessionStorage.getItem('dossra.me')).toBeNull();
+  });
+});
+
 describe('shell', () => {
   it('hides the System section from people who are not admins', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });

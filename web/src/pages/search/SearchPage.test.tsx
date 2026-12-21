@@ -171,6 +171,57 @@ describe('search page', () => {
     expect(within(row).getByText('Wird noch gelesen')).toBeInTheDocument();
   });
 
+  it('appends the next results with "Weitere Treffer laden" instead of replacing them', async () => {
+    const second = { ...HIT, id: 'd2', title: 'Werkplan Holzelementbau' };
+    const calls = mockFetch({
+      '/api/search': (url: URL) => (url.searchParams.get('offset') === '20'
+        ? result({ documents: 21, hits: [second], offset: 20 })
+        : result({ documents: 21 })),
+    });
+    page('/?q=Holzelementbau');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    expect(screen.getByText('1 von 21 angezeigt')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Weitere Treffer laden' }));
+    expect(await screen.findByText('Werkplan Holzelementbau')).toBeInTheDocument();
+    expect(screen.getByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument(); // still there
+    expect(calls.filter((c) => c.url.pathname === '/api/search').map((c) => c.url.searchParams.get('offset'))).toEqual(['0', '20']);
+    expect(screen.queryByRole('button', { name: 'Weitere Treffer laden' })).not.toBeInTheDocument();
+  });
+
+  it('keeps how many results were loaded in the address, so coming back shows them all again', async () => {
+    const calls = mockFetch({ '/api/search': result({ documents: 60 }) });
+    page('/?q=Holzelementbau');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    await userEvent.click(screen.getByRole('button', { name: 'Weitere Treffer laden' }));
+    expect(await screen.findByTestId('where')).toHaveTextContent('anzahl=40');
+    // Opening a result keeps the count; a new filter or search starts over.
+    await userEvent.click(screen.getByRole('button', { name: 'Brandschutzkonzept Kindergarten' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('anzahl=40');
+    expect(calls.filter((c) => c.url.pathname === '/api/search')).toHaveLength(2);
+  });
+
+  it('loads as many results as the address asks for at once', async () => {
+    const calls = mockFetch({ '/api/search': result({ documents: 60 }) });
+    page('/?q=Holzelementbau&anzahl=40');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    const first = calls.find((c) => c.url.pathname === '/api/search')!;
+    expect(first.url.searchParams.get('offset')).toBe('0');
+    expect(first.url.searchParams.get('limit')).toBe('40');
+  });
+
+  it('works with the keyboard: Tab reaches a result, Enter opens it', async () => {
+    mockFetch({ '/api/search': result({ documents: 30 }), '/api/documents/d1': new Response('{}', { status: 404 }) });
+    page('/?q=Holzelementbau');
+    const open = await screen.findByRole('button', { name: 'Brandschutzkonzept Kindergarten' });
+    let steps = 0;
+    while (document.activeElement !== open && steps++ < 40) await userEvent.tab();
+    expect(open).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByTestId('where')).toHaveTextContent('doc=d1');
+    while (document.activeElement?.textContent !== 'Weitere Treffer laden' && steps++ < 80) await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Weitere Treffer laden' })).toHaveFocus();
+  });
+
   it('opens a document on its best page with the search words marked', async () => {
     mockFetch({
       '/api/search': result(),

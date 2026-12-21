@@ -96,7 +96,7 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, o
                 <div className="doc-name">
                   {/* A real button, so the row can be opened with the keyboard too. */}
                   <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(h); }}
-                    style={{ all: 'unset', cursor: 'pointer' }}>
+                    className="link-reset">
                     {h.title || h.name}
                   </button>
                   <span className="ext">{h.ext}</span>
