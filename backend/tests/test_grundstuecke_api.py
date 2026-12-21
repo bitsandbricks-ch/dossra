@@ -38,6 +38,7 @@ def env(monkeypatch):
     from dossra.modules import parcels_online as online
 
     monkeypatch.setattr(online, "lookup", lambda query, client=None, enabled=None: None)  # never reach geo.admin.ch in tests
+    monkeypatch.setattr(online, "find_parcels", lambda query, cantons=None, client=None: ([], False))
     get_settings.cache_clear()
     reset_engine()
     reset_database(get_engine())
@@ -109,7 +110,8 @@ def test_filters(env):
     row = c.get("/api/grundstuecke", params={"q": "Hauptstrasse"}).json()["items"][0]
     assert row["year"] == 1958  # the oldest building
     opts = c.get("/api/grundstuecke/optionen").json()
-    assert [x["value"] for x in opts["cantons"]] == ["SZ", "ZG"]
+    assert len(opts["cantons"]) == 26  # also cantons without a stored parcel, to narrow an online search
+    assert {x["value"]: x["count"] for x in opts["cantons"] if x["count"]} == {"SZ": 2, "ZG": 3}
     assert {"value": "W3", "count": 3} in opts["zones"]
 
 
@@ -174,6 +176,70 @@ def test_online_fallback_stores_the_parcel(env, monkeypatch):
     # Now it is in the register: the next search does not go online again.
     r = c.get("/api/grundstuecke", params={"q": "Seestrasse 3 Unterägeri"}).json()
     assert r["online"] is None and seen == ["text"]
+
+
+AG = {"municipality": "Birmenstorf", "canton": "AG", "number": "1234", "egrid": "CH298373769556"}
+SZ = {"municipality": "Ingenbohl", "canton": "SZ", "number": "1234", "egrid": "CH414023227702"}
+STORED = {"municipality": "Oberägeri", "canton": "ZG", "number": "1234", "egrid": "CH900000000001"}
+
+
+def _online(monkeypatch, found, more=False):
+    """Fake geo.admin.ch: the parcels it finds; returns what was fetched in full."""
+    from dossra.modules import parcels_online as online
+
+    fetched = []
+
+    def lookup(query, client=None, enabled=None):
+        fetched.append(query.egrid or query.text)
+        hit = next((x for x in found if x["egrid"] == query.egrid), None)
+        return _parcel(hit["egrid"][:-6] + "000077", hit["municipality"], hit["canton"], hit["number"], None, "W2", 500, []) \
+            if hit else None
+
+    monkeypatch.setattr(online, "find_parcels", lambda query, cantons=None, client=None: (found, more))
+    monkeypatch.setattr(online, "lookup", lookup)
+    return fetched
+
+
+def test_number_alone_offers_all_cantons_and_stores_nothing(env, monkeypatch):
+    fetched = _online(monkeypatch, [AG, SZ, STORED], more=True)
+    c = env["as"]("lead")
+    for q in ("1234", "Parzelle 1234"):
+        r = c.get("/api/grundstuecke", params={"q": q}).json()
+        assert _labels_json(r) == ["Oberägeri 1234"]  # stored, and no longer the end of the search
+        assert r["online"] == {"found": False, "note": None, "more": True, "candidates": [AG, SZ]}
+    assert fetched == [] and c.get("/api/grundstuecke").json()["total"] == 5
+
+
+def test_number_with_municipality_fetches_that_parcel(env, monkeypatch):
+    fetched = _online(monkeypatch, [AG, SZ])
+    c = env["as"]("lead")
+    r = c.get("/api/grundstuecke", params={"q": "Ingenbohl 1234"}).json()
+    assert fetched == ["CH414023227702"] and r["online"]["found"] and _labels_json(r) == ["Ingenbohl 1234"]
+    r = c.get("/api/grundstuecke", params={"q": "Ingenbohl 1234"}).json()
+    assert r["online"] is None and len(fetched) == 1  # stored now
+
+
+def test_number_leaves_out_cantons_that_are_off(env, monkeypatch):
+    from dossra.core.db import session_scope
+    from dossra.geodata.service import set_enabled
+
+    fetched = _online(monkeypatch, [AG, SZ])
+    with session_scope() as s:
+        set_enabled(s, "ag", False, None)
+    c = env["as"]("lead")
+    assert c.get("/api/grundstuecke", params={"q": "1234"}).json()["online"]["candidates"] == [SZ]
+    with session_scope() as s:
+        set_enabled(s, "sz", False, None)
+    r = c.get("/api/grundstuecke", params={"q": "Ingenbohl 1234"}).json()
+    assert "ausgeschaltet oder nicht lizenziert sind: AG, SZ" in r["online"]["note"] and fetched == []
+
+
+def test_part_of_a_number_is_no_hit(env, monkeypatch):
+    _online(monkeypatch, [])
+    c = env["as"]("lead")
+    assert _labels(c.get("/api/grundstuecke", params={"q": "Oberägeri 221"})) == []  # not 2210
+    r = c.get("/api/grundstuecke", params={"q": "Lindenstrasse 12"}).json()
+    assert _labels_json(r) == ["Oberägeri 1234"] and r["online"] is None  # a stored address needs no lookup
 
 
 def test_online_off(env, monkeypatch):

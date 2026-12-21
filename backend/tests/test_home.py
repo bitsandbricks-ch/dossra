@@ -15,6 +15,7 @@ import httpx
 import pytest
 from conftest import reset_database
 
+from dossra.api.home import today  # the office's day (Swiss time), not the server's
 from dossra.modules import home, zuhause
 
 TEST_DB = os.environ.get("DOSSRA_TEST_DATABASE_URL")
@@ -222,7 +223,7 @@ def test_start_tax_folder(family):
     r = client(family, "lea").get("/api/home/start")
     assert r.status_code == 200, r.text
     tax = r.json()["tax"]
-    assert tax["year"] == home.tax_year(date.today())
+    assert tax["year"] == home.tax_year(today())
     items = {i["label"]: i for i in tax["items"]}
     if tax["year"] != 2026:
         pytest.skip("demo files are for tax year 2026")
@@ -265,7 +266,7 @@ def test_tax_zip_has_only_found_files(family):
     assert r.status_code == 200
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
     assert "LIESMICH.txt" in names
-    if home.tax_year(date.today()) == 2026:
+    if home.tax_year(today()) == 2026:
         assert any(n.endswith("Säule 3a 2026.pdf") for n in names)
     assert not any("2025" in n for n in names)
 
@@ -286,10 +287,8 @@ def test_bills_open_then_paid(family):
 
 @needs_db
 def test_deadlines_crud(family):
-    from dossra.api.home import today
-
     c = client(family, "lea")
-    due = today() + timedelta(days=69)  # Swiss date, like the server: differs from UTC around midnight
+    due = today() + timedelta(days=69)
     r = c.post("/api/home/fristen", json={"kind": "vertrag", "title": "Handyabo", "due": due.isoformat()})
     assert r.status_code == 200, r.text
     x = r.json()

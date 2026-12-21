@@ -22,7 +22,8 @@ import httpx
 
 from ..geo import geoadmin, oereb
 from ..geo.geoadmin import GeoError
-from .parcels import Query
+from ..search.index import fold
+from .parcels import Query, same_place
 
 log = logging.getLogger(__name__)
 
@@ -62,9 +63,39 @@ def locate(c: httpx.Client, query: Query) -> tuple[float, float] | None:
         return None
     if query.kind == "egrid":
         hits = geoadmin.search_locations(c, query.egrid, origins="parcel", limit=5)
+    elif query.number:
+        # find_parcels() knew no such parcel, so it can only be a street address ("Lindenstrasse 12"). The search is
+        # fuzzy: without this check "Basel 120" would end up at some unrelated house.
+        typed = fold(query.text).lower()
+        hits = [h for h in geoadmin.search_locations(c, query.text, origins="address", limit=5)
+                if fold(h["label"]).lower().startswith(typed)]
     else:
         hits = geoadmin.search_locations(c, query.text, limit=5)
     return (hits[0]["e"], hits[0]["n"]) if hits else None
+
+
+def find_parcels(query: Query, cantons: list[str] | None = None, client: httpx.Client | None = None) -> tuple[list[dict], bool]:
+    """All parcels in Switzerland with the number typed, narrowed by municipality and canton. One request, nothing is
+    stored. Returns (parcels, whether geo.admin.ch cut the list off)."""
+    c = client or geoadmin.client()
+    cantons = cantons or []
+    canton = query.canton or (cantons[0] if len(cantons) == 1 else None)
+    try:
+        hits = geoadmin.search_parcels(c, " ".join(x for x in (query.place, query.number, canton) if x))
+    except GeoError as exc:
+        raise LookupError_(f"Öffentliche Register nicht erreichbar ({exc}).") from exc
+    finally:
+        if client is None:
+            c.close()
+    found = [h for h in hits if h["number"] == query.number and (not cantons or h["canton"] in cantons)
+             and query.canton in (None, h["canton"])]
+    return found, len(hits) >= geoadmin.SEARCH_MAX and len(found) == len(hits)
+
+
+def exact(query: Query, found: list[dict]) -> dict | None:
+    """The one parcel that is certainly meant ("Ingenbohl 877"), or None when the person has to choose."""
+    same = [h for h in found if same_place(h["municipality"], query.place)]
+    return same[0] if len(same) == 1 else None
 
 
 # --- step 2: everything about the parcel under that point ---------------------------------------------------------------
@@ -144,7 +175,9 @@ def parcel_at(c: httpx.Client, e: float, n: float) -> dict | None:
             "address": first.get("address"), "area_m2": area(geom), "e": e, "n": n, "source": SOURCE,
             "buildings": [{k: v for k, v in b.items() if not k.startswith("_")} for b in buildings]}
     if not data["municipality"]:
-        for f in geoadmin.identify(c, [L_PLACES], e, n):
+        # The layer has every boundary year since 1850: take today's municipality, not one merged since.
+        places = geoadmin.identify(c, [L_PLACES], e, n)
+        for f in sorted(places, key=lambda f: not f.attributes.get("is_current_jahr")):
             data["municipality"] = f.attributes.get("gemname") or f.attributes.get("label") or ""
             break
     zones = geoadmin.identify(c, [L_ZONES], e, n)
