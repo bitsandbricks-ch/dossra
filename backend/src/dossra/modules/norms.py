@@ -151,5 +151,20 @@ def import_csv(s: Session, data: str) -> int:
         if row.get("code") and row.get("edition"):
             upsert_norm(s, row)
             n += 1
+    link_replacements(s)
+    replacement_alerts(s)
     jobs.enqueue(s, kind="norms.reindex")
+    return n
+
+
+def link_replacements(s: Session) -> int:
+    """A replaced edition without a successor gets the newest valid edition of the same norm (after a CSV import)."""
+    n = 0
+    for old in s.scalars(select(Norm).where(Norm.status == "ersetzt", Norm.replaced_by_id.is_(None))):
+        newer = s.scalars(select(Norm).where(Norm.code == old.code, Norm.status == "gültig", Norm.id != old.id)
+                          .order_by(Norm.edition.desc())).first()
+        if newer is not None:
+            old.replaced_by_id = newer.id
+            n += 1
+    s.flush()
     return n
