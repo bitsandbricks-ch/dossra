@@ -9,7 +9,7 @@ functions, which use SQLAlchemy sessions directly.
 | --- | --- |
 | `core/` | config, database, tables (`models.py`), sign-in (`auth.py`), secrets (`crypto.py`), audit, access rules (`access.py`), job queue (`jobs.py`, `queue.py`), scheduler (`scheduler.py`, `cron.py`) |
 | `providers/` | the connector SDK (`sdk/`) and built-in connectors (`builtin/`: `smb.share`, `local.folder`) |
-| `extract/` | text from PDF (with OCR), Word, Excel, PowerPoint, IFC, text and images, page by page |
+| `extract/` | text from PDF (with OCR), Word, Excel, PowerPoint, IFC, text and images, page by page ([extraction.md](extraction.md)) |
 | `search/` | the Tantivy index (`index.py`), the query language (`query.py`), search with snippets (`service.py`) |
 | `modules/` | the work: syncing and indexing (`indexing.py`), norms and alerts (`norms.py`), projects, seed loader, housekeeping |
 | `api/` | HTTP routers, one file per area; `deps.py` has the session and sign-in dependencies |

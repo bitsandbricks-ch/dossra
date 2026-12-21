@@ -1,7 +1,7 @@
-# Behind an existing Traefik (network `frontend`, entrypoint `websecure`, resolver `myresolver`), like Hubra.
+# Behind an existing Traefik (network `frontend`, entrypoint `websecure`, resolver `myresolver` by default).
 # Use it on top of docker-compose.yml, for example via .env:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
-#   DOSSRA_HOST=dossra.local.reyki.net
+#   DOSSRA_HOST=dossra.example.ch
 # The server is then reached only through Traefik (HTTPS), so no port is published.
 
 services:
@@ -15,7 +15,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=frontend"
-      - "traefik.http.routers.dossra-secure.rule=Host(`${DOSSRA_HOST:-dossra.local.reyki.net}`)"
+      - "traefik.http.routers.dossra-secure.rule=Host(`${DOSSRA_HOST:?set DOSSRA_HOST in .env}`)"
       - "traefik.http.routers.dossra-secure.entrypoints=${DOSSRA_TRAEFIK_ENTRYPOINT:-websecure}"
       - "traefik.http.routers.dossra-secure.tls.certresolver=${DOSSRA_TRAEFIK_CERTRESOLVER:-myresolver}"
       - "traefik.http.services.dossra-secure.loadbalancer.server.port=8000"

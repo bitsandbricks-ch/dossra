@@ -1,0 +1,116 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import type { SearchHit, SearchResult } from '../../api';
+import { mockFetch, renderAt } from '../../test/render';
+import { SearchPage } from './SearchPage';
+
+const HIT: SearchHit = {
+  id: 'd1', name: 'Brandschutzkonzept.pdf', title: 'Brandschutzkonzept Kindergarten', ext: 'pdf',
+  path: 'Projekte/2417_Doppelkindergarten/04_Ausführung/Brandschutzkonzept.pdf', folder: 'Projekte/2417_Doppelkindergarten/04_Ausführung',
+  source: 'NAS', open_url: 'smb://nas/Projekte/2417_Doppelkindergarten/04_Ausführung/Brandschutzkonzept.pdf',
+  snippet: 'Tragende Wände in <b>Holzelementbau</b>, Bekleidung EI 30', page: '7', pages: ['7', '9'],
+  modified: '2025-04-03T10:00:00Z', size: 120000, ocr: false,
+  project: { id: 'p1', number: '2417', name: 'Doppelkindergarten Brunnen', phase: 'Ausführung' },
+};
+
+function result(over: Partial<SearchResult> = {}): SearchResult {
+  return { query: 'Holzelementbau', documents: 1, pages: 2, took_ms: 31, error: null, hits: [HIT], norms: [], scope: null, offset: 0, limit: 20, ...over };
+}
+
+function Where() {
+  const loc = useLocation();
+  return <output data-testid="where">{loc.pathname + loc.search}</output>;
+}
+
+const page = (url: string) => renderAt(<Routes><Route path="/" element={<><SearchPage /><Where /></>} /></Routes>, url);
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('search page', () => {
+  it('searches on Enter and puts the query in the address', async () => {
+    const calls = mockFetch({ '/api/search': result(), '/api/overview': { projects: [] } });
+    page('/');
+    await userEvent.type(screen.getByLabelText('Suche im Büroarchiv'), 'Holzelementbau{Enter}');
+    expect(await screen.findByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('/?q=Holzelementbau');
+    expect(calls.some((c) => c.url.pathname === '/api/search' && c.url.searchParams.get('q') === 'Holzelementbau')).toBe(true);
+  });
+
+  it('shows a result as a Planliste row: project, page, date, the match marked, open in Finder', async () => {
+    mockFetch({ '/api/search': result() });
+    page('/?q=Holzelementbau');
+    const row = (await screen.findByText('Brandschutzkonzept Kindergarten')).closest('tr')!;
+    const r = within(row);
+    expect(r.getByText('2417')).toBeInTheDocument();
+    expect(r.getByText('S. 7 · +1')).toBeInTheDocument();
+    expect(r.getByText('03.04.2025')).toBeInTheDocument();
+    expect(r.getByText('Holzelementbau').tagName).toBe('MARK');
+    expect(r.getByRole('link', { name: 'Im Finder öffnen' })).toHaveAttribute('href', HIT.open_url);
+    expect(screen.getByText(/Treffer nur aus Ordnern, für die du auf dem NAS Rechte hast/)).toBeInTheDocument();
+  });
+
+  it('says "nicht gefunden" and offers the whole archive when filters are on', async () => {
+    mockFetch({ '/api/search': result({ hits: [], documents: 0, pages: 0 }) });
+    page('/?q=xyz&typ=pdf');
+    expect(await screen.findByText('Nicht gefunden')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Im ganzen Archiv suchen' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/?q=xyz');
+    expect(screen.getByTestId('where')).not.toHaveTextContent('typ=');
+  });
+
+  it('shows the server text when the query cannot be read', async () => {
+    mockFetch({ '/api/search': result({ hits: [], error: 'Anführungszeichen nicht geschlossen.' }) });
+    page('/?q=%22holz');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Anführungszeichen nicht geschlossen.');
+  });
+
+  it('sends type filters as file endings and shows them as chips', async () => {
+    const calls = mockFetch({ '/api/search': result() });
+    page('/?q=holz&typ=word,pdf');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    const search = calls.find((c) => c.url.pathname === '/api/search')!;
+    expect(search.url.searchParams.getAll('typ')).toEqual(['pdf', 'doc', 'docx', 'rtf', 'odt']);
+    await userEvent.click(screen.getByRole('button', { name: 'Filter Word entfernen' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('typ=pdf');
+  });
+
+  it('lists matching norms in the result list, register only, before the files', async () => {
+    const norm = { id: 'n1', code: 'SIA 358', edition: '2010', title: 'Geländer und Brüstungen', publisher: 'SIA', status: 'gültig',
+      viewer_url: 'https://shop.sia.ch/viewer/358', office_note: 'Bei Kindergärten Ziffer 3.1 beachten.', sections: [{ ziffer: '3.1', titel: 'Höhe' }], verified: false };
+    mockFetch({ '/api/search': result({ norms: [norm] }) });
+    page('/?q=Geländer');
+    const row = await screen.findByRole('row', { name: 'SIA 358, Ausgabe 2010' });
+    const r = within(row);
+    expect(r.getByText('Nur Verweis')).toBeInTheDocument();
+    expect(r.getByText(/Ausgabe ungeprüft/)).toBeInTheDocument();
+    expect(r.getByRole('link', { name: 'SIA-Viewer' })).toHaveAttribute('href', norm.viewer_url);
+    const rows = screen.getAllByRole('row');
+    expect(rows.indexOf(row)).toBeLessThan(rows.findIndex((x) => x.textContent?.includes('Brandschutzkonzept Kindergarten')));
+  });
+
+  it('opens a document on its best page with the search words marked', async () => {
+    mockFetch({
+      '/api/search': result(),
+      '/api/documents/d1': { id: 'd1', name: 'Brandschutzkonzept.pdf', title: null, path: HIT.path, ext: 'pdf', size: 120000,
+        modified: HIT.modified, status: 'indexed', note: null, ocr: true, open_url: null,
+        pages: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((no) => ({ no, label: String(no), chars: 100 })) },
+      '/api/documents/d1/pages/7': { no: 7, label: '7', text: 'Wände in Holzelementbau mit EI 30.' },
+    });
+    page('/?q=Holzelementbau');
+    await userEvent.click(await screen.findByRole('button', { name: 'Brandschutzkonzept Kindergarten' }));
+    const viewer = await screen.findByRole('region', { name: 'Dokument' });
+    const v = within(viewer);
+    expect(await v.findByText('Text per Texterkennung (OCR) gelesen.')).toBeInTheDocument();
+    expect(v.getByRole('listitem', { current: 'page' })).toHaveTextContent('7');
+    expect(await v.findByText('Holzelementbau', { selector: 'mark' })).toBeInTheDocument();
+    expect(v.getByText('Quelle: Brandschutzkonzept.pdf, S. 7')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('doc=d1');
+  });
+
+  it('says a hidden file is locked, without more detail', async () => {
+    mockFetch({ '/api/search': result() });
+    page('/?q=Holzelementbau&doc=geheim');
+    expect(await screen.findByText(/für dein Konto auf dem NAS gesperrt/)).toBeInTheDocument();
+  });
+});
