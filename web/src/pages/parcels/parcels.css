@@ -108,6 +108,16 @@ a.module-row:hover .module-name { color: var(--d-planblau); text-decoration: und
 .parcel-map-note { position: absolute; left: 10px; top: 10px; margin-left: 44px; z-index: 500; background: #fff; border: 1px solid var(--d-card-line); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12.5px; color: var(--d-muted); }
 button.parcel-map-note { cursor: pointer; color: var(--d-planblau); }
 
+/* What a data module found */
+.parcel-facts + .parcel-part { margin-top: 12px; }
+.parcel-part + .parcel-part { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--d-line-soft); }
+.parcel-part h3 { margin: 0 0 4px; font-size: 13.5px; font-weight: 600; }
+.parcel-hits { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.parcel-hits li { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 6px 0; }
+.parcel-hits li + li { border-top: 1px solid var(--d-line-soft); }
+.parcel-hits .mono { font-family: var(--bnb-font-mono); font-size: 12px; color: var(--d-muted); }
+.parcel-hit-detail { display: block; font-size: 12.5px; color: var(--d-muted); }
+
 /* Exports from the canton */
 .parcel-import { padding: 10px 0; border-top: 1px solid var(--d-line-soft); font-size: 13.5px; }
 .parcel-import-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }

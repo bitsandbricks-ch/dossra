@@ -150,6 +150,12 @@ export function SearchPage() {
   // The tabs do not change what is asked, so switching between them never asks again. Dateityp and the other pills do.
   const ai = useAnswer({ q: q.trim(), projekt, typ: extensionsFor(types), quelle, jahr, ordner, unterordner, normen: types.length > 0 ? 'aus' : null },
     canAsk && result.question === true && q.trim().endsWith('?'));
+  // Opening the tab KI-Antwort asks by itself, plain words too. While typing there, only once the text has rested.
+  const rested = useRested(q, 1500);
+  const askHere = aiTab && canAsk && rested && q.trim() !== '*' && ai.canAsk && !ai.empty;
+  useEffect(() => {
+    if (askHere) ai.ask();
+  }, [askHere]); // eslint-disable-line react-hooks/exhaustive-deps
   const showAiTab = canAsk && !ai.empty && q.trim() !== '*';
   const onAll = !aiTab && filters.art === null && normen !== 'nur'; // the tab Alle
   const [hideAnswer, setHideAnswer] = useState(false);
@@ -284,7 +290,8 @@ export function SearchPage() {
                     : !canAsk ? 'KI-Antworten sind ausgeschaltet.'
                       : ai.error ? <span>Keine KI-Antwort: {ai.error} <button type="button" className="link-button" onClick={ai.retry}>Nochmals versuchen</button></span>
                         : ai.empty ? 'Die KI hat dazu nichts gefunden.'
-                          : <button type="button" className="primary-button" onClick={ai.ask}>Mit KI beantworten</button>}
+                          : q.trim() === '*' ? 'Gib eine Frage oder Stichwörter ein.'
+                            : <span className="ask-state"><span className="spinner" />KI liest gleich die passenden Stellen …</span>}
                   <button type="button" className="link-button" onClick={() => update({ tab: null })}>Alle Treffer ansehen</button>
                 </div>
               )}
@@ -375,6 +382,16 @@ export function SearchPage() {
       )}
     </>
   );
+}
+
+/** True once `value` has not changed for `ms`; true at the start. */
+function useRested(value: string, ms: number): boolean {
+  const [last, setLast] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setLast(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return last === value;
 }
 
 /** Public data that fits the search: all parts ("*") or some (keys with commas), none for "". If it fails, the files still show. */

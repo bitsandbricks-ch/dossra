@@ -212,9 +212,10 @@ def check_inventare(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
     return out
 
 
-# Cantons whose hazard maps on geodienste.ch we may not use or that have none yet (terms checked 21.12.2026,
-# docs/data-modules.md). UR and FL: commercial use only with permission. BS: "Im Aufbau", no data.
+# Cantons whose data on geodienste.ch we may not use or that have none yet (terms checked 21.12.2026,
+# docs/data-modules.md). UR and FL: commercial use of hazard maps only with permission. "Im Aufbau": no data.
 HAZARD_SKIP = {"UR", "FL", "BS"}
+ZONING_SKIP = {"ZH", "GL", "TI", "FL"}
 LEVEL = {"nicht_gefaehrdet": "nicht gefährdet", "gering": "geringe Gefährdung", "mittel": "mittlere Gefährdung",
          "erheblich": "erhebliche Gefährdung", "restgefaehrdung": "Restgefährdung"}
 LEVEL_ORDER = ["nicht_gefaehrdet", "restgefaehrdung", "gering", "mittel", "erheblich"]
@@ -260,9 +261,68 @@ def check_gefahren(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
     return out
 
 
+KBS_FEDERAL = {
+    "ch.bav.kataster-belasteter-standorte-oev": "öffentlicher Verkehr (BAV)",
+    "ch.vbs.kataster-belasteter-standorte-militaer": "Militär (VBS)",
+    "ch.bazl.kataster-belasteter-standorte-zivilflugplaetze": "zivile Flugplätze (BAZL)",
+}
+
+
+def check_altlasten(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """Contaminated sites at the address: the canton's register (geodienste.ch) and the federal registers of public
+    transport, army and civil airfields (geo.admin.ch). Number, type, status and the official extract only."""
+    out: list[Entry] = []
+    if _canton_ok(place, set(), "Kataster der belasteten Standorte"):
+        layers = ["belastete_standorte_flaechen", "belastete_standorte_punkte"]
+        for _layer, a in feature_info(c, "kataster_belasteter_standorte_v1_5_0", layers, place, pause):
+            nr = a.get("Katasternummer") or "?"
+            out.append(_entry(place, f"kbs:{a.get('Kanton') or place.canton}:{nr}",
+                              f"Belasteter Standort {nr}: {a.get('Standorttyp') or 'Standort'}", kind="Altlasten",
+                              summary=" · ".join(x for x in (a.get("Statusaltlv"), a.get("Katastername")) if x),
+                              url=a.get("url_KbS_Auszug") or a.get("url_Kataster") or None,
+                              data={"katasternummer": nr, "status": a.get("Statusaltlv"),
+                                    "kanton": a.get("Kanton") or place.canton}))
+    for r in identify(c, list(KBS_FEDERAL), place, 30.0):
+        a = r.get("attributes") or r.get("properties") or {}
+        nr = a.get("katasternummer") or str(r.get("featureId") or "")
+        out.append(_entry(place, f"kbs:bund:{nr}",
+                          f"Belasteter Standort {nr}: {a.get('standorttyp_de') or 'Standort'}", kind="Altlasten",
+                          summary=" · ".join(x for x in (a.get("statusaltlv_de"),
+                                                         f"Kataster {KBS_FEDERAL.get(r.get('layerBodId') or '', '')}")
+                                             if x),
+                          url=a.get("url_de") or None,
+                          data={"katasternummer": nr, "status": a.get("statusaltlv_de"), "layer": r.get("layerBodId")}))
+    return out
+
+
+def check_nutzungsplanung(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """Zoning at the address from the canton's harmonised zoning plan (geodienste.ch): base zone and overlays such
+    as Gestaltungspläne, Gefahrenzonen or Kernzonen rules. Binding is the ÖREB extract (Grundstück tab)."""
+    if not _canton_ok(place, ZONING_SKIP, "Nutzungsplanung"):
+        return []
+    layers = ["grundnutzung", "ueberlagernde_nutzungsplaninhalte_flaechenbezogene_festlegungen"]
+    out: list[Entry] = []
+    for layer, a in feature_info(c, "npl_nutzungsplanung_v1_2_0", layers, place, pause):
+        name = a.get("Bezeichnung_Typ_kommunal") or a.get("Bezeichnung_Typ_kantonal") or "Zone"
+        code = a.get("Code_Typ_kommunal") or a.get("Code_Typ_kantonal") or name
+        base = layer == "grundnutzung"
+        status = {"inKraft": "in Kraft", "laufendeAenderung": "laufende Änderung"}.get(a.get("Rechtsstatus", ""),
+                                                                                        a.get("Rechtsstatus"))
+        out.append(_entry(place, f"npl:{code}", f"{'Zone' if base else 'Überlagerung'}: {name}",
+                          kind="Grundnutzung" if base else "Überlagerung",
+                          summary=" · ".join(x for x in (a.get("Bezeichnung_Hauptnutzung"), a.get("Bemerkungen"),
+                                                         status, f"Kanton {a.get('Kanton') or place.canton}") if x),
+                          url="https://www.geodienste.ch/services/npl_nutzungsplanung",
+                          data={"code": code, "hauptnutzung": a.get("Code_Hauptnutzung"),
+                                "rechtsstatus": a.get("Rechtsstatus")}))
+    return out
+
+
 CHECKS: dict[str, Check] = {
     "ch.inventare": check_inventare,
     "ch.gefahren": check_gefahren,
+    "ch.altlasten": check_altlasten,
+    "ch.nutzungsplanung": check_nutzungsplanung,
 }
 
 # Shown under a part's result group in search.
@@ -271,6 +331,10 @@ NOTES: dict[str, str] = {
     "ch.inventare": f"{_ADDRESS} Quelle: BAK, BABS, ASTRA, BAFU über geo.admin.ch.",
     "ch.gefahren": f"{_ADDRESS} Quelle: Gefahrenkarten der Kantone über geodienste.ch; Baugrundklassen BAFU über "
                    "geo.admin.ch. Massgebend sind die Gefahrenzonen im Zonenplan.",
+    "ch.altlasten": f"{_ADDRESS} Quelle: Kataster der belasteten Standorte der Kantone über geodienste.ch; BAV, VBS, "
+                    "BAZL über geo.admin.ch.",
+    "ch.nutzungsplanung": f"{_ADDRESS} Quelle: Nutzungsplanung der Kantone über geodienste.ch. Massgebend ist der "
+                          "ÖREB-Auszug.",
 }
 
 

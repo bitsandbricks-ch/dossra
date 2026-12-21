@@ -2,8 +2,9 @@
  * Everything Dossra knows about one parcel (/grundstuecke/<id>), with or without a project: the parcel, then one
  * section per building-data module (cards.tsx, MODULES).
  *
- * A module whose data is not in Dossra yet says so and links the official source, opened at this place where the
- * source allows it. Nothing is guessed. To show a module's data, replace its <Pending> below.
+ * The server asks the sources in a job and keeps the answers (backend modules/parcel_data.py); the page polls while
+ * it runs. Each section says plainly when nothing was found or a source is off, and links the official source, opened
+ * at this place where the source allows it. Nothing is guessed.
  */
 import { Loader } from '@mantine/core';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -11,16 +12,23 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
 import { formatDate } from '../../format';
-import { egid, parcelDetail, refreshParcel, swiss, type ParcelDetail } from './api';
+import {
+  egid, parcelData, parcelDetail, refreshParcel, refreshParcelData, swiss, type ParcelData, type ParcelDetail, type ParcelPart,
+} from './api';
 import { ImportsCard } from './ImportsCard';
 import { GrundbuchCard, ModuleCard, MODULES, type ModuleKey } from './cards';
+
+const POLL_MS = 3000;
 
 export function ParcelPage() {
   const { id = '' } = useParams();
   const { hash } = useLocation();
   const [d, setD] = useState<ParcelDetail | null>(null);
+  const [data, setData] = useState<ParcelData | null>(null);
+  const [dataError, setDataError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState(0); // +1 = read the modules' data again
 
   useEffect(() => {
     let live = true;
@@ -32,16 +40,40 @@ export function ParcelPage() {
     };
   }, [id]);
 
-  // A module row links to its section; the section only exists once the parcel is loaded.
+  // The modules' data: asked again every few seconds while the server is still reading a source.
+  useEffect(() => {
+    let live = true;
+    let timer = 0;
+    setData(null);
+    setDataError(null);
+    const load = () => parcelData(id).then(
+      (x) => {
+        if (!live) return;
+        setData(x);
+        if (x.running || x.sections.some((y) => y.parts.some((p) => p.status === 'laeuft'))) timer = window.setTimeout(load, POLL_MS);
+      },
+      (e: Error) => live && setDataError(e.message),
+    );
+    void load();
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [id, round]);
+
+  // A module row links to its section: scroll there once the parcel is loaded, and again when the sections fill.
+  const loaded = data !== null;
   useEffect(() => {
     if (d && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' });
-  }, [d, hash]);
+  }, [d, hash, loaded]);
 
   async function refresh() {
     setBusy(true);
     setError(null);
     try {
       setD(await refreshParcel(id));
+      await refreshParcelData(id);
+      setRound((n) => n + 1);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Das ging nicht. Versuch es gleich nochmals.');
     } finally {
@@ -61,33 +93,10 @@ export function ParcelPage() {
             <div className="parcels-main">
               <ParcelCard d={d} busy={busy} onRefresh={refresh} />
               <GwrSection d={d} />
-              <Section module="baugesuche">
-                <Pending links={[['Amtsblattportal', 'https://www.amtsblattportal.ch']]} />
-              </Section>
-              <Section module="ausschreibungen">
-                <Pending links={[['simap.ch', 'https://www.simap.ch']]} />
-              </Section>
-              <Section module="inventare">
-                <Pending links={[
-                  ['ISOS', geoAdmin(d, 'ch.bak.bundesinventar-schuetzenswerte-ortsbilder')],
-                  ['Kulturgüter (KGS)', geoAdmin(d, 'ch.babs.kulturgueter')],
-                  ['Historische Verkehrswege (IVS)', geoAdmin(d, 'ch.astra.ivs-nat')],
-                ]} />
-              </Section>
-              <Section module="gefahren">
-                <dl className="parcel-facts">
-                  <dt>Lärmempfindlichkeit</dt>
-                  <dd>{d.noise_level ?? <span className="muted">nicht gefunden</span>}</dd>
-                  <dt>Weitere ÖREB</dt>
-                  <dd>{d.oereb_note ?? <span className="muted">nicht gefunden</span>}</dd>
-                </dl>
-                <Pending links={[
-                  ['Oberflächenabfluss', geoAdmin(d, 'ch.bafu.gefaehrdungskarte-oberflaechenabfluss')],
-                  ['Strassenlärm', geoAdmin(d, 'ch.bafu.laerm-strassenlaerm_tag')],
-                  ['Baugrundklassen', geoAdmin(d, 'ch.bafu.gefahren-baugrundklassen')],
-                  ['Belastete Standorte (öV)', geoAdmin(d, 'ch.bav.kataster-belasteter-standorte-oev')],
-                ]} what="Gefahrenkarte, Lärmwerte und Altlasten" />
-              </Section>
+              {MODULES.filter((m) => m.key !== 'gwr').map((m) => (
+                <DataSection key={m.key} module={m.key} d={d} parts={data?.sections.find((x) => x.key === m.key)?.parts} />
+              ))}
+              {dataError && <div className="notice error" role="alert">{dataError}</div>}
               <ImportsCard parcelId={d.id} />
             </div>
             <aside className="parcels-side">
@@ -187,11 +196,90 @@ function Section({ module, children }: { module: ModuleKey; children: ReactNode 
   );
 }
 
-function Pending({ links, what = 'Diese Daten' }: { links: [string, string][]; what?: string }) {
+/** The official sources, for what Dossra does not show (yet). */
+function links(module: ModuleKey, d: ParcelDetail): [string, string][] {
+  switch (module) {
+    case 'baugesuche': return [['Amtsblattportal', 'https://www.amtsblattportal.ch']];
+    case 'ausschreibungen': return [['simap.ch', 'https://www.simap.ch']];
+    case 'inventare': return [
+      ['ISOS', geoAdmin(d, 'ch.bak.bundesinventar-schuetzenswerte-ortsbilder')],
+      ['Kulturgüter (KGS)', geoAdmin(d, 'ch.babs.kulturgueter')],
+      ['Historische Verkehrswege (IVS)', geoAdmin(d, 'ch.astra.ivs-nat')],
+    ];
+    case 'gefahren': return [
+      ['Oberflächenabfluss', geoAdmin(d, 'ch.bafu.gefaehrdungskarte-oberflaechenabfluss')],
+      ['Strassenlärm', geoAdmin(d, 'ch.bafu.laerm-strassenlaerm_tag')],
+      ['Baugrundklassen', geoAdmin(d, 'ch.bafu.gefahren-baugrundklassen')],
+      ['Belastete Standorte (öV)', geoAdmin(d, 'ch.bav.kataster-belasteter-standorte-oev')],
+    ];
+    case 'zonen': return [['Bauzonen Schweiz', geoAdmin(d, 'ch.are.bauzonen')]];
+    default: return [];
+  }
+}
+
+function DataSection({ module, d, parts }: { module: ModuleKey; d: ParcelDetail; parts: ParcelPart[] | undefined }) {
   return (
-    <p className="parcel-pending">
-      {what} sind noch nicht in Dossra. Offizielle Quelle:{' '}
-      {links.map(([label, url], i) => (
+    <Section module={module}>
+      {module === 'gefahren' && (
+        <dl className="parcel-facts">
+          <dt>Lärmempfindlichkeit</dt>
+          <dd>{d.noise_level ?? <span className="muted">nicht gefunden</span>}</dd>
+          <dt>Weitere ÖREB</dt>
+          <dd>{d.oereb_note ?? <span className="muted">nicht gefunden</span>}</dd>
+        </dl>
+      )}
+      {parts === undefined && <p className="parcel-pending">Lädt …</p>}
+      {parts?.map((p) => <Part key={p.key} p={p} canton={d.canton} title={parts.length > 1} />)}
+      {parts && <SourceLinks links={links(module, d)} />}
+    </Section>
+  );
+}
+
+function Part({ p, canton, title }: { p: ParcelPart; canton: string; title: boolean }) {
+  const me = useMe();
+  return (
+    <div className="parcel-part">
+      {title && <h3>{p.name}</h3>}
+      {p.status === 'laeuft' && <p className="parcel-pending" aria-live="polite">Wird abgefragt …</p>}
+      {p.status === 'fehlt' && <p className="parcel-pending">Diese Daten sind noch nicht in Dossra.</p>}
+      {p.status === 'kanton_aus' && <p className="parcel-pending">Für den Kanton {canton} liest Dossra diese Quelle nicht.</p>}
+      {p.status === 'aus' && (
+        <p className="parcel-pending">
+          Diese Quelle ist ausgeschaltet.{isAdmin(me) && <> <Link to="/admin/funktionen/daten">Einschalten</Link></>}
+        </p>
+      )}
+      {p.status === 'fehler' && <p className="parcel-pending">Abfrage nicht möglich: {p.error}</p>}
+      {p.status === 'da' && p.items.length === 0 && (
+        <p className="parcel-pending">Nicht gefunden{p.scope && ` (${p.scope})`}.</p>
+      )}
+      {p.items.length > 0 && (
+        <ul className="parcel-hits">
+          {p.items.map((x, i) => (
+            <li key={i}>
+              <div>
+                {x.url?.startsWith('https://') ? <a href={x.url} target="_blank" rel="noreferrer">{x.title} ↗</a> : x.title}
+                <span className="parcel-hit-detail">{[x.kind, x.summary].filter(Boolean).join(' · ')}</span>
+              </div>
+              {x.published && <span className="mono">{formatDate(x.published)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {p.scope && p.total > p.items.length && (
+        <p className="parcel-source">Die neusten {p.items.length} von {swiss(p.total)}, {p.scope}.</p>
+      )}
+      {(p.status === 'da' || p.items.length > 0) && (
+        <p className="parcel-source">{p.note ?? `Quelle: ${p.source}.`}{p.fetched_at && ` Stand ${formatDate(p.fetched_at)}.`}</p>
+      )}
+    </div>
+  );
+}
+
+function SourceLinks({ links: list }: { links: [string, string][] }) {
+  return (
+    <p className="parcel-source">
+      Offizielle Quelle:{' '}
+      {list.map(([label, url], i) => (
         <span key={label}>{i > 0 && ', '}<a href={url} target="_blank" rel="noreferrer">{label} ↗</a></span>
       ))}
     </p>

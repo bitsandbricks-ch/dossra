@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import type { SearchHit, SearchResult } from '../api';
@@ -98,4 +98,33 @@ test('word completions come from the results', () => {
   expect(completions('Fassade holzel', RESULT)).toEqual(['Holzelementbau']);
   expect(completions('h', RESULT)).toEqual([]);
   expect(complete('Fassade holzel', 'Holzelementbau')).toBe('Fassade Holzelementbau ');
+});
+
+test('a refined search replaces the newest entry instead of adding one', () => {
+  rememberSearch('h');
+  rememberSearch('hol');
+  rememberSearch('holz');
+  rememberSearch('beton');
+  rememberSearch('holz');
+  expect(recentSearches()).toEqual(['holz', 'beton']);
+});
+
+test('the empty field shows the last searches, and picking one searches for it', async () => {
+  mockFetch({ '/api/search': RESULT, '/api/search/options': { projects: [], sources: [], years: [] } });
+  rememberSearch('Brandschutz');
+  rememberSearch('holzel');
+  at('/normen');
+  const field = screen.getByRole('combobox', { name: 'Suche im Büroarchiv' });
+  await userEvent.click(field);
+  const list = await screen.findByRole('listbox', { name: 'Zuletzt gesucht' });
+  expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual(['↺holzel', '↺Brandschutz']);
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+  expect(screen.getByTestId('where')).toHaveTextContent('/?q=Brandschutz');
+});
+
+test('typing on the search page counts as a search', async () => {
+  mockFetch({ '/api/search': RESULT, '/api/search/options': { projects: [], sources: [], years: [] } });
+  at('/');
+  await userEvent.type(screen.getByRole('combobox', { name: 'Suche im Büroarchiv' }), 'holzel');
+  await waitFor(() => expect(recentSearches()).toEqual(['holzel']));
 });

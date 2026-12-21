@@ -244,6 +244,48 @@ def test_parse_gml_reads_layers_and_fields_and_rejects_garbage():
         sites.parse_gml(b"<html>Service Unavailable")
 
 
+# --- Belastete Standorte -----------------------------------------------------------------------------------------------
+
+
+def test_altlasten_from_canton_and_federal_registers():
+    ai = sites.Place("p", "2026-04", "Deponie", 2750291.6, 1241379.1, "AI")
+    routes = {"kataster_belasteter_standorte": recorded("geodienste_kbs_ai.gml"),
+              "identify": recorded("geoadmin_identify_kbs_bund.json")}
+    with httpx.Client(transport=transport(routes)) as c:
+        hits = sites.check_altlasten(c, ai, no_pause)
+    canton = hits[0]
+    assert canton.title == "Belasteter Standort 2.1: Ablagerungsstandort"
+    assert canton.summary == "Belastet, keine schädlichen oder lästigen Einwirkungen zu erwarten · KbS AI"
+    assert canton.url.startswith("https://www.ai.ch/")  # no extract PDF given: the canton's register page
+    federal = [h for h in hits[1:]]
+    assert federal[0].title.startswith("Belasteter Standort B50012: Betriebsstandort")
+    assert federal[0].url == "https://www.kbs.bav.admin.ch/kbs/kbs_bav_B50012.pdf"
+    assert "öffentlicher Verkehr (BAV)" in federal[0].summary
+    # parcel numbers and EGRIDs of the register are not copied
+    assert all("1279" not in json.dumps(h.data) and "CH667" not in json.dumps(h.data) for h in hits)
+
+
+# --- Zonen und Überlagerungen ------------------------------------------------------------------------------------------
+
+
+def test_nutzungsplanung_lists_base_zone_and_overlays():
+    with httpx.Client(transport=transport({"npl_nutzungsplanung": recorded("geodienste_npl_brunnen.gml")})) as c:
+        hits = sites.check_nutzungsplanung(c, BRUNNEN, no_pause)
+    assert [h.title for h in hits] == ["Zone: Kernzone 1", "Überlagerung: Gefahrenzone gelb (geringe Gefährdung)",
+                                       "Überlagerung: Perimeter Abgrenzung Gefahrenkarte",
+                                       "Überlagerung: Bautyp A (Kernzonenplanung)"]
+    assert hits[0].summary == "Zentrumszonen · Kernzone · in Kraft · Kanton SZ" and hits[0].kind == "Grundnutzung"
+
+
+def test_nutzungsplanung_not_asked_where_the_canton_has_no_data_yet():
+    zh = sites.Place("p", "2026-05", "Zürich", 2683000.0, 1248000.0, "ZH")
+    with httpx.Client(transport=transport({})) as c:
+        assert sites.check_nutzungsplanung(c, zh, no_pause) == []
+    unknown = sites.Place("p", "2026-06", "?", 2683000.0, 1248000.0, None)
+    with httpx.Client(transport=transport({})) as c:
+        assert sites.check_nutzungsplanung(c, unknown, no_pause) == []
+
+
 def test_every_site_part_has_a_check_a_note_and_a_search_group():
     from dossra.geodata import catalog
 

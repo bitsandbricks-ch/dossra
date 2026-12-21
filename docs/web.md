@@ -67,6 +67,9 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   search page, Dateien and its folders, Grundlagen, Grundstücke (parcel search) and Start in privat mode. All others
   (Projekte, Merkliste, Meldungen, System, detail pages and forms) have none; ⌘K or / opens the search page there. A
   new page gets the bar only when it is added to that function.
+- **Recent searches** (spec board "Leer"). Clicking into the empty field on any page with the bar lists the last five searches;
+  picking one runs it. A search is remembered on Enter, on a suggestion, or when typing pauses on the search page.
+  Typing "hol" and then "holz" keeps one entry, not two. Kept in the browser's localStorage only (10 entries).
 - **Load more, no page numbers.** Scrolling to the end, or "Weitere Treffer laden", appends the next 20 results. `anzahl=40` records how many
   are shown (replacing the history entry, so Back still leaves the search). Opening a file keeps it; a new search or
   filter drops it. On return the page asks `/api/search` for `limit=anzahl` at once (at most 1000).

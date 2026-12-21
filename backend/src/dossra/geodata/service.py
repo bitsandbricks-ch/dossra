@@ -27,7 +27,7 @@ from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.db import session_scope
 from ..core.jobs import JobContext, PermanentJobError
-from ..core.models import DataItem, DataSetting, Project
+from ..core.models import DataItem, DataSetting, ParcelCheck, Project
 from ..modules import licence
 from ..modules import projects as proj
 from . import catalog, sites
@@ -105,6 +105,7 @@ def set_enabled(s: Session, key: str, enabled: bool, actor_id: uuid.UUID | None)
         now_on = on(p.key)
         if was_on[p.key] and not now_on:
             s.execute(delete(DataItem).where(DataItem.part_key == p.key))
+            s.execute(delete(ParcelCheck).where(ParcelCheck.part_key == p.key))
         elif now_on and p.key in FETCHED:
             jobs.enqueue(s, kind="daten.fetch", payload={"part": p.key}, dedupe_key=p.key,
                          actor_id=str(actor_id) if actor_id else None)

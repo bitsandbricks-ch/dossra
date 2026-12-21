@@ -98,6 +98,28 @@ export interface MapParcel {
   outline: [number, number][][];
 }
 
+/** What one data part (ch.inventare, ...) says about a parcel. */
+export interface ParcelPart {
+  key: string;
+  name: string;
+  source: string;
+  /** da: read (no items = nothing found) · aus: switched off · kanton_aus: not read for this canton · fehlt: no reader yet */
+  status: 'da' | 'laeuft' | 'fehler' | 'aus' | 'kanton_aus' | 'fehlt';
+  error: string | null;
+  items: { title: string; summary: string | null; kind: string | null; url: string | null; published?: string | null }[];
+  total: number;
+  /** What the entries cover, e.g. "Gemeinde Schwyz". */
+  scope: string | null;
+  note: string | null;
+  fetched_at: string | null;
+}
+
+export interface ParcelData {
+  sections: { key: string; parts: ParcelPart[] }[];
+  /** The server is asking the sources right now. */
+  running: boolean;
+}
+
 export interface ParcelOptions {
   cantons: { value: string; count: number }[];
   municipalities: { value: string; canton: string; count: number }[];
@@ -148,6 +170,8 @@ export const parcelsOnMap = (bbox: string, signal?: AbortSignal) =>
 /** The parcel clicked on the map: the server looks it up once and adds it to the register. */
 export const addClickedParcel = (egrid: string, lat: number, lon: number) =>
   post<ParcelDetail>('/api/grundstuecke/holen', { egrid, lat, lon });
+export const parcelData = (id: string) => get<ParcelData>(`/api/grundstuecke/${id}/daten`);
+export const refreshParcelData = (id: string) => post<ParcelData>(`/api/grundstuecke/${id}/daten`);
 export const refreshParcel = (id: string) => post<ParcelDetail>(`/api/grundstuecke/${id}/aktualisieren`);
 export const exportUrl = (q: string, f: ParcelFilters) => withParams('/api/grundstuecke/export.xlsx', apiParams(q, f));
 

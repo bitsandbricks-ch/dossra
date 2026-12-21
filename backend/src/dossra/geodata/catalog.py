@@ -114,6 +114,17 @@ SCHWEIZ = Module(
              "10 Abfragen pro Minute. Uri und Liechtenstein erlauben gewerbliche Nutzung nur mit Bewilligung: dort "
              "nicht abgefragt. Baugrundklassen: geo.admin.ch, Fair use, Quelle BAFU.",
              GEODIENSTE_TERMS, mode="site", own_search=True),
+        Part("ch.altlasten", "Belastete Standorte", "Kataster der belasteten Standorte an der Projektadresse",
+             "Kantone (geodienste.ch), BAV, VBS, BAZL", FAIR_USE,
+             "Kataster der Kantone über geodienste.ch: in allen Kantonen frei, Quellenangabe Pflicht; höchstens "
+             "10 Abfragen pro Minute. Kataster des Bundes (öV, Militär, Flugplätze) auf geo.admin.ch, Fair use.",
+             GEODIENSTE_TERMS, mode="site", own_search=True),
+        Part("ch.nutzungsplanung", "Zonen und Überlagerungen",
+             "Grundnutzung, Gestaltungspläne, Gefahrenzonen und weitere Festlegungen an der Projektadresse",
+             "Kantone (geodienste.ch)", FAIR_USE,
+             "Nutzungsplanung der Kantone über geodienste.ch: frei, Quellenangabe Pflicht; höchstens 10 Abfragen pro "
+             "Minute. Zürich, Glarus und Tessin sind noch im Aufbau. Massgebend ist der ÖREB-Auszug.",
+             GEODIENSTE_TERMS, mode="site", own_search=True),
         Part("ch.karten", "Karten und 3D", "Landeskarte, Luftbild, Terrain, 3D-Gebäude", "swisstopo", DOWNLOAD,
              "Offene Behördendaten: frei nutzbar, auch gewerblich, mit Quellenangabe «© swisstopo».",
              SWISSTOPO_TERMS, mode="later"),
