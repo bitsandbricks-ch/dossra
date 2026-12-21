@@ -13,8 +13,13 @@ web in `web/src/pages/parcels/`.
   `zone=W2,W3`, `flaeche=800-2000`, `baujahr=1950-1980` (any building on the parcel), `projekt=mit|ohne`
   ("Mit Projekt von uns": a visible project with the same E-GRID; member-only projects stay hidden).
 - List or map, "Als Excel" (same filters, sheet "Quellen" with the sources).
-- Right column: summary (zone, area, main building, ÖREB, our project), **Alle Daten** opens the project's
-  Grundstück tab (`/projekte/<id>/grundstueck`, Idee 15; disabled without a project), **Neues Projekt hier** (admins)
+- **Map:** from zoom 17 it loads every parcel in view with address, area, year and dwellings
+  (`GET /api/grundstuecke/karte`, read live, not stored). A click adds the parcel to the register
+  (`POST /api/grundstuecke/holen`) and selects it.
+- Right column: summary (zone, area, main building, ÖREB, our project), **Alle Daten** opens the parcel's own page
+  `/grundstuecke/<id>` (`ParcelPage.tsx`), with or without a project. The page has all GWR buildings and one section per
+  data module (`MODULES` in `cards.tsx`); a module without data in Dossra says so and links the official source.
+  To show a module's data, replace its `<Pending>` there. **Neues Projekt hier** (admins)
   opens the project form pre-filled (`/projekte/neu?adresse=&gemeinde=&kanton=&egrid=`).
 - Grundbuch card: Grundbuchblatt, a link to the canton's official owner lookup, and land-register extracts
   ("Grundbuchauszug" in the file name) already filed in the project's folders, only those the person may open on the NAS.
@@ -34,7 +39,7 @@ web in `web/src/pages/parcels/`.
 
 | Data | Source | Terms |
 |---|---|---|
-| Address and parcel search, parcel number, E-GRID, outline | geo.admin.ch API (SearchServer, layer `ch.kantone.cadastralwebmap-farbe`, cantonal cadastral survey) | Free, no key, fair use, cite the source ([terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi)). No mass downloads: Dossra looks up one parcel at a time and caches it. |
+| Address and parcel search, parcel number, E-GRID, outline | geo.admin.ch API (SearchServer, layer `ch.kantone.cadastralwebmap-farbe`, cantonal cadastral survey) | Free, no key, fair use, cite the source ([terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi)). No mass downloads: Dossra looks up one parcel at a time and caches it. The map reads only the section on screen, at most 2 km wide, after it stops moving. |
 | Buildings: EGID, address, year, dwellings, heating | Federal building register GWR, layer `ch.bfs.gebaeude_wohnungs_register` | Public level-A GWR data: free to use with source ([BFS](https://www.bfs.admin.ch/de/administrative-daten-gwr)). |
 | Zone, noise level, official area, other restrictions | The canton's ÖREB cadastre (found via `ch.swisstopo-vd.stand-oerebkataster`) | Public by law; ZG: free incl. commercial use, cite "GIS Kanton Zug" ([terms](https://zg.ch/de/planen-bauen/geoinformation/geoinformationen-nutzen/nutzungsbedingungen)). |
 | Fallback zone name | `ch.are.bauzonen` (harmonised building zones) | geo.admin.ch terms. |

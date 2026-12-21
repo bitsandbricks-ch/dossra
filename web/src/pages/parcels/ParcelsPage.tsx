@@ -1,7 +1,8 @@
 /**
  * Grundstücke (board "Idee 16"): parcels and buildings found by address, parcel number, E-GRID, EGID or coordinate,
  * filtered by the pills in the search bar (ParcelSearchBar.tsx). Left: the list (or map) with "Als Excel". Right: the
- * selected parcel's summary, the Grundbuch card and the other building data in the module.
+ * selected parcel's summary, the Grundbuch card and the building-data modules, which open the parcel's own page
+ * (ParcelPage.tsx). The map also shows every parcel in view once zoomed in.
  *
  * No owner names, ever: the Grundbuch card opens the canton's official lookup and lists land-register extracts the
  * office already filed in the project folder (only those the person may open on the NAS).
@@ -10,6 +11,7 @@ import { Loader } from '@mantine/core';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useMe } from '../../auth';
+import { GrundbuchCard, ModuleCard } from './cards';
 import {
   egid,
   exportUrl,
@@ -118,7 +120,7 @@ export function ParcelsPage() {
       </div>
       <aside className="parcels-side">
         {selectedId ? <ParcelSide id={selectedId} /> : <section className="card parcel-card muted">Kein Grundstück gewählt.</section>}
-        <ModuleCard />
+        <ModuleCard parcelId={selectedId} />
       </aside>
     </div>
   );
@@ -210,73 +212,13 @@ function ParcelSide({ id }: { id: string }) {
           </dd>
         </dl>
         <div className="parcel-actions">
-          {project ? (
-            <Link to={`/projekte/${project.id}/grundstueck`} className="parcel-primary">Alle Daten</Link>
-          ) : (
-            <button type="button" className="parcel-primary" disabled title="Alle Daten zeigt das Projekt. Lege zuerst ein Projekt an.">
-              Alle Daten
-            </button>
-          )}
+          <Link to={`/grundstuecke/${d.id}`} className="parcel-primary">Alle Daten</Link>
           {isAdmin(me) && <Link to={`/projekte/neu?${newProject.toString()}`} className="ghost-button">Neues Projekt hier</Link>}
         </div>
         <p className="parcel-source">Quelle: {d.source}{d.fetched_at ? `, Stand ${new Date(d.fetched_at).toLocaleDateString('de-CH')}` : ''}. Recherchehilfe, keine verbindliche Auskunft.</p>
       </section>
 
-      <section className="card parcel-card" aria-label="Grundbuch">
-        <h2 className="parcel-card-title">Grundbuch</h2>
-        <dl className="parcel-facts">
-          <dt>Grundbuchblatt</dt>
-          <dd>{d.grundbuch.blatt}</dd>
-          <dt>Dienstbarkeiten</dt>
-          <dd>im ÖREB-Auszug nicht enthalten</dd>
-          <dt>Eigentum</dt>
-          <dd>Abfrage beim Kanton</dd>
-        </dl>
-        {d.grundbuch.extracts.length > 0 && (
-          <ul className="parcel-extracts">
-            {d.grundbuch.extracts.map((x) => (
-              <li key={x.id}><Link to={`/dateien/${x.id}`} title={x.path}>{x.name}</Link></li>
-            ))}
-          </ul>
-        )}
-        <div className="parcel-actions">
-          {d.grundbuch.owner_lookup ? (
-            <a className="parcel-outline" href={d.grundbuch.owner_lookup.url} target="_blank" rel="noreferrer"
-              title={d.grundbuch.owner_lookup.note ?? undefined}>
-              {d.grundbuch.owner_lookup.label} ↗
-            </a>
-          ) : (
-            <span className="parcel-outline disabled">Eigentümerauskunft beim Grundbuchamt {d.canton}</span>
-          )}
-        </div>
-        <p className="parcel-note">
-          Eigentümer sind Personendaten: Dossra holt und speichert sie nicht, sondern öffnet die offizielle Abfrage des
-          Kantons. Grundbuchauszüge, die ihr bestellt habt, findet Dossra im Projektordner.
-        </p>
-      </section>
+      <GrundbuchCard d={d} />
     </>
-  );
-}
-
-const MODULE_ROWS: [string, string, string][] = [
-  ['§', 'Baugesuche und Bewilligungen', 'aus den Amtsblättern'],
-  ['⚑', 'Ausschreibungen', 'simap.ch'],
-  ['▦', 'Gebäuderegister (GWR)', 'Baujahr, Wohnungen, Heizung'],
-  ['◎', 'Denkmalschutz und Inventare', 'ISOS, kantonale Inventare'],
-  ['≋', 'Gefahren, Lärm, Altlasten', 'geo.admin.ch, Kantone'],
-];
-
-function ModuleCard() {
-  return (
-    <section className="card parcel-card" aria-label="Weitere Bau-Daten im Modul">
-      <h2 className="parcel-card-title">Weitere Bau-Daten im Modul</h2>
-      {MODULE_ROWS.map(([icon, name, src]) => (
-        <div key={name} className="module-row">
-          <span className="module-icon" aria-hidden>{icon}</span>
-          <span className="module-name">{name}</span>
-          <span className="module-src">{src}</span>
-        </div>
-      ))}
-    </section>
   );
 }

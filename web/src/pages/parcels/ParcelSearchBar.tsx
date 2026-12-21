@@ -7,11 +7,12 @@ import { Button, Group, Menu, Popover, TextInput } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
 import { IconSearch } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { parcelFilterParams, parcelOptions, rangeLabel, readParcelFilters, type ParcelFilters, type ParcelOptions } from './api';
 
 export function ParcelSearchBar() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
   const q = params.get('q') ?? '';
   const filters = readParcelFilters(params);
   const [draft, setDraft] = useState(q);
@@ -37,7 +38,7 @@ export function ParcelSearchBar() {
       else next.set(k, v);
     }
     next.delete('sel');
-    setParams(next);
+    navigate({ pathname: '/grundstuecke', search: next.toString() }); // also from a parcel's own page
   }
   const change = (f: Partial<ParcelFilters>) => go(parcelFilterParams(f));
 

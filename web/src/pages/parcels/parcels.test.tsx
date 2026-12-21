@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../../auth';
 import { ParcelSearchBar } from './ParcelSearchBar';
 import ParcelsRoutes from './routes';
-import { rangeLabel, swiss, type ParcelDetail, type ParcelRow } from './api';
+import { parcelTooltip } from './ParcelMap';
+import { rangeLabel, swiss, type MapParcel, type ParcelDetail, type ParcelRow } from './api';
 
 type Handler = (url: URL) => unknown;
 let routes: Record<string, Handler>;
@@ -92,17 +93,18 @@ describe('Grundstücke', () => {
     expect(await screen.findByText('Oberägeri 1234 · Lindenstrasse 12')).toBeInTheDocument();
     expect(screen.getByText('EGID 190 123 456 · 1962 · 6 Whg.')).toBeInTheDocument();
     expect(screen.getByText('ES II · sonst keine Einschränkung')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Alle Daten' })).toHaveAttribute('href', '/projekte/p1/grundstueck');
+    expect(screen.getByRole('link', { name: 'Alle Daten' })).toHaveAttribute('href', '/grundstuecke/a');
+    expect(screen.getByRole('link', { name: /Denkmalschutz und Inventare/ })).toHaveAttribute('href', '/grundstuecke/a#inventare');
     expect(screen.getByRole('link', { name: 'Neues Projekt hier' }).getAttribute('href')).toContain('egrid=CH1');
     expect(screen.getByRole('link', { name: /Eigentümerauskunft Kanton ZG öffnen/ })).toHaveAttribute('href', 'https://www.zugmap.ch/');
     expect(screen.getByRole('link', { name: 'Grundbuchauszug 1234.pdf' })).toHaveAttribute('href', '/dateien/d1');
   });
 
-  it('selects another parcel; without a project "Alle Daten" is disabled', async () => {
+  it('selects another parcel; "Alle Daten" also works without a project', async () => {
     show('/grundstuecke');
     await userEvent.click(await screen.findByText('Ingenbohl 3155'));
     expect(await screen.findByText('Ingenbohl 3155 · Gersauerstrasse 22')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Alle Daten' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Alle Daten' })).toHaveAttribute('href', '/grundstuecke/b');
     expect(screen.getByTestId('where').textContent).toContain('sel=b');
   });
 
@@ -136,6 +138,35 @@ describe('Grundstücke', () => {
   });
 });
 
+describe('one parcel', () => {
+  it('shows all buildings and a section per module; missing data says so and links the source', async () => {
+    routes['GET /api/grundstuecke/a'] = () => ({
+      ...detail(ROWS[0]), e: 2687420, n: 1220315,
+      buildings: [
+        { egid: 190123456, address: 'Lindenstrasse 12', year: 1962, dwellings: 6, category: 'Wohngebäude', heating: 'Holz' },
+        { egid: 190123457, address: 'Lindenstrasse 12a', year: 1990, dwellings: null, category: 'Sonderbau', heating: null },
+      ],
+    });
+    show('/grundstuecke/a#gwr');
+    const gwr = await screen.findByRole('region', { name: 'Gebäuderegister (GWR)' });
+    expect(within(gwr).getByText('Holz')).toBeInTheDocument();
+    expect(within(gwr).getByText('190 123 457')).toBeInTheDocument();
+    for (const name of ['Baugesuche und Bewilligungen', 'Ausschreibungen', 'Denkmalschutz und Inventare', 'Gefahren, Lärm, Altlasten']) {
+      expect(within(screen.getByRole('region', { name })).getByText(/noch nicht in Dossra/)).toBeInTheDocument();
+    }
+    expect(screen.getByRole('link', { name: 'ISOS ↗' }).getAttribute('href')).toContain('E=2687420&N=1220315');
+    expect(screen.getByRole('link', { name: 'ÖREB und Karten im Projekt' })).toHaveAttribute('href', '/projekte/p1/grundstueck');
+  });
+
+  it('searches from a parcel page back to the list', async () => {
+    show('/grundstuecke/b');
+    await screen.findByRole('heading', { name: /Ingenbohl 3155/ });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Grundstück suchen' }), 'Seestrasse{Enter}');
+    expect(await screen.findByText('2 Grundstücke')).toBeInTheDocument();
+    expect(screen.getByTestId('where').textContent).toBe('/grundstuecke?q=Seestrasse');
+  });
+});
+
 describe('formatting', () => {
   it('uses Swiss thousands separators and range labels', () => {
     expect(swiss(31204)).toBe("31'204");
@@ -146,6 +177,21 @@ describe('formatting', () => {
 });
 
 describe('map', () => {
+  it('loads all parcels in view once zoomed in, with their details', async () => {
+    const inView: MapParcel = {
+      id: null, egrid: 'CH7', number: '940', canton: 'SZ', label: 'Schwyz 940', address: 'Herrengasse 20', area_m2: 1628,
+      year: 1981, buildings: 1, dwellings: 5, zone: null, project: null, outline: [[[47.1, 8.6], [47.1, 8.61], [47.11, 8.6]]],
+    };
+    routes['GET /api/grundstuecke/karte'] = () => ({ items: [inView], truncated: false });
+    show('/grundstuecke?ansicht=karte');
+    await userEvent.click(await screen.findByRole('button', { name: /Näher zoomen/ }));
+    await waitFor(() => expect(calls.some((u) => u.pathname === '/api/grundstuecke/karte')).toBe(true));
+    const bbox = calls.find((u) => u.pathname === '/api/grundstuecke/karte')!.searchParams.get('bbox')!;
+    expect(bbox.split(',')).toHaveLength(4);
+    expect(parcelTooltip(inView)).toBe("Schwyz 940 · Herrengasse 20 · 1'628 m² · Baujahr 1981 · 5 Whg.");
+  });
+
+
   it('offers geo.admin.ch (default) and OpenStreetMap as background', async () => {
     show('/grundstuecke?ansicht=karte');
     const group = await screen.findByRole('group', { name: 'Hintergrundkarte' });
