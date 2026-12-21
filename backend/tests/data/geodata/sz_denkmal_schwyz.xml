@@ -1,0 +1,95 @@
+<?xml version='1.0' encoding="UTF-8" ?>
+<wfs:FeatureCollection
+   xmlns:ms="http://mapserver.gis.umn.edu/mapserver"
+   xmlns:gml="http://www.opengis.net/gml/3.2"
+   xmlns:wfs="http://www.opengis.net/wfs/2.0"
+   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:schemaLocation="http://mapserver.gis.umn.edu/mapserver https://map.geo.sz.ch/mapserv_proxy?ogcserver=source%20for%20image%2Fpng&amp;SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=ms:ch.sz.a133a.kantonales_schutzinventar,ms:ch.sz.a152a.archaeologische_fundstellen.flaeche&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B%20version%3D3.2 http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd"
+   timeStamp="2026-12-21T23:28:26" numberMatched="4" numberReturned="4">
+  <wfs:boundedBy>
+  	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+  		<gml:lowerCorner>2692049.649469 1208313.127349</gml:lowerCorner>
+  		<gml:upperCorner>2692827.621390 1208653.329515</gml:upperCorner>
+  	</gml:Envelope>
+  </wfs:boundedBy>
+  <wfs:member>
+   <wfs:FeatureCollection timeStamp="2026-12-21T23:28:26" numberMatched="3" numberReturned="3">
+      <wfs:boundedBy>
+      	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+      		<gml:lowerCorner>2692388.147000 1208457.952000</gml:lowerCorner>
+      		<gml:upperCorner>2692416.494000 1208486.992000</gml:upperCorner>
+      	</gml:Envelope>
+      </wfs:boundedBy>
+    <wfs:member>
+      <ms:ch.sz.a133a.kantonales_schutzinventar gml:id="ch.sz.a133a.kantonales_schutzinventar.23">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+        		<gml:lowerCorner>2692416.494000 1208486.992000</gml:lowerCorner>
+        		<gml:upperCorner>2692416.494000 1208486.992000</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ms:lage>
+          <gml:Point gml:id="ch.sz.a133a.kantonales_schutzinventar.23.1" srsName="urn:ogc:def:crs:EPSG::2056">
+            <gml:pos>2692416.494000 1208486.992000</gml:pos>
+          </gml:Point>
+        </ms:lage>
+        <ms:ksi_link>&lt;a href=&#39;https://data.geo.sz.ch/public/Themen/A133a/01.024.pdf&#39; target =_blank&gt;Inventarblatt&lt;/a&gt;</ms:ksi_link>
+      </ms:ch.sz.a133a.kantonales_schutzinventar>
+    </wfs:member>
+    <wfs:member>
+      <ms:ch.sz.a133a.kantonales_schutzinventar gml:id="ch.sz.a133a.kantonales_schutzinventar.24">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+        		<gml:lowerCorner>2692411.973000 1208475.047000</gml:lowerCorner>
+        		<gml:upperCorner>2692411.973000 1208475.047000</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ms:lage>
+          <gml:Point gml:id="ch.sz.a133a.kantonales_schutzinventar.24.1" srsName="urn:ogc:def:crs:EPSG::2056">
+            <gml:pos>2692411.973000 1208475.047000</gml:pos>
+          </gml:Point>
+        </ms:lage>
+        <ms:ksi_link>&lt;a href=&#39;https://data.geo.sz.ch/public/Themen/A133a/01.025.pdf&#39; target =_blank&gt;Inventarblatt&lt;/a&gt;</ms:ksi_link>
+      </ms:ch.sz.a133a.kantonales_schutzinventar>
+    </wfs:member>
+    <wfs:member>
+      <ms:ch.sz.a133a.kantonales_schutzinventar gml:id="ch.sz.a133a.kantonales_schutzinventar.39">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+        		<gml:lowerCorner>2692388.147000 1208457.952000</gml:lowerCorner>
+        		<gml:upperCorner>2692388.147000 1208457.952000</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ms:lage>
+          <gml:Point gml:id="ch.sz.a133a.kantonales_schutzinventar.39.1" srsName="urn:ogc:def:crs:EPSG::2056">
+            <gml:pos>2692388.147000 1208457.952000</gml:pos>
+          </gml:Point>
+        </ms:lage>
+        <ms:ksi_link>&lt;a href=&#39;https://data.geo.sz.ch/public/Themen/A133a/01.041.pdf&#39; target =_blank&gt;Inventarblatt&lt;/a&gt;</ms:ksi_link>
+      </ms:ch.sz.a133a.kantonales_schutzinventar>
+    </wfs:member>
+   </wfs:FeatureCollection>
+  </wfs:member>
+  <wfs:member>
+   <wfs:FeatureCollection timeStamp="2026-12-21T23:28:26" numberMatched="1" numberReturned="1">
+      <wfs:boundedBy>
+      	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+      		<gml:lowerCorner>2692049.649469 1208313.127349</gml:lowerCorner>
+      		<gml:upperCorner>2692827.621390 1208653.329515</gml:upperCorner>
+      	</gml:Envelope>
+      </wfs:boundedBy>
+    <wfs:member>
+      <ms:ch.sz.a152a.archaeologische_fundstellen.flaeche gml:id="ch.sz.a152a.archaeologische_fundstellen.flaeche.126">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+        		<gml:lowerCorner>2692049.649469 1208313.127349</gml:lowerCorner>
+        		<gml:upperCorner>2692827.621390 1208653.329515</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        
+      </ms:ch.sz.a152a.archaeologische_fundstellen.flaeche>
+    </wfs:member>
+   </wfs:FeatureCollection>
+  </wfs:member>
+</wfs:FeatureCollection>
+

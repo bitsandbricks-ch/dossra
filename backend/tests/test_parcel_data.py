@@ -127,3 +127,13 @@ def test_building_applications_of_the_municipality_own_address_first(env):  # no
         found = parcel_data._feed(s, "ch.baugesuche", x)
     assert [i["title"].split(", ")[1] for i in found["items"]] == ["Bahnhofstrasse 5", "Asetstrasse"]
     assert found["scope"] == "Gemeinde Schwyz"
+
+
+def test_a_cantons_own_checks_are_only_for_its_parcels():
+    from dossra.core.models import Parcel
+    from dossra.modules import parcel_data
+
+    schwyz, zug = Parcel(canton="SZ"), Parcel(canton="ZG")
+    assert parcel_data._covers("sz.denkmal", schwyz) and not parcel_data._covers("sz.denkmal", zug)
+    assert parcel_data._covers("ch.inventare", zug)
+    assert "sz.denkmal" in parcel_data.SECTIONS["inventare"] and "sz.umwelt" in parcel_data.SECTIONS["gefahren"]

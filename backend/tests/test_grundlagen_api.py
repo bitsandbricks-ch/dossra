@@ -285,3 +285,41 @@ def test_linked_nas_folder_keeps_each_files_groups(env):
     picks = env["as"]("mit").get("/api/grundlagen-pfade", params={"q": "norm"}).json()
     assert {"path": "Normen", "kind": "ordner", "files": 1} in picks
     assert [x["path"] for x in picks if x["kind"] == "datei"] == ["Normen/holz0.pdf"]
+
+
+def test_full_text_inline_document_and_pages(env, tmp_path, monkeypatch):
+    import httpx
+    from test_extract import make_pdf
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Norm
+    from dossra.modules import grundlagen as gl
+
+    monkeypatch.setattr(gl, "upload_path", lambda nid: tmp_path / f"{nid}.pdf")
+    monkeypatch.setattr(gl, "link_copy_path", lambda nid: tmp_path / f"{nid}-quelle.pdf")
+    ids = _setup(env, citing_groups=("projekte", "leitung"))
+    pdf = make_pdf(["Flucht- und Rettungswege", "Fluchtweglänge höchstens 35 m"])
+    client = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(
+        200, content=pdf, headers={"content-type": "application/pdf"})))
+    r = env["as"]("admin_ohne").post("/api/norms", json={
+        "code": "VKF-BSR 16-15", "edition": "2015", "title": "Flucht- und Rettungswege", "publisher": "VKF",
+        "full_text_url": "https://services2.vkf.ch/x.pdf/content", "text_indexed": True})
+    vkf = r.json()["id"]
+    with session_scope() as s:
+        gl.load_text(s, s.get(Norm, vkf), client)
+    # The linked PDF is kept while indexed and shown inline; its pages are readable by everyone.
+    d = env["as"]("mit").get(f"/api/grundlagen/{vkf}").json()
+    assert d["document_url"] == f"/api/grundlagen/{vkf}/dokument"
+    got = env["as"]("mit").get(d["document_url"])
+    assert got.status_code == 200 and got.content == pdf and got.headers["content-type"] == "application/pdf"
+    pages = env["as"]("mit").get(f"/api/grundlagen/{vkf}/seiten").json()
+    assert pages["total"] == 2 and "35 m" in pages["pages"][1]["text"] and pages["pages"][1]["label"] == "S. 2"
+    assert env["as"]("mit").get(f"/api/grundlagen/{vkf}/seiten", params={"von": 2, "anzahl": 1}).json()["pages"][0]["no"] == 2
+    # "Nur Link" removes the kept copy too.
+    env["as"]("admin_ohne").patch(f"/api/norms/{vkf}", json={"text_indexed": False})
+    assert env["as"]("mit").get(f"/api/grundlagen/{vkf}/dokument").status_code == 404
+    # A NAS folder: pages from a file the viewer can't see are left out and counted as hidden.
+    env["as"]("admin_ohne").patch(f"/api/norms/{ids['SIA 265']}", json={"file_path": "Normen", "text_indexed": True})
+    _run_loader(ids["SIA 265"])
+    sia = env["as"]("mit").get(f"/api/grundlagen/{ids['SIA 265']}/seiten").json()
+    assert sia["total"] == 1 and sia["hidden"] == 1 and sia["pages"][0]["label"] == "holz0.pdf, 1"

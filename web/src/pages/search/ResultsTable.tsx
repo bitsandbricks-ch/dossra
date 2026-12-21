@@ -62,9 +62,10 @@ export function mixRows(norms: NormCard[], hits: SearchHit[], projects: ProjectH
 }
 
 
-/** "Lignum-Dokumentation Brandschutz (Holzbau)" under code "Lignum-Dokumentation Brandschutz" -> "(Holzbau)". */
+/** "Lignum-Dokumentation Brandschutz (Holzbau)" under code "Lignum-Dokumentation Brandschutz" -> "Holzbau". */
 export function titleAfterCode(code: string, title: string): string {
-  return title.toLowerCase().startsWith(code.toLowerCase()) ? title.slice(code.length).trim() : title;
+  if (!title.toLowerCase().startsWith(code.toLowerCase())) return title;
+  return title.slice(code.length).trim().replace(/^\((.*)\)$/, '$1');
 }
 
 export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, onMoreNorms, query = '', onClosePreview,

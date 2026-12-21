@@ -77,6 +77,8 @@ GEODIENSTE_TERMS = "https://www.geodienste.ch/terms-of-use"
 AMTSBLATT_TERMS = "https://www.amtsblattportal.ch/static/agb_de.pdf"
 SWISSTOPO_TERMS = "https://www.swisstopo.admin.ch/ogd-conditions"
 SZ_GEODATA_TERMS = "https://www.sz.ch/public/upload/assets/8203/Nutzungsbestimmungen_Geobasisdaten_Kanton.pdf"
+SZ_OPEN_DATA = ("https://geodienste.ch/pdfs/SZ/planerischer_gewaesserschutz/portrayal/"
+                "Open%20Data%20Lizenz%20AFU.pdf")
 SZ_SERVICES = ("https://www.sz.ch/verwaltung/umweltdepartement/amt-fuer-geoinformation/geoportal-webgis/"
                "daten-und-dienste.html/8756-8758-8802-9447-9448-9462-10699")
 
@@ -167,10 +169,15 @@ SCHWYZ = Module(
              "Kanton Schwyz, eigene Dateien", DOWNLOAD,
              "Geobasisdaten des Kantons Schwyz: gebührenfrei, Quelle angeben. Für bestellte Daten gelten zusätzlich "
              "die Bedingungen der Lieferung. Keine Eigentümerdaten.", SZ_GEODATA_TERMS, mode="later"),
-        Part("sz.umwelt", "Umwelt", "Grundwasser, Erdwärmesonden, Wald, Gewässerraum", "Geoportal SZ", MAP_SERVICE,
-             "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="later"),
-        Part("sz.denkmal", "Denkmal und Archäologie", "Schutzobjekte, archäologische Zonen", "Geoportal SZ",
-             MAP_SERVICE, "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="later"),
+        Part("sz.umwelt", "Umwelt", "Gewässerschutz, Gewässerraum, Waldabstand und Planungszonen an der Projektadresse",
+             "Kanton Schwyz (geodienste.ch)", FAIR_USE,
+             "Open-Data-Lizenz des Kantons Schwyz (5.12.2018): kostenlos, auch gewerblich, Quellenangabe Pflicht. "
+             "Über geodienste.ch höchstens 10 Abfragen pro Minute.", SZ_OPEN_DATA, mode="site", own_search=True),
+        Part("sz.denkmal", "Denkmal und Archäologie",
+             "Kantonales Inventar geschützter Bauten und archäologische Fundstellen an der Projektadresse",
+             "Geoportal SZ", MAP_SERVICE,
+             "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="site",
+             own_search=True),
         Part("sz.amtsblatt", "Amtsblatt", "Planauflagen und weitere Rubriken; Baugesuche siehe Schweiz",
              "Amtsblatt SZ", FAIR_USE,
              "amtsblatt.sz.ch läuft seit 2026 auf dem Amtsblattportal, mit Schnittstelle (AGB 07.06.2024). Baugesuche "

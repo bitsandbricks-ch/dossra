@@ -170,7 +170,7 @@ def test_preview_and_download_of_a_pdf(env):
 def test_hidden_file_is_404_everywhere(env):
     for who in ("mit", "admin_ohne"):  # admins do not bypass the NAS groups
         c = env["as"](who)
-        for suffix in ("", "/search?q=lohn", "/preview", "/download"):
+        for suffix in ("", "/search?q=lohn", "/preview", "/thumb", "/download"):
             assert c.get(f"/api/files/{env['lohn']}{suffix}").status_code == 404, (who, suffix)
     # An admin without NAS groups does not see the project file either.
     assert env["as"]("admin_ohne").get(f"/api/files/{env['konzept']}/preview").status_code == 404
@@ -238,3 +238,34 @@ def test_searchable_only_once_text_was_read(env):
     with session_scope() as s:  # not read yet
         s.execute(update(Document).where(Document.id == env["bericht"]).values(status="pending"))
     assert c.get(f"/api/files/{env['bericht']}").json()["searchable"] is False
+
+
+def test_small_picture_for_the_result_card(env, monkeypatch):
+    import io
+
+    from PIL import Image
+
+    from dossra.modules import files
+
+    c = env["as"]("mit")
+    r = c.get(f"/api/files/{env['konzept']}/thumb")
+    assert r.status_code == 200, r.text
+    image = Image.open(io.BytesIO(r.content))
+    assert image.format == "WEBP" and image.height == 336 and image.width < image.height  # a portrait page
+    made = []
+    draw = files.make_thumb
+    monkeypatch.setattr(files, "make_thumb", lambda *a: made.append(1) or draw(*a))
+    assert c.get(f"/api/files/{env['konzept']}/thumb").content == r.content and made == []  # from the cache
+    assert c.get(f"/api/files/{env['model']}/thumb").status_code == 404
+    # Not converted for a result list, only used when there is a preview already.
+    assert c.get(f"/api/files/{env['bericht']}/thumb").status_code == 404 and made == []
+
+
+def test_a_broken_file_is_tried_once(env, monkeypatch):
+    from dossra.modules import files
+
+    monkeypatch.setattr("dossra.api.files._read", lambda *a: b"%PDF-1.4 broken")
+    c = env["as"]("mit")
+    assert c.get(f"/api/files/{env['konzept']}/thumb").status_code == 404
+    monkeypatch.setattr(files, "make_thumb", lambda *a: pytest.fail("tried again"))
+    assert c.get(f"/api/files/{env['konzept']}/thumb").status_code == 404

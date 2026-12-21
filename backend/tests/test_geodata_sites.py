@@ -306,3 +306,35 @@ def test_every_site_part_has_a_check_a_note_and_a_search_group():
     site_parts = {p.key for p in catalog.PARTS.values() if p.mode == "site"}
     assert site_parts == set(sites.CHECKS) == set(sites.NOTES)
     assert all(catalog.PARTS[k].own_search for k in site_parts)
+
+
+# --- Kanton Schwyz ----------------------------------------------------------------------------------------------------
+
+
+def test_denkmal_sz_keeps_inventory_number_sheet_and_archaeology():
+    calls: list[httpx.Request] = []
+    with httpx.Client(transport=transport({"mapserv_proxy": recorded("sz_denkmal_schwyz.xml")}, calls)) as c:
+        hits = sites.CHECKS["sz.denkmal"](c, SCHWYZ, no_pause)
+        zurich = sites.Place("p2", "2", "Zürich", 2683000, 1247000, "ZH")
+        assert sites.CHECKS["sz.denkmal"](c, zurich, no_pause) == []  # another canton: not asked
+    assert len(calls) == 1
+    assert [h.title for h in hits] == ["Kantonales Schutzinventar Nr. 01.024", "Kantonales Schutzinventar Nr. 01.025",
+                                       "Kantonales Schutzinventar Nr. 01.041", "Archäologische Fundstelle"]
+    assert hits[0].url == "https://data.geo.sz.ch/public/Themen/A133a/01.024.pdf"
+
+
+def test_umwelt_sz_asks_each_topic_with_a_pause():
+    routes = {topic: recorded(f"geodienste_sz_{name}.gml") for topic, name in [
+        (sites.WATER_ZONES, "gewaesserschutz"), (sites.WATER_SPACE, "gewaesserraum"),
+        (sites.FOREST_LINES, "waldabstand"), (sites.PLANNING_ZONES, "planungszonen")]}
+    pauses: list[float] = []
+    with httpx.Client(transport=transport(routes)) as c:
+        hits = sites.CHECKS["sz.umwelt"](c, SCHWYZ, pauses.append)
+        assert sites.CHECKS["sz.umwelt"](c, sites.Place("p2", "2", "Zug", 1, 1, "ZG"), pauses.append) == []
+    assert pauses == [sites.GEODIENSTE_PAUSE] * 4
+    assert {(h.kind, h.title, h.summary) for h in hits} == {
+        ("Gewässerschutz", "Gewässerschutzbereich Ao", "Kanton SZ"),
+        ("Gewässerschutz", "Gewässerschutzbereich Au", "Kanton SZ"),
+        ("Gewässerraum", "Verzicht auf Gewässerraum: Ännet Aa", "in Kraft · Kanton SZ"),
+        ("Waldabstand", "Waldabstandslinie", "in Kraft · Kanton SZ"),
+        ("Planungszone", "Planungszone KTN 17 und KTN 18", "in Kraft · bis 08.11.2027 · Kanton SZ")}

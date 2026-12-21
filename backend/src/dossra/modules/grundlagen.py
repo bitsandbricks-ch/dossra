@@ -273,8 +273,28 @@ def _pages_from_nas(s: Session, n: Norm) -> list[TextPage]:
     return out
 
 
-def _pages_from_url(url: str, client: httpx.Client | None) -> list[TextPage]:
+def link_copy_path(norm_id) -> Path:
+    """The PDF behind a public link, kept while its text is in the index so the details page can show it inline."""
+    return app_settings().data_dir / "grundlagen" / f"{norm_id}-quelle.pdf"
+
+
+def document_path(n: Norm) -> Path | None:
+    """The PDF to show inline: the uploaded copy, else the kept copy of the public link, else None."""
+    if n.upload_name and upload_path(n.id).is_file():
+        return upload_path(n.id)
+    if n.text_indexed and link_copy_path(n.id).is_file():
+        return link_copy_path(n.id)
+    return None
+
+
+def _pages_from_url(url: str, client: httpx.Client | None, norm_id=None) -> list[TextPage]:
     data, ext = _download(url, client)
+    if ext == "pdf" and norm_id is not None:
+        path = link_copy_path(norm_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(path)
     try:
         out = extract(data, ext, path=url)
     except ExtractError as exc:
@@ -294,7 +314,7 @@ def load_text(s: Session, n: Norm, client: httpx.Client | None = None) -> int:
     elif n.file_path:
         pages = _pages_from_nas(s, n)
     elif n.full_text_url:
-        pages = _pages_from_url(n.full_text_url, client)
+        pages = _pages_from_url(n.full_text_url, client, n.id)
     else:
         raise LoadError("Kein Volltext-Link und keine Datei im Büroarchiv.")
     pages = [(label, text_, doc_id) for label, text_, doc_id in pages if text_.strip()]
@@ -310,8 +330,10 @@ def load_text(s: Session, n: Norm, client: httpx.Client | None = None) -> int:
 
 
 def drop_text(s: Session, n: Norm) -> None:
-    """Back to link-only: the stored text goes, the link and the licence note stay."""
+    """Back to link-only: the stored text and the kept copy of the linked PDF go; the link, an uploaded file and the
+    licence note stay."""
     s.execute(delete(NormPage).where(NormPage.norm_id == n.id))
+    link_copy_path(n.id).unlink(missing_ok=True)
     n.text_indexed = False
     n.text_status, n.text_error, n.text_pages, n.text_loaded_at = None, None, 0, None
     s.flush()
