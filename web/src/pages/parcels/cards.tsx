@@ -39,13 +39,15 @@ export function GrundbuchCard({ d }: { d: ParcelDetail }) {
   );
 }
 
-/** The building-data modules. `key` is the section's anchor on the parcel page. */
+/** The building-data modules. `key` is the section's anchor on the parcel page and its key in SECTIONS on the server
+ * (backend modules/parcel_data.py). */
 export const MODULES = [
   { key: 'baugesuche', icon: '§', name: 'Baugesuche und Bewilligungen', source: 'aus den Amtsblättern' },
   { key: 'ausschreibungen', icon: '⚑', name: 'Ausschreibungen', source: 'simap.ch' },
   { key: 'gwr', icon: '▦', name: 'Gebäuderegister (GWR)', source: 'Baujahr, Wohnungen, Heizung' },
   { key: 'inventare', icon: '◎', name: 'Denkmalschutz und Inventare', source: 'ISOS, kantonale Inventare' },
   { key: 'gefahren', icon: '≋', name: 'Gefahren, Lärm, Altlasten', source: 'geo.admin.ch, Kantone' },
+  { key: 'zonen', icon: '▤', name: 'Zonen und Nutzungsplanung', source: 'geodienste.ch, Kantone' },
 ] as const;
 
 export type ModuleKey = (typeof MODULES)[number]['key'];

@@ -6,6 +6,8 @@
     GET  /api/grundstuecke/karte?bbox=w,s,e,n  every parcel on the visible part of the map (WGS84), not stored
     POST /api/grundstuecke/holen             add the parcel clicked on the map to the register
     GET  /api/grundstuecke/{id}              summary, buildings, our projects, Grundbuch card
+    GET  /api/grundstuecke/{id}/daten        what the building-data modules say about it (modules/parcel_data.py)
+    POST /api/grundstuecke/{id}/daten        ask the sources again
     POST /api/grundstuecke/{id}/aktualisieren  fetch the public data again
 
 A search for one specific thing (an E-GRID, an EGID, a coordinate, an address or "Gemeinde 1234") that is not in the
@@ -31,6 +33,7 @@ from .. import geodata
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Parcel
+from ..modules import parcel_data
 from ..modules import parcels as pc
 from ..modules import parcels_online as online
 from .deps import DB, principal
@@ -189,6 +192,20 @@ def _get(s: Session, pid: uuid.UUID) -> Parcel:
 @router.get("/{pid}")
 def detail(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     return pc.detail(s, p, _get(s, pid))
+
+
+@router.get("/{pid}/daten")
+def building_data(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    x = _get(s, pid)
+    parcel_data.request(s, x, actor_id=str(p.id))
+    return {"sections": parcel_data.sections(s, x), "running": parcel_data.running(s, x)}
+
+
+@router.post("/{pid}/daten")
+def building_data_again(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    x = _get(s, pid)
+    parcel_data.request(s, x, force=True, actor_id=str(p.id))
+    return {"sections": parcel_data.sections(s, x), "running": parcel_data.running(s, x)}
 
 
 @router.post("/{pid}/aktualisieren")

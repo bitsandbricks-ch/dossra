@@ -18,8 +18,7 @@ web in `web/src/pages/parcels/`.
   (`POST /api/grundstuecke/holen`) and selects it.
 - Right column: summary (zone, area, main building, ÖREB, our project), **Alle Daten** opens the parcel's own page
   `/grundstuecke/<id>` (`ParcelPage.tsx`), with or without a project. The page has all GWR buildings and one section per
-  data module (`MODULES` in `cards.tsx`); a module without data in Dossra says so and links the official source.
-  To show a module's data, replace its `<Pending>` there. **Neues Projekt hier** (admins)
+  data module (see below). **Neues Projekt hier** (admins)
   opens the project form pre-filled (`/projekte/neu?adresse=&gemeinde=&kanton=&egrid=`).
 - Grundbuch card: Grundbuchblatt, a link to the canton's official owner lookup, and land-register extracts
   ("Grundbuchauszug" in the file name) already filed in the project's folders, only those the person may open on the NAS.
@@ -36,6 +35,22 @@ A parcel number is only unique within a municipality (and not even there after m
 - geo.admin.ch returns at most 50 matches per request. Then the page asks for a canton (filter or `877 SZ`) or the
   municipality. The Kanton filter always offers all 26 cantons.
 - Numbers match whole: a stored `1877` is no hit for `877`.
+
+## The data modules on a parcel's page
+
+`GET /api/grundstuecke/{id}/daten`, code in `backend/src/dossra/modules/parcel_data.py`.
+
+- **Site checks** (inventories, hazards, ...; `geodata/sites.py`): the first visit starts the job `parcel.checks`,
+  which asks each source for the parcel's point and keeps the answer in the table `parcel_check`. The page polls
+  until it is done. Answers are asked again after 30 days, a source that failed after an hour, or with "Jetzt
+  aktualisieren".
+- **Feeds** (tenders, building applications; `geodata/fetchers.py`): read from what the daily job stored. Tenders are
+  shown for the canton, building applications for the municipality with the parcel's own address first.
+- Switches in System › Funktionen › Daten aus Bund und Kantonen apply: a part that is off is not asked, and its stored
+  answers are deleted.
+
+To show another data part, add its key to `SECTIONS` in `parcel_data.py`. A new section also needs an entry in `MODULES`
+(`web/src/pages/parcels/cards.tsx`) and its official links in `ParcelPage.tsx`.
 
 ## Rules
 
