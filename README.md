@@ -12,9 +12,18 @@ Two containers: `dossra` (API, web UI, job workers, scheduler, search index) and
 Nothing is mounted from the NAS: Dossra connects to shares with its own SMB client, and new sources are added in the
 admin screen at runtime.
 
+## Run with Docker
+
+```sh
+cp .env.example .env    # set POSTGRES_PASSWORD and the first admin
+docker compose up -d    # pulls ghcr.io/bitsandbricks-ch/dossra and postgres:19
+```
+
+Synology steps, updates and backups: [docs/install.md](docs/install.md).
+
 ## Develop
 
-Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Postgres 16, and for OCR `tesseract` (deu, fra, ita, eng),
+Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Postgres 19, and for OCR `tesseract` (deu, fra, ita, eng),
 `ghostscript` and `ocrmypdf`.
 
 ```sh
@@ -44,9 +53,11 @@ file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABL
 
 ## Docs
 
+- [docs/install.md](docs/install.md): install on a Synology NAS, update, back up, CI
 - [docs/architecture.md](docs/architecture.md): how the parts fit, where code lives, rules that must hold
 - [docs/adding-a-connector.md](docs/adding-a-connector.md): write a new file source (Google Drive, SharePoint, ...)
 - [docs/norms.md](docs/norms.md): the norm register and the SIA licence rule
+- [docs/search.md](docs/search.md): the search language (German guide for the office) and how search works
 
 ## Licence
 

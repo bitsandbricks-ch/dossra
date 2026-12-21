@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -21,14 +22,29 @@ from ..core.access import EVERYONE
 
 log = logging.getLogger("dossra.index")
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: NFC text, exact fields folded (ä -> ae, ß -> ss, é -> e)
+
+_UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue"})
+
+
+def clean(text: str) -> str:
+    """NFC form, so that umlauts from macOS file names (NFD: o + combining mark) are one letter, and no soft hyphens."""
+    return unicodedata.normalize("NFC", text or "").replace("\u00ad", "")
+
+
+def fold(text: str) -> str:
+    """Spelling-neutral form for the exact fields: Ausführung and Ausfuehrung, Strasse and Straße are the same word.
+    The exact analyzer then lowercases and folds the rest (ß -> ss, é -> e). Used for indexing and for queries."""
+    return clean(text).translate(_UMLAUTS)
 
 
 def _analyzers() -> tuple[tantivy.TextAnalyzer, tantivy.TextAnalyzer]:
+    """stem: German word forms (Häuser -> haus; the Snowball stemmer also maps ae/oe/ue to ä/ö/ü).
+    exact: whole words only, lowercased and folded; feed it fold(text)."""
     stem = (tantivy.TextAnalyzerBuilder(tantivy.Tokenizer.simple()).filter(tantivy.Filter.remove_long(60))
             .filter(tantivy.Filter.lowercase()).filter(tantivy.Filter.stemmer("german")).build())
     exact = (tantivy.TextAnalyzerBuilder(tantivy.Tokenizer.simple()).filter(tantivy.Filter.remove_long(60))
-             .filter(tantivy.Filter.lowercase()).build())
+             .filter(tantivy.Filter.lowercase()).filter(tantivy.Filter.ascii_fold()).build())
     return stem, exact
 
 
@@ -78,7 +94,9 @@ class SearchIndex:
         self.stem, self.exact = _analyzers()
         self.schema = _schema()
         version_file = directory / "schema_version"
-        if version_file.exists() and version_file.read_text().strip() != str(SCHEMA_VERSION):
+        # True when the index was emptied for a new schema: run the "index.rebuild" job to fill it again.
+        self.needs_rebuild = version_file.exists() and version_file.read_text().strip() != str(SCHEMA_VERSION)
+        if self.needs_rebuild:
             for p in directory.iterdir():  # schema changed: rebuild from the database (modules/indexing.py)
                 if p.is_file():
                     p.unlink()
@@ -103,12 +121,13 @@ class SearchIndex:
         doc.add_text("source", d.source)
         doc.add_integer("page", d.page)
         doc.add_text("page_label", d.page_label)
-        for f, v in (("title", d.title), ("name", d.name), ("path", d.path)):
+        title, name, path, content = clean(d.title), clean(d.name), clean(d.path), clean(d.content)
+        for f, v in (("title", title), ("name", name), ("path", path)):
             doc.add_text(f, v)
-            doc.add_text(f + "_exact", v)
-        doc.add_text("content", d.content)
-        doc.add_text("content_exact", d.content)
-        doc.add_text("exact", "\n".join((d.title, d.name, d.path, d.content)))
+            doc.add_text(f + "_exact", fold(v))
+        doc.add_text("content", content)
+        doc.add_text("content_exact", fold(content))
+        doc.add_text("exact", fold("\n".join((title, name, path, content))))
         doc.add_text("ext", d.ext)
         for p in d.projects or []:
             doc.add_text("project", p)
