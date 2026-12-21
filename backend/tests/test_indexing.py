@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import reset_database
@@ -106,16 +107,53 @@ def test_files_are_read_side_by_side_and_written_with_one_commit(env):
 def test_unchanged_file_is_not_read_again(env):
     env["run"]()
     again = env["run"]()
-    assert again["new"] == 0
-    assert again["changed"] == 1  # files with an error are tried again on every sync (a read may have failed)
-    # Only the broken PDF is read again; the five unchanged text files are not.
-    assert env["calls"]["extract"] == ["Projekte/kaputt.pdf"]
+    assert again["new"] == 0 and again["changed"] == 0 and again["unchanged"] == 6
+    assert env["calls"]["extract"] == []  # nothing is read, not even the broken PDF
 
     changed = env["share"] / "Projekte/notiz2.txt"
     changed.write_text("Notiz 2 Brandschutz, ergänzt")
     t = time.time() + 5
     os.utime(changed, (t, t))
     third = env["run"]()
-    assert third["changed"] == 2  # the edited file and the broken PDF
-    assert sorted(env["calls"]["extract"]) == ["Projekte/kaputt.pdf", "Projekte/notiz2.txt"]
+    assert third["changed"] == 1
+    assert env["calls"]["extract"] == ["Projekte/notiz2.txt"]
     assert env["statuses"]()["notiz2.txt"] == "indexed"
+
+
+def test_file_with_an_error_is_tried_again_after_a_day(env):
+    from sqlalchemy import update
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+
+    env["run"]()
+    with session_scope() as s:
+        s.execute(update(Document).where(Document.name == "kaputt.pdf")
+                  .values(indexed_at=datetime.now(UTC) - timedelta(days=2)))
+    assert env["run"]()["changed"] == 1
+    assert env["calls"]["extract"] == ["Projekte/kaputt.pdf"]
+
+
+def test_sync_leaves_files_of_a_running_reading_job_alone(env):
+    """Files a reading job has claimed stay "processing" until its index commit. A sync in between must not put them
+    back in the queue (they would be read twice); after a crash (no reading job running) it does."""
+    from sqlalchemy import text, update
+
+    from dossra.core import jobs
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+
+    env["run"]()
+    with session_scope() as s:
+        # A new file that the running job is reading
+        s.execute(update(Document).where(Document.name == "notiz1.txt").values(status="processing", indexed_at=None))
+        jobs.enqueue(s, kind="index.process_pending", dedupe_key=jobs.ALL)  # merged into the waiting one, if any
+        job_id = s.scalar(text("UPDATE job SET status = 'running', lease_until = now() + interval '5 minutes' "
+                               "WHERE kind = 'index.process_pending' AND status = 'queued' RETURNING id"))
+    env["run"]()
+    assert env["statuses"]()["notiz1.txt"] == "processing"
+    with session_scope() as s:
+        s.execute(text("UPDATE job SET status = 'dead' WHERE id = :id"), {"id": job_id})
+    env["run"]()  # the sync puts it back, the reading job reads it
+    assert env["statuses"]()["notiz1.txt"] == "indexed"
+    assert env["calls"]["extract"] == ["Projekte/notiz1.txt"]
