@@ -115,6 +115,8 @@ const DETAIL: JobDetail = {
   log: [
     { ts: '2026-12-21T13:52:01Z', attempt: 1, level: 'info', event: 'started', message: 'Versuch 1 von 5 gestartet' },
     { ts: '2026-12-21T13:53:40Z', attempt: 1, level: 'warning', event: null, message: 'Kein Zugriff: Projekte/HR' },
+    { ts: '2026-12-21T13:53:41Z', attempt: 1, level: 'info', event: 'ok', message: 'Indexiert: Projekte/2401/plan.pdf · 12 Seiten' },
+    { ts: '2026-12-21T13:53:42Z', attempt: 1, level: 'error', event: null, message: 'Fehler: Projekte/2401/kaputt.pdf · Lesen fehlgeschlagen' },
   ],
 };
 const SCHEDULE: Schedule = {
@@ -142,6 +144,14 @@ describe('Aufgaben', () => {
     await user.click(within(panel).getByRole('button', { name: 'Hinweise' }));
     expect(within(panel).queryByText('Versuch 1 von 5 gestartet')).not.toBeInTheDocument();
     expect(within(panel).getByText('Kein Zugriff: Projekte/HR')).toBeInTheDocument();
+    expect(within(panel).queryByText(/Indexiert: Projekte/)).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Fehler' }));
+    expect(within(panel).getByText(/kaputt\.pdf/)).toBeInTheDocument();
+    expect(within(panel).queryByText('Kein Zugriff: Projekte/HR')).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Alles' }));
+    // One line per file: the file and its result, marked OK when it was indexed.
+    const line = within(panel).getByText('Indexiert: Projekte/2401/plan.pdf · 12 Seiten').closest('.job-log-line')!;
+    expect(within(line as HTMLElement).getByText('OK')).toBeInTheDocument();
   });
 
   it('edits a schedule as weekdays and a time in Swiss time', async () => {
