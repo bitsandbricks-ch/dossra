@@ -1,10 +1,11 @@
 /**
- * System › Lizenz: what the licence says, and a field to paste a new key (renewal or first install).
+ * System › Lizenz (/admin/lizenz, routed in pages/admin/routes.tsx): what the licence says, and a field to paste a new key (renewal or first install).
  * Admins only. Without a valid key indexing pauses; search keeps working (docs/licensing.md).
  */
 import { Button, Textarea } from '@mantine/core';
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../../api';
+import { AdminTabs } from '../admin/common';
 import { day, getLicence, installLicence, STATE_LABELS, type LicenceInfo } from './api';
 
 export function LicencePage() {
@@ -34,12 +35,13 @@ export function LicencePage() {
     }
   }
 
-  if (info === null && !error) return <div className="label">Lädt …</div>;
+  if (info === null && !error) return (<><AdminTabs /><div className="label">Lädt …</div></>);
   const lic = info?.licence;
 
   return (
+    <>
+    <AdminTabs />
     <div className="licence-page">
-      <div className="label">Lizenz</div>
 
       {info && (
         <section className="notice">
@@ -93,5 +95,6 @@ export function LicencePage() {
         </div>
       </section>
     </div>
+    </>
   );
 }

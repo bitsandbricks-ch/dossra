@@ -25,6 +25,7 @@ from ..core.models import AccessRule, Document, Job, Schedule, Source, User, Use
 from ..core.scheduler import ScheduleError, enqueue_now, first_run, validate_timing
 from ..modules.indexing import request_refresh
 from ..providers.runtime import instance, registry
+from ..providers.sdk import ProviderContext
 from .deps import DB, admin
 from .licence import require_indexing
 
@@ -253,6 +254,58 @@ def sync_source(sid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) 
     jid = jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(sid)}, actor_id=str(p.id),
                        idempotency_key=f"sync:{sid}:now:{datetime.now(UTC).strftime('%Y%m%dT%H%M')}")
     return {"job_id": str(jid) if jid else None, "queued": jid is not None}
+
+
+class SourceCheck(BaseModel):
+    """Settings from the form that are not saved yet. ``source_id`` fills in stored secrets left empty in the form."""
+
+    provider_id: str
+    settings: dict[str, Any] = {}
+    secrets: dict[str, str] = {}
+    source_id: uuid.UUID | None = None
+
+
+@router.post("/sources/check")
+def check_source(body: SourceCheck, s: Session = DB, p: Principal = Depends(admin)) -> dict:
+    """Test a connection before saving it, so a wrong server or password shows up in the form, not after a sync."""
+    secrets: dict[str, str] = {}
+    if body.source_id:
+        x = s.get(Source, body.source_id)
+        if x is None or x.provider_id != body.provider_id:
+            raise HTTPException(404, "Quelle nicht gefunden.")
+        secrets = open_sealed(x.secrets_enc, f"source:{x.id}")
+    secrets.update({k: v for k, v in body.secrets.items() if v})
+    try:
+        clean = _validate(body.provider_id, body.settings, secrets)
+    except HTTPException as exc:
+        return {"ok": False, "detail": exc.detail}
+    cls = registry().get(body.provider_id)
+    ctx = ProviderContext(instance_id=str(body.source_id or "check"), settings=cls.Settings.model_validate(clean),
+                          secrets=secrets)
+    try:
+        h = asyncio.run(cls(ctx).test_connection())
+    except Exception as exc:  # noqa: BLE001 - shown to the admin, never with secrets
+        return {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
+    return {"ok": h.ok, "detail": h.detail}
+
+
+@router.get("/sources/{sid}/folders")
+def source_folders(sid: uuid.UUID, parent: str = "", s: Session = DB, p: Principal = Depends(admin)) -> list[dict]:
+    """Subfolders of ``parent`` as far as Dossra has listed them (from the documents table), for the folder rule
+    picker. Empty until the first sync has run."""
+    if s.get(Source, sid) is None:
+        raise HTTPException(404, "Quelle nicht gefunden.")
+    base = norm_prefix(parent)
+    q = select(Document.rel_path).where(Document.source_id == sid)
+    if base:
+        q = q.where(Document.rel_path.startswith(base + "/", autoescape=True))
+    counts: dict[str, int] = {}
+    for rel in s.scalars(q):
+        rest = rel[len(base) + 1:] if base else rel
+        if "/" in rest:
+            folder = f"{base}/{rest.split('/', 1)[0]}" if base else rest.split("/", 1)[0]
+            counts[folder] = counts.get(folder, 0) + 1
+    return [{"path": k, "name": k.rsplit("/", 1)[-1], "files": v} for k, v in sorted(counts.items())]
 
 
 @router.get("/sources/{sid}/errors")

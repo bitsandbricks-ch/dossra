@@ -1,0 +1,17 @@
+/*
+ * Layout helpers for the Projekte pages only. The look itself (cards, chips, buttons, Planliste,
+ * Planschild, notices) comes from the shared classes in src/styles.css.
+ */
+.pj { display: flex; flex-direction: column; gap: 24px; }
+.pj-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.pj-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pj-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+/* A Planliste inside a card needs no second frame. */
+.pj-card .planliste-wrap { border: 0; border-radius: 0; padding: 0; }
+.pj .planliste-wrap { flex: 0 0 auto; }
+.pj-list { list-style: none; margin: 0; padding: 0; }
+.pj-list li { border-bottom: 1px solid var(--d-line-soft); display: flex; align-items: center; gap: 8px; }
+.pj-list li:last-child { border-bottom: 0; }
+.pj-row-button { flex: 1; text-align: left; padding: 10px 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 14px; color: var(--d-ink); cursor: pointer; }
+.pj-row-button:hover { background: var(--d-planblau-tint); }
+.pj-danger { border-color: #b91c1c !important; color: #b91c1c !important; }

@@ -60,11 +60,6 @@ export function StatusBar() {
         </>
       )}
       <span style={{ flex: 1 }} />
-      <svg width="70" height="12" viewBox="0 0 70 12" aria-hidden="true">
-        <path d="M0 6h70" stroke="#18181b" />
-        <path d="M0 3h17.5v6H0zM35 3h17.5v6H35z" fill="#18181b" />
-        <path d="M17.5 3h17.5v6H17.5zM52.5 3H70v6H52.5z" fill="none" stroke="#18181b" />
-      </svg>
       <span>Dossra · by BitsAndBricks</span>
     </footer>
   );

@@ -25,21 +25,23 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `api.ts` | the fetch wrapper (`get`, `post`, `put`, `patch`, `del`, `ApiError`) and the calls for sign-in, search, documents, overview |
 | `auth.tsx` | who is signed in (`useAuth`, `useMe`, `isAdmin`); a 401 anywhere shows the sign-in page |
 | `theme.ts` | Planblau accent and square corners on the shared BitsAndBricks theme |
-| `styles.css` | the Planpapier look: shell, Planliste table, Planschild cards, chips, buttons |
+| `styles.css` | the soft look: shell, results table, info cards, chips, buttons |
 | `format.ts` | Swiss dates and numbers, snippet and query helpers |
 | `shell/` | rail (`nav.tsx`), top bar and axis labels (`Shell.tsx`), status bar, ⌘K menu, logo |
-| `pages/search/` | the search page: results table, filters, norm card, document viewer |
+| `pages/search/` | the search page: results table (norm rows first, then files), filters, document viewer |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
-| `pages/licence/` | System › Lizenz (`/admin/lizenz`, routed in `App.tsx`) and the licence banner in the shell ([licensing.md](licensing.md)) |
+| `pages/licence/` | System › Lizenz (`/admin/lizenz`, a tab of the System pages) and the licence banner in the shell ([licensing.md](licensing.md)) |
 
 ## Rules
 
 - **Colour:** Planblau (`--d-planblau`) is what you can do: buttons, links, the active section. Waldgrün
   (`--d-waldgruen`) is where you are or what is applied: filter chips, selected rows, project numbers, the strip above
   the top bar. Status colours only mean status. Light mode only.
-- **Look:** white paper, 1 px ink lines, square corners, small uppercase labels (`.label`), numbers and paths in mono
-  (`.mono`). Reuse the classes in `styles.css` (`.planliste`, `.schild`, `.chip`, `.primary-button`, `.open-button`,
-  `.notice`) instead of new styles.
+- **Look (brand guide section 7, mock board "Final: Suche (weich)"):** light grey page with the dot grid, white
+  cards (`.card`, `.schild`, `.planliste-wrap`) with 1 px light lines and 12 px corners, 8 px buttons and inputs,
+  pill chips, no heavy borders. Small uppercase labels (`.label`), numbers and paths in mono (`.mono`). Reuse the
+  classes in `styles.css` (`.planliste`, `.schild`, `.chip`, `.primary-button`, `.open-button`, `.notice`) instead of
+  new styles. The square "Planpapier" style was rejected.
 - **Never show what the NAS hides.** The server already filters; the UI shows a 404 as "gesperrt oder nicht mehr da"
   and never guesses.
 - **Norms are register only.** Show number, edition, status, the office's own note and the viewer link. Never norm text.

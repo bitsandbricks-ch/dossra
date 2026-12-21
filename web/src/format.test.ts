@@ -1,4 +1,4 @@
-import { formatAgo, formatBytes, formatDate, formatDuration, formatNumber, markWords, queryTokens, queryWords, snippetParts } from './format';
+import { formatAgo, formatBytes, formatDate, formatDuration, formatNumber, markWords, queryTokens, queryWords, snippetParts, trimToHit } from './format';
 
 describe('Swiss formats', () => {
   it('groups thousands with an apostrophe', () => {
@@ -43,6 +43,16 @@ describe('snippets', () => {
     const parts = snippetParts('&lt;script&gt;alert(1)&lt;/script&gt; <b>Brand</b>');
     expect(parts[0]).toEqual({ text: '<script>alert(1)</script> ', hit: false });
     expect(parts[1]).toEqual({ text: 'Brand', hit: true });
+  });
+
+  it('shortens long text before the first match so it stays visible', () => {
+    const long = 'Wort '.repeat(40);
+    const parts = trimToHit([{ text: long, hit: false }, { text: 'Brandschutz', hit: true }, { text: ' danach', hit: false }]);
+    expect(parts[0].text.startsWith('… ')).toBe(true);
+    expect(parts[0].text.length).toBeLessThanOrEqual(32);
+    expect(parts[1]).toEqual({ text: 'Brandschutz', hit: true });
+    const short = [{ text: 'kurz ', hit: false }, { text: 'Brand', hit: true }];
+    expect(trimToHit(short)).toEqual(short);
   });
 
   it('handles empty snippets', () => {

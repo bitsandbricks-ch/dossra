@@ -1,7 +1,6 @@
 /**
  * The frame around every page, as in Vigildex: section rail on the left, top bar with a 3 px
- * Waldgrün strip and "where you are", axis labels like a plan, the page on the dot grid, and the
- * status bar with the index counts.
+ * Waldgrün strip and "where you are", the page on the dot grid, and the status bar with the index counts.
  */
 import { Menu } from '@mantine/core';
 import type { ReactNode } from 'react';
@@ -12,8 +11,6 @@ import { CommandMenu, openCommandMenu } from './CommandMenu';
 import { LogoMark, Wordmark } from './Logo';
 import { SECTIONS, sectionFor } from './nav';
 import { StatusBar } from './StatusBar';
-
-const AXES = 'ABCDEFGHIJKL'.split('');
 
 /** "Lea Muster" -> "LM"; falls back to the e-mail. */
 export function initials(name: string, email: string): string {
@@ -76,14 +73,6 @@ export function Shell({ children }: { children: ReactNode }) {
             </Menu.Dropdown>
           </Menu>
         </header>
-
-        <div className="axes" aria-hidden="true">
-          {AXES.map((a) => (
-            <div key={a}>
-              <span>{a}</span>
-            </div>
-          ))}
-        </div>
 
         <LicenceBanner />
         <main className="page">{children}</main>

@@ -95,7 +95,11 @@ class SearchIndex:
         self.schema = _schema()
         version_file = directory / "schema_version"
         # True when the index was emptied for a new schema: run the "index.rebuild" job to fill it again.
-        self.needs_rebuild = version_file.exists() and version_file.read_text().strip() != str(SCHEMA_VERSION)
+        # An index without a version file was written before versions were tracked: treat it as outdated too.
+        if version_file.exists():
+            self.needs_rebuild = version_file.read_text().strip() != str(SCHEMA_VERSION)
+        else:
+            self.needs_rebuild = (directory / "meta.json").exists()
         if self.needs_rebuild:
             for p in directory.iterdir():  # schema changed: rebuild from the database (modules/indexing.py)
                 if p.is_file():

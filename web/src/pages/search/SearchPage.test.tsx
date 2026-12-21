@@ -75,16 +75,18 @@ describe('search page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('typ=pdf');
   });
 
-  it('shows a norm from the register as a Planschild, register only', async () => {
+  it('lists matching norms in the result list, register only, before the files', async () => {
     const norm = { id: 'n1', code: 'SIA 358', edition: '2010', title: 'Geländer und Brüstungen', publisher: 'SIA', status: 'gültig',
       viewer_url: 'https://shop.sia.ch/viewer/358', office_note: 'Bei Kindergärten Ziffer 3.1 beachten.', sections: [{ ziffer: '3.1', titel: 'Höhe' }], verified: false };
     mockFetch({ '/api/search': result({ norms: [norm] }) });
     page('/?q=Geländer');
-    const card = await screen.findByRole('region', { name: 'SIA 358, Ausgabe 2010' });
-    const c = within(card);
-    expect(c.getByText('Ausgabe ungeprüft.')).toBeInTheDocument();
-    expect(c.getByText('Nur Verweis')).toBeInTheDocument();
-    expect(c.getByRole('link', { name: 'Volltext im SIA-Viewer öffnen' })).toHaveAttribute('href', norm.viewer_url);
+    const row = await screen.findByRole('row', { name: 'SIA 358, Ausgabe 2010' });
+    const r = within(row);
+    expect(r.getByText('Nur Verweis')).toBeInTheDocument();
+    expect(r.getByText(/Ausgabe ungeprüft/)).toBeInTheDocument();
+    expect(r.getByRole('link', { name: 'SIA-Viewer' })).toHaveAttribute('href', norm.viewer_url);
+    const rows = screen.getAllByRole('row');
+    expect(rows.indexOf(row)).toBeLessThan(rows.findIndex((x) => x.textContent?.includes('Brandschutzkonzept Kindergarten')));
   });
 
   it('opens a document on its best page with the search words marked', async () => {

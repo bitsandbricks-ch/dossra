@@ -1,5 +1,5 @@
 /**
- * A file's head as a Planschild and the text of one page, with the search words marked.
+ * A file's head as an info card and the text of one page, with the search words marked.
  * Pages with matches are outlined in Waldgrün. The text is what Dossra read from the file (with OCR
  * for scans), so it can differ from the original layout: the "open" button shows the real file.
  */
