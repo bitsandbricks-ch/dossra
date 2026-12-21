@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import type { SearchHit, SearchResult } from '../../api';
@@ -279,7 +279,8 @@ describe('search page', () => {
     page('/?q=Holzelementbau');
     await screen.findByText('Brandschutzkonzept Kindergarten');
     await userEvent.click(screen.getByRole('button', { name: 'Weitere Treffer laden' }));
-    expect(await screen.findByTestId('where')).toHaveTextContent('anzahl=40');
+    // The address changes only once the next results have arrived, so wait for it.
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('anzahl=40'));
     // Opening a result keeps the count; a new filter or search starts over.
     await userEvent.click(screen.getByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ }).querySelector('.card-snippet')!);
     expect(screen.getByTestId('where')).toHaveTextContent('anzahl=40');
