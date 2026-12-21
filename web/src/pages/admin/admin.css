@@ -424,3 +424,22 @@ a.ov-kind:hover .ov-bar { background: var(--d-planblau-hover); }
 .exclusion-label { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
 .exclusion-preview { background: #f4f8f5; border: 1px solid var(--d-waldgruen-line, #d5e2d8); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
 .exclusion-examples { margin-top: 4px; line-height: 1.6; white-space: normal; word-break: break-all; color: #3f3f46; }
+
+/* ── KI-Antworten (/admin/ki), board "Idee 23b" ─────────────────────────── */
+.ai-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ai-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.ai-head .fx-switch { margin-top: 0; }
+.ai-help { font-size: 13px; color: var(--d-muted); }
+.ai-providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 14px 0; }
+.ai-provider { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--d-card-line); border-radius: 10px; cursor: pointer; }
+.ai-provider:hover { border-color: #b4b4bb; }
+.ai-provider.selected { border: 1.5px solid var(--d-planblau); background: #f3f6fa; padding: 11.5px 13.5px; }
+.ai-provider input { margin: 4px 0 0; accent-color: var(--d-planblau); width: 16px; height: 16px; flex: 0 0 16px; }
+.ai-provider b { font-weight: 600; }
+.ai-provider dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 8px; margin: 6px 0 0; font-size: 13px; }
+.ai-provider dt { color: var(--d-muted); }
+.ai-provider dd { margin: 0; }
+.ai-stays { display: flex; gap: 6px 28px; flex-wrap: wrap; font-size: 13px; margin-top: 14px; }
+.ai-stays b { font-weight: 600; }
+.ai-reads .fx-row { align-items: center; }
+.fx-switch:disabled { opacity: 0.6; cursor: not-allowed; }

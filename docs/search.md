@@ -19,6 +19,18 @@ Dossra ist eine Recherchehilfe, keine Prüfung, ob etwas einer Norm entspricht.
 | `projekt:2503 Protokoll` | nur im Projekt 2503 |
 | `typ:pdf`, `-typ:jpg` | nur PDF, keine Fotos |
 
+## Fragen
+
+Du kannst auch eine Frage stellen: `Welcher Abbrand gilt nach TEST 901?` Dossra sucht dann mit den wichtigen Wörtern
+daraus (Abbrand, TEST 901). Hat dein Büro KI-Antworten eingeschaltet, steht über den Treffern eine Antwort:
+
+- Endet die Frage mit einem Fragezeichen, kommt die Antwort von selbst. Sonst klickst du auf «Mit KI beantworten».
+- Jeder Satz nennt seine Quelle mit Seite und Ausgabe oder Datum. Ein Klick zeigt rechts die Stelle, auf die er sich
+  stützt. Steht nichts dazu in den Dateien, steht dort «Nicht gefunden».
+- Die KI bekommt nur deine Frage und einzelne Textstellen aus Dateien, die du öffnen darfst. «Ansehen» zeigt sie dir.
+- SIA-Normen und andere bezahlte Normen liest die KI nicht.
+- Die KI kann eine Stelle falsch verstehen. Massgebend ist das Original.
+
 ## Wörter
 
 Mehrere Wörter müssen alle vorkommen. Gross- und Kleinschreibung spielt keine Rolle.

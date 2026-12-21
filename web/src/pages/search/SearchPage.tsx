@@ -6,7 +6,8 @@
  *
  * The search field, the Karten/Liste switch and the filter pills are in the shell (shell/SearchBar.tsx), on every
  * page. This page shows the results as cards (board "Karten") or as a list, with norms and projects among the files,
- * and the opened file on the right.
+ * and the opened file on the right. A question gets an answer from the AI above them (AnswerCard.tsx), if the office
+ * uses that.
  */
 import { Menu } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
@@ -15,12 +16,15 @@ import { isAdmin, useOptionalUser } from '../../auth';
 import { useFeatures } from '../../features';
 import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
+import { useAnswer } from './ai';
+import { AnswerCard } from './AnswerCard';
 import { DocumentViewer } from './DocumentViewer';
 import { artCounts, setArtCounts } from './counts';
 import { artNorms, artProjects, fileExtensions, readFilters } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { ResultCards } from './ResultCards';
 import { ResultsTable } from './ResultsTable';
+import { SourcePanel } from './SourcePanel';
 
 export const PAGE_SIZE = 20;
 /** The most results the address can ask for at once ("anzahl"); the server allows up to 1000. */
@@ -132,7 +136,27 @@ export function SearchPage() {
       .finally(() => setLoadingMore(false));
   }
 
-  const select = (hit: SearchHit) => update({ doc: hit.id, seite: null });
+  // KI-Antwort: only once the results for exactly this text are there, so `ai` and `question` belong to it.
+  const settled = result !== null && result.query === q && !result.error;
+  const canAsk = settled && result.ai === true;
+  const ai = useAnswer({ q: q.trim(), projekt, typ: extensions, quelle, jahr, ordner, unterordner, normen },
+    canAsk && result.question === true && q.trim().endsWith('?'));
+  const [hideAnswer, setHideAnswer] = useState(false);
+  const [openSource, setOpenSource] = useState<number | null>(null);
+  useEffect(() => {
+    setHideAnswer(false);
+    setOpenSource(null);
+  }, [ai.answer, q]);
+  const sources = ai.answer ? (ai.answer.found ? ai.answer.sources : ai.answer.nearest) : [];
+  const source = !hideAnswer && openSource !== null && openSource <= sources.length ? openSource : null;
+  // A question is searched by its words, so those are what to mark in a file.
+  const asked = result?.question_words ?? [];
+  const words = asked.length > 0 ? asked.map((w) => (w.includes(' ') ? `"${w}"` : w)).join(' ') : q;
+
+  const select = (hit: SearchHit) => {
+    setOpenSource(null);
+    update({ doc: hit.id, seite: null });
+  };
   const allHits = result ? [...result.hits, ...more] : [];
   const selectedHit = allHits.find((h) => h.id === docId) ?? null;
   const { areas, labels } = useFeatures();
@@ -154,8 +178,23 @@ export function SearchPage() {
               <span className="meta-took"> · {formatDuration(result.took_ms)}</span>
             </span>
           )}
+          {asked.length > 0 && (
+            <span>
+              für {asked.length === 1 ? 'das Wort' : 'die Wörter'}{' '}
+              {asked.map((w, i) => (
+                <span key={w}>{i > 0 && (i === asked.length - 1 ? ' und ' : ', ')}<span className="op">{w}</span></span>
+              ))}{' '}
+              aus deiner Frage
+            </span>
+          )}
           {loading && <span className="mono">Sucht …</span>}
           <span style={{ flex: 1 }} />
+          {canAsk && !ai.wanted && q.trim() !== '*' && (
+            <button type="button" className="outline-button ask-button" onClick={ai.ask}>Mit KI beantworten</button>
+          )}
+          {ai.wanted && hideAnswer && (
+            <button type="button" className="link-button" onClick={() => setHideAnswer(false)}>KI-Antwort zeigen</button>
+          )}
           {q.trim() && (
             <button type="button" className="link-button" onClick={() => setSaving(true)}>Suche speichern</button>
           )}
@@ -206,6 +245,11 @@ export function SearchPage() {
       {result && (
         <div className="search-body">
           <div className="results-col">
+          {ai.wanted && !hideAnswer && (
+            <AnswerCard answer={ai.answer} error={ai.error} open={source} onRetry={ai.retry}
+              onOpen={(n) => { setOpenSource(n); if (docId) update({ doc: null, seite: null }); }}
+              onHide={() => setHideAnswer(true)} />
+          )}
           {metaRow}
           <section className={view === 'liste' ? 'planliste-wrap' : 'cards-wrap'} aria-label="Treffer">
             {result.error ? (
@@ -230,13 +274,13 @@ export function SearchPage() {
               <>
                 {view === 'liste' ? (
                   <ResultsTable hits={hits} norms={norms} offset={0} selectedId={docId} onSelect={select}
-                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={q}
+                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={words}
                     onClosePreview={() => update({ doc: null, seite: null })}
                     onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
                     onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
                 ) : (
                   <ResultCards hits={hits} norms={norms} projects={projects} selectedId={docId} onSelect={select}
-                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={q}
+                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={words}
                     onClosePreview={() => update({ doc: null, seite: null })}
                     onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
                     onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
@@ -265,9 +309,14 @@ export function SearchPage() {
           )}
           </div>
 
-          {docId && (
+          {source !== null && (
             <aside className="aside panel-dock">
-              <DocumentViewer id={docId} hit={selectedHit} query={q} page={pageNo}
+              <SourcePanel sources={sources} n={source} query={words} onOpen={setOpenSource} onClose={() => setOpenSource(null)} />
+            </aside>
+          )}
+          {docId && source === null && (
+            <aside className="aside panel-dock">
+              <DocumentViewer id={docId} hit={selectedHit} query={words} page={pageNo}
                 onPage={(no) => update({ seite: String(no) })} onClose={() => update({ doc: null, seite: null })} />
             </aside>
           )}
