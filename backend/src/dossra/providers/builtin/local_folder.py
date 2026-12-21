@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import fnmatch
+import hashlib
 import json
 import os
 from collections.abc import AsyncIterator
@@ -33,6 +34,7 @@ from ..sdk import (
 DEFAULT_EXCLUDES = ("._*", ".DS_Store", "Thumbs.db", "@eaDir", "#recycle", "#snapshot", ".Trashes", ".Spotlight-V100",
                     ".fseventsd", "~$*", ".~lock.*", "*.tmp", ".git")
 PAGE_SIZE = 5000
+CHUNK = 1024 * 1024  # bytes read at a time when hashing a file
 
 
 class Settings(BaseModel):
@@ -140,6 +142,23 @@ class LocalFolderProvider(Provider, FileSource):
                 raise NotFound(ref) from None
 
         return await asyncio.to_thread(read)
+
+    async def sha256(self, ref: str, max_bytes: int) -> str:
+        p = self._safe(ref)
+
+        def digest() -> str:
+            try:
+                if p.stat().st_size > max_bytes:
+                    raise InvalidData("Datei zu gross")
+                h = hashlib.sha256()
+                with p.open("rb") as fh:
+                    while chunk := fh.read(CHUNK):
+                        h.update(chunk)
+                return h.hexdigest()
+            except FileNotFoundError:
+                raise NotFound(ref) from None
+
+        return await asyncio.to_thread(digest)
 
     async def read_ends(self, ref: str, size: int, n: int) -> tuple[bytes, bytes]:
         p = self._safe(ref)

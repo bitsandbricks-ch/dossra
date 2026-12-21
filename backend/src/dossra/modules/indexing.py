@@ -8,17 +8,20 @@
 - ``index.refresh_meta`` re-applies groups and project labels after folder rules or project folders change, from the
   stored text, without reading the NAS again.
 - ``index.rebuild`` rebuilds the whole index from the database (after an upgrade or a lost volume).
+- ``index.hash_missing`` computes the SHA-256 content hash of files that don't have one yet (files indexed before
+  hashes existed). New and changed files get theirs in ``index.process_pending``. See docs/duplicates.md.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from ..core import joblog, jobs
@@ -30,6 +33,7 @@ from ..core.models import (
     DOC_ERROR,
     DOC_INDEXED,
     DOC_PENDING,
+    NO_HASH,
     AccessRule,
     Document,
     DocumentPage,
@@ -47,6 +51,7 @@ from .licence import indexing_allowed
 log = logging.getLogger("dossra.indexing")
 
 BATCH = 25
+HASH_BATCH = 200
 DOC_PROCESSING = "processing"
 
 
@@ -174,6 +179,7 @@ def sync_source(ctx: JobContext) -> dict:
             elif d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1 or d.status == DOC_ERROR:
                 d.size, d.mtime, d.rel_path, d.name, d.ext = f.size, f.modified_at, f.path, f.name, f.ext
                 d.open_url, d.groups, d.status, d.error = f.open_url, groups, status, None
+                d.sha256 = None
                 changed += 1
             elif sorted(d.groups) != groups or d.rel_path != f.path:
                 d.groups, d.rel_path, d.open_url = groups, f.path, f.open_url
@@ -233,6 +239,7 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
     ocr_used = False
     error = None
     status = DOC_INDEXED
+    digest = None
     # Videos are read at both ends only (metadata), so they have no size limit.
     if ext in SUPPORTED and (ext in VIDEO_EXT or size <= settings.extract_max_mb * 1024 * 1024):
         try:
@@ -241,6 +248,7 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
                 ex = extract(head, ext, path=rel_path, tail=tail, size=size)
             else:
                 data = asyncio.run(provider.read_file(ref, settings.extract_max_mb * 1024 * 1024))
+                digest = hashlib.sha256(data).hexdigest()
                 ex = extract(data, ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
             pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
@@ -252,10 +260,13 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
             error, status = f"Lesen fehlgeschlagen: {exc}", DOC_ERROR
     elif ext in SUPPORTED:
         note = "Datei zu gross: nur Name und Ordner durchsuchbar"
+    if digest is None:
+        digest = file_hash(provider, ref, size)
     with session_scope() as s:
         d = s.get(Document, doc_id)
         if d is None:
             return
+        d.sha256 = digest
         s.execute(delete(DocumentPage).where(DocumentPage.document_id == doc_id))
         for i, p in enumerate(pages, 1):
             if p.text:
@@ -290,11 +301,62 @@ def process_pending(ctx: JobContext) -> dict:
                 if d is not None:
                     d.status, d.error = DOC_ERROR, f"{type(exc).__name__}: {exc}"[:1000]
             failed += 1
-    if len(ids) == BATCH:
-        with session_scope() as s:
+    with session_scope() as s:
+        if len(ids) == BATCH:
             jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:next:{ctx.job_id}",
                          dedupe_key=jobs.ALL)
+        elif s.scalar(select(_missing_hash().exists())):
+            jobs.enqueue(s, kind="index.hash_missing", idempotency_key=f"hash:after:{ctx.job_id}",
+                         dedupe_key=jobs.ALL)
     return {"done": done, "failed": failed, "more": len(ids) == BATCH}
+
+
+# --- content hashes (duplicates) ----------------------------------------------------------------------------------
+
+def file_hash(provider, ref: str, size: int) -> str | None:
+    """SHA-256 of a file Dossra didn't read whole for its text. NO_HASH if it is too large or can't be read,
+    None if it is gone (the next sync removes it)."""
+    limit = get_settings().hash_max_mb * 1024 * 1024
+    if size > limit:
+        return NO_HASH
+    try:
+        return asyncio.run(provider.sha256(ref, limit))
+    except NotFound:
+        return None
+    except ProviderError as exc:
+        log.warning("could not hash %s: %s", ref, exc)
+        return NO_HASH
+
+
+def _missing_hash():
+    """Files with content that were read before hashes existed (pending files get theirs when they are read)."""
+    return select(Document.id).where(Document.sha256.is_(None), Document.size > 0,
+                                     Document.status.notin_((DOC_PENDING, DOC_PROCESSING)))
+
+
+@jobs.handler("index.hash_missing")
+def hash_missing(ctx: JobContext) -> dict:
+    with session_scope() as s:
+        left = s.scalar(select(func.count()).select_from(_missing_hash().subquery())) or 0
+        rows = s.execute(select(Document.id, Document.ref, Document.size, Document.source_id)
+                         .where(Document.id.in_(_missing_hash().limit(HASH_BATCH)))).all()
+        providers = {sid: instance(s.get(Source, sid)) for sid in {r.source_id for r in rows}}
+    joblog.step("Prüfsummen berechnen")
+    done = 0
+    for i, r in enumerate(rows):
+        joblog.progress(i, len(rows), f"noch {left - i} Dateien")
+        digest = file_hash(providers[r.source_id], r.ref, r.size)
+        with session_scope() as s:
+            d = s.get(Document, r.id)
+            if d is not None and d.sha256 is None and d.size == r.size:
+                d.sha256 = NO_HASH if digest is None else digest
+                done += 1
+    more = len(rows) == HASH_BATCH
+    if more:
+        with session_scope() as s:
+            jobs.enqueue(s, kind="index.hash_missing", idempotency_key=f"hash:next:{ctx.job_id}",
+                         dedupe_key=jobs.ALL)
+    return {"hashed": done, "more": more}
 
 
 # --- metadata changes ---------------------------------------------------------------------------------------------

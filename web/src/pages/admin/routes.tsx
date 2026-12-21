@@ -7,6 +7,7 @@ import { LicencePage } from '../licence/LicencePage';
 import { NotFoundPage } from '../NotFoundPage';
 import './admin.css';
 import { AdminHome } from './AdminHome';
+import { DuplicatesPage } from './DuplicatesPage';
 import { SourceDetailPage } from './SourceDetailPage';
 import { NewSourcePage, SourcesPage } from './SourcesPage';
 import { TasksPage } from './TasksPage';
@@ -20,6 +21,7 @@ export default function AdminRoutes() {
         <Route path="quellen" element={<SourcesPage />} />
         <Route path="quellen/neu" element={<NewSourcePage />} />
         <Route path="quellen/:id" element={<SourceDetailPage />} />
+        <Route path="doppelte" element={<DuplicatesPage />} />
         <Route path="personen" element={<UsersPage />} />
         <Route path="aufgaben" element={<TasksPage />} />
         {/* Old addresses from before the Aufgaben page. */}
