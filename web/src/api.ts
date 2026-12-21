@@ -112,6 +112,8 @@ export interface SearchHit {
   size: number;
   ocr: boolean;
   project: ProjectRef | null;
+  /** Relevance from the index; comparable with NormCard.score in the same answer. */
+  score?: number;
 }
 
 export interface NormSection {
@@ -133,6 +135,8 @@ export interface NormCard {
   /** Section numbers with the office's own words, never SIA text. */
   sections: NormSection[];
   verified: boolean;
+  /** Relevance from the index; comparable with SearchHit.score in the same answer. */
+  score?: number;
 }
 
 export interface SearchResult {

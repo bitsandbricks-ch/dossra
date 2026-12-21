@@ -132,6 +132,18 @@ describe('search page', () => {
     expect(rows.indexOf(row)).toBeLessThan(rows.findIndex((x) => x.textContent?.includes('Brandschutzkonzept Kindergarten')));
   });
 
+  it('ranks norms among the files by score', async () => {
+    const low = { ...HIT, id: 'd2', title: 'Notiz Geländer', score: 1 };
+    mockFetch({ '/api/search': result({ hits: [{ ...HIT, score: 9 }, low], norms: [{ ...NORM, score: 5 }] }) });
+    page('/?q=Geländer');
+    const norm = await screen.findByRole('row', { name: 'SIA 358, Ausgabe 2010' });
+    const rows = screen.getAllByRole('row');
+    const at = (text: string) => rows.findIndex((x) => x.textContent?.includes(text));
+    expect(at('Brandschutzkonzept Kindergarten')).toBeLessThan(rows.indexOf(norm));
+    expect(rows.indexOf(norm)).toBeLessThan(at('Notiz Geländer'));
+    expect(within(rows[at('Notiz Geländer')]).getByText('02')).toBeInTheDocument();
+  });
+
   it('opens a document on its best page with the search words marked', async () => {
     mockFetch({
       '/api/search': result(),
