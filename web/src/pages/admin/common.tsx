@@ -9,10 +9,10 @@ import type { Tone } from './tasks';
 const TABS = [
   { to: '/admin', label: 'Übersicht', end: true },
   { to: '/admin/quellen', label: 'Datenquellen' },
+  { to: '/admin/lizenz', label: 'Module und Lizenz' },
   { to: '/admin/doppelte', label: 'Doppelte Dateien' },
   { to: '/admin/personen', label: 'Personen und Rechte' },
   { to: '/admin/aufgaben', label: 'Aufgaben' },
-  { to: '/admin/lizenz', label: 'Lizenz' },
 ];
 
 /** Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right. */

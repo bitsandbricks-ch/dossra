@@ -12,7 +12,7 @@ The System section is for admins only. `App.tsx` shows it to admins, and every `
 | Doppelte Dateien | `/admin/doppelte` | Files with identical content (SHA-256): original, copies, space taken twice; filters, list for Excel. Never deletes. Details: [duplicates.md](duplicates.md) |
 | Personen und Rechte | `/admin/personen` | People, role (Admin / Mitglied), NAS groups, password, active |
 | Aufgaben | `/admin/aufgaben` | Jobs now (live), history and schedules (weekdays + time, Swiss time); side panel with steps and log; start a task. Details: [jobs.md](jobs.md) |
-| Lizenz | `/admin/lizenz` | Licence key: state, licensee, dates, limits; paste a new key. Without a valid key indexing pauses ([licensing.md](licensing.md)) |
+| Module und Lizenz | `/admin/lizenz` | Dossra Basis and the six modules with their state and add-ons (board "Idee 20"); licence key: state, licensee, dates, limits; paste a new key. Without a valid key indexing pauses; an ended module stays readable ([licensing.md](licensing.md)) |
 
 ## Adding a source on the fly
 

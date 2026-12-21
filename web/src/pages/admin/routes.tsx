@@ -3,7 +3,7 @@
  * (403 for everyone else). Paths here are relative to /admin.
  */
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { LicencePage } from '../licence/LicencePage';
+import { ModulesPage } from '../licence/ModulesPage';
 import { NotFoundPage } from '../NotFoundPage';
 import './admin.css';
 import { AdminHome } from './AdminHome';
@@ -27,7 +27,7 @@ export default function AdminRoutes() {
         {/* Old addresses from before the Aufgaben page. */}
         <Route path="auftraege" element={<Navigate to="/admin/aufgaben" replace />} />
         <Route path="zeitplaene" element={<Navigate to="/admin/aufgaben?ansicht=zeitplan" replace />} />
-        <Route path="lizenz" element={<LicencePage />} />
+        <Route path="lizenz" element={<ModulesPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </div>
