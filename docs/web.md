@@ -81,7 +81,8 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   search and ends it. A search inside a file (`wort` on the file page) never reaches the folder. `datei=<id>` marks the file you came from. Every file path
   (result cards, the list, the side panel, the file page) is a row of links, one per folder
   (`pages/files/PathCrumbs.tsx`), and "Im Ordner anzeigen" sits in the side panel, the right-click menu and on the
-  file page. Searching from a folder page keeps the folder: the search page then shows a "Nur in: …" chip with
+  file page. In a folder the search field searches that folder and
+  stays there; "Als Suche zeigen" opens the results, where the search page shows a "Nur in: …" chip with
   "mit Unterordnern" (`ordner=`, `unterordner=nein`, sent to `/api/search` with the source in `quelle`). The server
   builds folders from the index filtered by NAS groups; a hidden folder answers 404 like a missing one, and its name
   and file count never show.

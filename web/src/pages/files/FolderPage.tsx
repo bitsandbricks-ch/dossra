@@ -185,7 +185,7 @@ export function FolderPage() {
           </section>
           <section className="folder-card folder-hint">
             <b>Du siehst nur Ordner, die das NAS dir zeigt.</b> Gesperrte Ordner fehlen ganz.
-            {q ? null : <div>Tipp: Suchst du oben, bleibt die Suche in diesem Ordner.</div>}
+            {q ? null : <div>Tipp: Die Suche oben sucht in diesem Ordner und seinen Unterordnern.</div>}
           </section>
         </aside>
 
