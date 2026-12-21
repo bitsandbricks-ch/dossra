@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from ..core import audit, jobs
 from ..core.auth import Principal
-from ..core.models import NORM_STATUSES, Alert, Norm, Project, ProjectNorm, Watch
+from ..core.models import NORM_PACKS, NORM_STATUSES, Alert, Norm, Project, ProjectNorm, Watch
+from ..modules import grundlagen as gl
 from ..modules import norms as nm
 from ..modules import projects as proj
 from .deps import DB, admin, principal
@@ -23,6 +24,7 @@ from .deps import DB, admin, principal
 router = APIRouter(prefix="/api", tags=["norms"])
 
 STATUS_RE = "^(" + "|".join(NORM_STATUSES) + ")$"
+PACK_RE = "^(" + "|".join(NORM_PACKS) + ")$"
 
 
 class Section(BaseModel):
@@ -44,6 +46,10 @@ class NormIn(BaseModel):
     viewer_url: HttpUrl | None = None
     office_note: str | None = None
     verified: bool = False
+    pack: str | None = Field(None, pattern=PACK_RE, description="Empty: chosen from the number (modules/grundlagen.py)")
+    full_text_url: HttpUrl | None = None
+    file_path: str | None = Field(None, max_length=1000)
+    deadline: date | None = None
 
 
 class NormPatch(BaseModel):
@@ -56,6 +62,10 @@ class NormPatch(BaseModel):
     viewer_url: HttpUrl | None = None
     office_note: str | None = None
     verified: bool | None = None
+    pack: str | None = Field(None, pattern=PACK_RE)
+    full_text_url: HttpUrl | None = None
+    file_path: str | None = Field(None, max_length=1000)
+    deadline: date | None = None
 
 
 class NewEdition(BaseModel):
@@ -78,7 +88,10 @@ class WatchPatch(BaseModel):
 
 
 def _card(n: Norm, extra: dict[str, Any] | None = None) -> dict:
-    return {"id": str(n.id), "code": n.code, "edition": n.edition, "title": n.title, "publisher": n.publisher,
+    paid = gl.is_paid(n.code, n.publisher)
+    return {"pack": n.pack, "text": gl.text_mode(n), "full_text_url": None if paid else n.full_text_url,
+            "file_path": None if paid else n.file_path, "deadline": n.deadline.isoformat() if n.deadline else None,
+            "id": str(n.id), "code": n.code, "edition": n.edition, "title": n.title, "publisher": n.publisher,
             "status": n.status, "valid_from": n.valid_from.isoformat() if n.valid_from else None,
             "replaced_by_id": str(n.replaced_by_id) if n.replaced_by_id else None, "topics": n.topics,
             "keywords": n.keywords, "sections": n.sections, "viewer_url": n.viewer_url, "office_note": n.office_note,
@@ -87,9 +100,16 @@ def _card(n: Norm, extra: dict[str, Any] | None = None) -> dict:
 
 def _dump(body: BaseModel, **kw) -> dict:
     d = body.model_dump(**kw)
-    if d.get("viewer_url") is not None:
-        d["viewer_url"] = str(d["viewer_url"])
+    for k in ("viewer_url", "full_text_url"):
+        if d.get(k) is not None:
+            d[k] = str(d[k])
     return d
+
+
+def _refuse_paid_full_text(code: str, publisher: str | None, full_text_url: str | None, file_path: str | None) -> None:
+    err = gl.check_full_text(code, publisher, full_text_url, file_path)
+    if err:
+        raise HTTPException(422, err)
 
 
 @router.get("/norms")
@@ -124,7 +144,10 @@ def get_norm(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal))
 
 @router.post("/norms", status_code=201)
 def create_norm(body: NormIn, s: Session = DB, p: Principal = Depends(admin)) -> dict:
-    n = Norm(**_dump(body))
+    data = _dump(body)
+    data["pack"] = data.get("pack") or gl.default_pack(body.code, body.publisher)
+    _refuse_paid_full_text(body.code, body.publisher, data.get("full_text_url"), data.get("file_path"))
+    n = Norm(**data)
     s.add(n)
     try:
         s.flush()
@@ -141,6 +164,10 @@ def patch_norm(nid: uuid.UUID, body: NormPatch, s: Session = DB, p: Principal = 
     if n is None:
         raise HTTPException(404, "Norm nicht gefunden.")
     changes = _dump(body, exclude_unset=True)
+    if changes.get("pack", "") is None:
+        changes.pop("pack")  # NOT NULL: leaving it empty keeps the pack
+    _refuse_paid_full_text(n.code, n.publisher, changes.get("full_text_url", n.full_text_url),
+                           changes.get("file_path", n.file_path))
     for k, v in changes.items():
         setattr(n, k, v)
     s.flush()
