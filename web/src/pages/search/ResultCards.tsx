@@ -76,6 +76,9 @@ export function ResultCards({ hits, norms = [], projects = [], selectedId, onSel
   );
 }
 
+/** The longest number that fits the box in its normal size: "SN EN 1995-1-1", "VKF-BSR 15-15". */
+const MAX_CODE = 16;
+
 type CardProps = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> };
 
 function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; query: string; selected: boolean } & CardProps) {
@@ -159,7 +162,7 @@ function Thumb({ hit }: { hit: SearchHit }) {
 function NormResult({ norm, ...props }: { norm: NormCard } & CardProps) {
   return (
     <article role="listitem" className="card result-card slim" aria-label={`${norm.code}, Ausgabe ${norm.edition ?? 'unbekannt'}`} {...props}>
-      <div className="slim-box norm">{norm.code}</div>
+      <div className={norm.code.length > MAX_CODE ? 'slim-box norm name' : 'slim-box norm'} lang="de">{norm.code}</div>
       <div className="card-main">
         <div className="card-head">
           <Link to={`/normen/${norm.id}`} className="link-reset card-title" tabIndex={-1} {...stop}>

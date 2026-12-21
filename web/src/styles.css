@@ -237,7 +237,7 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .result-card.slim { padding: 14px 16px; align-items: center; }
 .card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .card-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.card-title { font-weight: 600; font-size: 15px; }
+.card-title { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
 .card-title:hover { color: var(--d-planblau); }
 .card-head .ext { margin-left: 0; }
 .card-snippet { font-size: 13.5px; color: #3f3f46; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -262,7 +262,9 @@ button.page-pill { cursor: pointer; padding: 2px 9px; }
 .thumb-icon { background: var(--d-planblau-tint); display: flex; align-items: center; justify-content: center; }
 .thumb-photo { background: linear-gradient(160deg, #c9d6c3 0%, #9fb49a 45%, #6f7f68 46%, #8a8f86 100%); }
 .thumb-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.slim-box { width: 86px; flex: 0 0 86px; height: 58px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-family: var(--bnb-font-mono); font-weight: 500; text-align: center; font-size: 13px; line-height: 1.2; padding: 0 4px; box-sizing: border-box; }
+.slim-box { width: 86px; flex: 0 0 86px; min-height: 58px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-family: var(--bnb-font-mono); font-weight: 500; text-align: center; font-size: 13px; line-height: 1.25; padding: 6px 4px; box-sizing: border-box; }
+/* A name instead of a number ("Lignum-Dokumentation Brandschutz"): smaller, and the box grows with it. */
+.slim-box.name { padding: 6px; font-family: inherit; font-size: 11px; hyphens: auto; overflow-wrap: anywhere; }
 .slim-box.norm { background: var(--d-planblau-tint); color: var(--d-planblau); }
 .slim-box.project { background: var(--d-chip); color: var(--d-waldgruen); font-size: 17px; }
 .kind-tag { padding: 1px 8px; border-radius: 4px; font-size: 12px; }
