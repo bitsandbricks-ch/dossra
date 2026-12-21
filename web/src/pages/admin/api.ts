@@ -413,3 +413,67 @@ export interface FeaturesInput {
 
 export const getFeatures = () => get<FeaturesState>('/api/admin/features');
 export const saveFeatures = (f: FeaturesInput) => put<FeaturesState>('/api/admin/features', f);
+
+// ── Search exclusions (System › Ausschlüsse) ────────────────────────────────
+
+export type ExclusionKind = 'ordner' | 'name' | 'typ' | 'datei';
+
+export interface ExclusionInput {
+  kind: ExclusionKind;
+  /** Folder or file path in the source, a name pattern with * and ?, or file endings ("bak tmp"). */
+  pattern: string;
+  /** One source id, or null for all sources. */
+  source: string | null;
+  /** Empty: never in search. Otherwise hidden only when the search contains one of these words. */
+  words: string[];
+  enabled: boolean;
+}
+
+export interface Exclusion extends ExclusionInput {
+  id: string;
+  /** Files the rule covers (all files, whoever may see them). */
+  files: number;
+  /** A few of them, only ones you may see. */
+  examples: string[];
+}
+
+export const listExclusions = () => get<{ rules: Exclusion[] }>('/api/admin/exclusions');
+export const previewExclusion = (r: ExclusionInput) => post<Exclusion>('/api/admin/exclusions/preview', r);
+export const createExclusion = (r: ExclusionInput) => post<Exclusion>('/api/admin/exclusions', r);
+export const updateExclusion = (id: string, r: Partial<ExclusionInput>) => patch<Exclusion>(`/api/admin/exclusions/${id}`, r);
+export const deleteExclusion = (id: string) => del<void>(`/api/admin/exclusions/${id}`);
+
+// ── KI-Antworten (System › KI-Antworten) ────────────────────────────────────
+
+export type AiProvider = 'infomaniak' | 'proton' | 'openai' | 'anthropic';
+export type AiRead = 'files' | 'laws' | 'vkf';
+
+export interface AiState {
+  enabled: boolean;
+  provider: AiProvider;
+  /** Infomaniak: the number of the office's AI product. */
+  product_id: string;
+  models: Record<AiProvider, string>;
+  /** The key itself never comes back from the server. */
+  has_key: Record<AiProvider, boolean>;
+  needs_product: Record<AiProvider, boolean>;
+  /** Models worth trying, best start first. */
+  suggested: Record<AiProvider, string[]>;
+  reads: Record<AiRead, boolean>;
+  /** False when the server may not reach the internet (DOSSRA_OUTBOUND_ENABLED). */
+  outbound: boolean;
+}
+
+/** Only the given values change. `api_key` and `model` are for the chosen provider. */
+export interface AiInput {
+  enabled?: boolean;
+  provider?: AiProvider;
+  product_id?: string;
+  model?: string;
+  api_key?: string;
+  reads?: Partial<Record<AiRead, boolean>>;
+}
+
+export const getAi = () => get<AiState>('/api/admin/ai');
+export const saveAi = (a: AiInput) => put<AiState>('/api/admin/ai', a);
+export const testAi = () => post<{ ok: boolean; detail: string; models: string[] }>('/api/admin/ai/test');

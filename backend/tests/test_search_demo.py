@@ -147,7 +147,10 @@ def test_fields_on_demo(demo):
 
 def test_norm_files_cite_page(demo):
     r = demo["searcher"].search('"TEST 901" Brandschutz', groups=EVERY_GROUP)
-    assert r.hits and r.hits[0].name.startswith("TEST_901") and r.hits[0].page_label.startswith("S. ")
+    # Ranking is by where and how often the words occur (Mike: text > name > path), so the Brandschutzkonzept files,
+    # which cite TEST 901 and say Brandschutz more often, come first. The norm file is still found, with its page.
+    norm = next(h for h in r.hits if h.name.startswith("TEST_901"))
+    assert norm.page_label.startswith("S. ")
 
 
 def test_searches_are_fast(demo):
@@ -156,3 +159,5 @@ def test_searches_are_fast(demo):
         t0 = time.monotonic()
         s.search(q, groups=EVERY_GROUP)
         assert time.monotonic() - t0 < 1.0, q
+
+

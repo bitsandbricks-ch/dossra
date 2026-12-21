@@ -293,3 +293,13 @@ def test_search_options_offer_the_art_filter(env):
     kinds = env("member").get("/api/search/options").json()["kinds"]
     assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "ch.altlasten",
                                          "sz.zonen", "sz.grundstuecke"]
+
+
+def test_unbuilt_canton_keys_stay_on_without_db():
+    from dossra.geodata import service
+
+    assert service._unbuilt_canton("zh.grundstuecke")
+    assert service._unbuilt_canton("ag")
+    assert not service._unbuilt_canton("sz.grundstuecke")  # built: follows its switch
+    assert not service._unbuilt_canton("xx.grundstuecke")
+    assert not service._unbuilt_canton("ch.nichts")
