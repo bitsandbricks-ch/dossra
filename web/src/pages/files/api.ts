@@ -1,0 +1,72 @@
+/**
+ * Calls for the file details page (/api/files/*). Every call answers 404 for a file the NAS hides from this person.
+ */
+import { get, withParams } from '../../api';
+
+export interface FileDetails {
+  id: string;
+  name: string;
+  title: string | null;
+  ext: string;
+  size: number;
+  modified: string;
+  /** Path below the source root, e.g. "Projekte/2401_Muster/Plaene/grundriss.pdf". */
+  path: string;
+  folder: string;
+  source: { id: string; name: string; provider: string } | null;
+  /** smb://… address to open the file on a Mac, when the source has one. */
+  open_url: string | null;
+  project: { id: string; number: string; name: string; phase: string | null } | null;
+  /** pending, processing, indexed, error or skipped. */
+  status: string;
+  /** Why a file could not be read (German), or null. */
+  note: string | null;
+  /** The text came from OCR (a scan). */
+  ocr: boolean;
+  page_count: number;
+  indexed_at: string | null;
+  preview: {
+    /** pdf: shown with pdf.js; image: shown as it is; text: the extracted text page by page. */
+    kind: 'pdf' | 'image' | 'text';
+    /** For pdf: the original file, or a PDF that LibreOffice made from a Word, Excel or PowerPoint file. */
+    source: 'original' | 'converted' | null;
+    /** false while a converted PDF has not been made yet (the first view takes a few seconds). */
+    ready: boolean;
+  };
+}
+
+export interface FilePageHit {
+  no: number;
+  label: string;
+  count: number;
+  /** Escaped text with the match in <b>…</b>; turn into React text with snippetParts(). */
+  snippet: string;
+}
+
+export interface FileSearchResult {
+  query: string;
+  terms: string[];
+  matches: number;
+  pages: FilePageHit[];
+}
+
+export interface PageText {
+  no: number;
+  label: string | null;
+  text: string;
+}
+
+const base = (id: string) => `/api/files/${encodeURIComponent(id)}`;
+
+export const fileDetails = (id: string) => get<FileDetails>(base(id));
+export const searchInFile = (id: string, q: string, signal?: AbortSignal) =>
+  get<FileSearchResult>(`${base(id)}/search`, { q }, signal);
+/** Extracted text of one page (existing documents API). */
+export const pageText = (id: string, no: number) => get<PageText>(`/api/documents/${encodeURIComponent(id)}/pages/${no}`);
+export const previewUrl = (id: string) => `${base(id)}/preview`;
+export const downloadUrl = (id: string) => `${base(id)}/download`;
+
+/** Address of this page, for links from the search page: /dateien/<id>?q=holz&seite=3 */
+export function fileHref(id: string, q?: string | null, page?: number | null): string {
+  return withParams(`/dateien/${encodeURIComponent(id)}`, { q: q || null, seite: page ?? null });
+}

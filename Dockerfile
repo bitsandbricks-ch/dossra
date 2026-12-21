@@ -24,6 +24,14 @@ RUN apt-get update \
         ghostscript unpaper pngquant tini \
     && rm -rf /var/lib/apt/lists/*
 
+# File preview: LibreOffice (no GUI) turns Word, Excel and PowerPoint files into a PDF for the in-app viewer.
+# Carlito and Caladea have the same metrics as Calibri and Cambria, so Word layouts keep their page breaks.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui \
+        fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \

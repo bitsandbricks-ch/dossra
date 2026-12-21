@@ -1,0 +1,116 @@
+"""The file details page: details, search inside the file, preview and download.
+
+Every call checks the NAS groups first. A file someone may not see answers 404, never 403, so the page never reveals
+that a file exists. Preview and download are read through the source with Dossra's read-only account.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import mimetypes
+import uuid
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse, Response
+from sqlalchemy.orm import Session
+
+from ..core import audit
+from ..core.access import may_see
+from ..core.auth import Principal
+from ..core.config import get_settings
+from ..core.models import Document, Source
+from ..modules import files
+from ..providers.runtime import instance
+from ..providers.sdk import ProviderError
+from .deps import DB, principal
+
+router = APIRouter(prefix="/api/files", tags=["files"])
+
+# The browser may show the file but never run anything in it (scripts in PDFs, SVG or HTML).
+_SAFE_HEADERS = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox", "Cache-Control": "private, no-store"}
+
+
+def _visible(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
+    d = s.get(Document, doc_id)
+    if d is None or not may_see(p.nas_groups, d.groups):
+        raise HTTPException(404, "Nicht gefunden.")
+    return d
+
+
+def _read(s: Session, d: Document, max_mb: int) -> bytes:
+    if d.size > max_mb * 1024 * 1024:
+        raise HTTPException(413, f"Datei zu gross für die Anzeige im Browser (über {max_mb} MB). Öffne sie im Finder.")
+    src = s.get(Source, d.source_id)
+    try:
+        return asyncio.run(instance(src).read_file(d.ref, max_mb * 1024 * 1024))
+    except ProviderError as exc:
+        raise HTTPException(502, f"Datei nicht lesbar: {exc}") from exc
+
+
+def _disposition(kind: str, name: str) -> str:
+    return f"{kind}; filename*=UTF-8''{quote(name)}"
+
+
+@router.get("/{doc_id}")
+def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    """Everything the details page shows next to the viewer."""
+    d = _visible(s, p, doc_id)
+    src = s.get(Source, d.source_id)
+    pr = files.project_of(s, p, d)
+    kind = files.preview_kind(d)
+    folder = d.rel_path.rsplit("/", 1)[0] if "/" in d.rel_path else ""
+    return {
+        "id": str(d.id), "name": d.name, "title": d.title, "ext": d.ext, "size": d.size,
+        "modified": d.mtime.isoformat(), "path": d.rel_path, "folder": folder,
+        "source": {"id": str(src.id), "name": src.name, "provider": src.provider_id} if src else None,
+        "open_url": d.open_url,
+        "project": {"id": str(pr.id), "number": pr.number, "name": pr.name, "phase": pr.phase} if pr else None,
+        # Reading status: pending, processing, indexed, error, skipped; note says why (German).
+        "status": d.status, "note": d.error, "ocr": d.ocr_used, "page_count": d.page_count,
+        "indexed_at": d.indexed_at.isoformat() if d.indexed_at else None,
+        "preview": {"kind": kind, "source": files.preview_source(d) if kind == "pdf" else None,
+                    "ready": kind != "pdf" or files.preview_source(d) == "original" or files.cached_pdf(d) is not None},
+    }
+
+
+@router.get("/{doc_id}/search")
+def search_in_file(doc_id: uuid.UUID, q: str = Query("", max_length=500), s: Session = DB,
+                   p: Principal = Depends(principal)) -> dict:
+    """Pages of this file that contain the search words, from the extracted text (finds words in scans too)."""
+    d = _visible(s, p, doc_id)
+    terms, hits = files.search_in_file(s, d.id, q)
+    return {"query": q, "terms": terms, "matches": sum(h.count for h in hits),
+            "pages": [{"no": h.page_no, "label": h.label, "count": h.count, "snippet": h.snippet} for h in hits]}
+
+
+@router.get("/{doc_id}/preview")
+def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
+    """The file as the viewer shows it: the PDF itself, an Office file converted to PDF, or an image."""
+    d = _visible(s, p, doc_id)
+    kind = files.preview_kind(d)
+    if kind == "text":
+        raise HTTPException(404, "Für diesen Dateityp gibt es keine Vorschau. Der gelesene Text steht unten.")
+    if kind == "pdf" and files.preview_source(d) == "converted":
+        cached = files.cached_pdf(d)
+        if cached is None:
+            data = _read(s, d, get_settings().extract_max_mb)
+            try:
+                cached = files.convert_to_pdf(d, data)
+            except RuntimeError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        return FileResponse(cached, media_type="application/pdf", headers={
+            **_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name.rsplit(".", 1)[0] + ".pdf")})
+    data = _read(s, d, get_settings().extract_max_mb)
+    mime = "application/pdf" if kind == "pdf" else (mimetypes.guess_type(d.name)[0] or "application/octet-stream")
+    return Response(data, media_type=mime, headers={**_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name)})
+
+
+@router.get("/{doc_id}/download")
+def download(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
+    """The original file as a download. Written to the audit trail."""
+    d = _visible(s, p, doc_id)
+    data = _read(s, d, files.DOWNLOAD_MAX_MB)
+    audit.record(s, p.id, "file.download", str(d.id), path=d.rel_path)
+    return Response(data, media_type="application/octet-stream",
+                    headers={**_SAFE_HEADERS, "Content-Disposition": _disposition("attachment", d.name)})
