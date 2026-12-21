@@ -12,3 +12,6 @@ Object.defineProperty(window, 'matchMedia', {
 class ResizeObserverStub { observe() {} unobserve() {} disconnect() {} }
 window.ResizeObserver = window.ResizeObserver ?? (ResizeObserverStub as unknown as typeof ResizeObserver);
 window.HTMLElement.prototype.scrollIntoView = window.HTMLElement.prototype.scrollIntoView ?? (() => {});
+
+// Signed-in state is cached per tab (auth.tsx); start every test signed out.
+afterEach(() => sessionStorage.clear());

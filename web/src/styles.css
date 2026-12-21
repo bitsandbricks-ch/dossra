@@ -26,6 +26,9 @@
   --bnb-font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
 }
 
+/* Keep room for the scroll bar, so pages that grow past the window do not jump sideways (Windows). */
+html { scrollbar-gutter: stable; }
+.boot { min-height: 100vh; }
 body { margin: 0; background: var(--d-bg); color: var(--d-ink); font-family: var(--bnb-font-sans); font-size: 15px; line-height: 1.5; }
 a { color: var(--d-planblau); }
 a:hover { color: var(--d-planblau-hover); }

@@ -8,7 +8,8 @@
  * first; the opened document sits on the right.
  */
 import { useEffect, useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { isAdmin, useOptionalUser } from '../../auth';
 import { ApiError, overview, search, searchOptions, type Overview, type SearchHit, type SearchOptions, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { DocumentViewer } from './DocumentViewer';
@@ -34,6 +35,9 @@ export function SearchPage() {
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [options, setOptions] = useState<SearchOptions | null>(null);
+  const me = useOptionalUser();
+  // Files show only through NAS groups, for admins too. Without any, every search is empty: say why.
+  const noGroups = me !== null && me.nas_groups.length === 0;
 
   useEffect(() => {
     searchOptions().then(setOptions, () => setOptions(null));
@@ -130,6 +134,20 @@ export function SearchPage() {
       <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt }} />
 
       {!q.trim() && <StartView onProject={(id) => update({ projekt: id })} onExample={(ex) => update({ q: ex })} />}
+
+      {noGroups && (
+        <div className="notice error" role="alert">
+          <span className="label">Keine NAS-Gruppen</span>
+          <div>
+            Deinem Konto ist keine NAS-Gruppe zugeordnet. Darum findest du keine Dateien, auch als Admin.{' '}
+            {isAdmin(me) ? (
+              <>Ordne dir unter <Link to="/admin/personen">System › Personen</Link> die Gruppen zu, die du auf dem NAS hast.</>
+            ) : (
+              'Bitte eine Admin-Person, dir deine NAS-Gruppen zuzuordnen.'
+            )}
+          </div>
+        </div>
+      )}
 
       {failure && (
         <div className="notice error" role="alert">
