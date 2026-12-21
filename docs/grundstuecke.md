@@ -7,7 +7,7 @@ web in `web/src/pages/parcels/`.
 ## What it does
 
 - Search by **address** (`Lindenstrasse 12 Oberägeri`), **parcel** (`Oberägeri 1234`, `Parzelle 877`),
-  **E-GRID** (`CH607465170666`), **building ID** (`EGID 190123456`, or any bare number with 6+ digits) or
+  or only the number (`877`, `877 SZ`, see below), **E-GRID** (`CH607465170666`), **building ID** (`EGID 190123456`, or any bare number with 6+ digits) or
   **coordinate** (LV95 `2'687'450, 1'220'310` or WGS84 `47.136, 8.618`).
 - Filters (pills under the search field, values in the address): `kanton=ZG,SZ`, `gemeinde=Oberägeri`,
   `zone=W2,W3`, `flaeche=800-2000`, `baujahr=1950-1980` (any building on the parcel), `projekt=mit|ohne`
@@ -18,6 +18,19 @@ web in `web/src/pages/parcels/`.
   opens the project form pre-filled (`/projekte/neu?adresse=&gemeinde=&kanton=&egrid=`).
 - Grundbuch card: Grundbuchblatt, a link to the canton's official owner lookup, and land-register extracts
   ("Grundbuchauszug" in the file name) already filed in the project's folders, only those the person may open on the NAS.
+
+## Parcel numbers
+
+A parcel number is only unique within a municipality (and not even there after mergers, e.g. Mendrisio).
+
+- `Ingenbohl 877`: when the register does not have exactly this parcel, Dossra asks geo.admin.ch. One match in that
+  municipality is fetched and stored.
+- `877`, `877 SZ`, or a place that is no municipality (`Brunnen 877`): Dossra shows the stored parcels and below them the matches in the public
+  registers (`online.candidates`). **Nothing is stored until the person picks one**, which searches its E-GRID.
+  This makes one request to geo.admin.ch per search, also when a stored parcel has the same number.
+- geo.admin.ch returns at most 50 matches per request. Then the page asks for a canton (filter or `877 SZ`) or the
+  municipality. The Kanton filter always offers all 26 cantons.
+- Numbers match whole: a stored `1877` is no hit for `877`.
 
 ## Rules
 
@@ -44,7 +57,7 @@ web in `web/src/pages/parcels/`.
 
 The HTTP calls are in `backend/src/dossra/geo/` (shared with the Grundstück tab). A parcel is cached in the tables
 `parcel` and `parcel_building`; a search that finds nothing in the register looks the one parcel up online and stores
-it. "Aktualisieren" (`POST /api/grundstuecke/{id}/aktualisieren`) fetches it again.
+it (parcel numbers: see "Parcel numbers"). "Aktualisieren" (`POST /api/grundstuecke/{id}/aktualisieren`) fetches it again.
 
 ## Add a canton's owner lookup
 
