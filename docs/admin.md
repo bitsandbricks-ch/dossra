@@ -1,0 +1,56 @@
+# System pages (/admin)
+
+The System section is for admins only. `App.tsx` shows it to admins, and every `/api/admin/*` call checks again
+(403 for everyone else). The code lives in `web/src/pages/admin/`; the API is `backend/src/dossra/api/admin.py`.
+
+| Page | Path | What it does |
+|---|---|---|
+| Übersicht | `/admin` | Sources, documents in the index, job counts, "Index neu aufbauen" |
+| Quellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
+| Quelle hinzufügen | `/admin/quellen/neu` | Pick a connector, fill in its form, "Verbindung testen", save |
+| Quelle | `/admin/quellen/:id` | Test, "Jetzt lesen", folder rules, edit connection, unreadable files, remove |
+| Personen | `/admin/personen` | People, role (Admin / Mitglied), NAS groups, password, active |
+| Aufträge | `/admin/auftraege` | Job queue with status filter, errors, cancel; refreshes every 10 s |
+| Zeitpläne | `/admin/zeitplaene` | Built-in schedules: on/off, every N minutes or cron (UTC), run now |
+
+## Adding a source on the fly
+
+Nothing is mounted into the container and no path is added to it. A source is a row in the `source` table: the
+connector id, its settings (server, share, folder, account …) and its secrets. The admin adds it in the browser:
+
+1. Pick a connector (from `GET /api/admin/providers`).
+2. The form is built from the connector's pydantic `Settings` model (`settings_schema`) and its `secrets` list.
+   For connectors with `server` and `share` fields, "Adresse einfügen" takes an address copied from Finder
+   (`smb://dossra@nas.buero.local/Projekte/2024`) or Windows (`\\nas\Projekte\2024`) and fills server, share,
+   subfolder, account and the "open in Finder" address.
+3. "Verbindung testen" calls `POST /api/admin/sources/check` with the unsaved form, so a wrong server or password
+   shows up before saving.
+4. Save. Passwords are sealed with AES-256-GCM (`core/crypto.py`, key from `DOSSRA_SECRET_KEY` or the key file in
+   the data volume) and never sent back to the browser: the API only says whether one is stored. Leaving a password
+   field empty when editing keeps the stored one.
+
+A new connector (WebDAV, OneDrive, Google Drive …) needs no change to these pages: register the provider (see
+`docs/adding-a-connector.md`) and its settings and secrets appear in the form. German labels for common setting
+names (`server`, `share`, `username`, `url` …) are in `web/src/pages/admin/settingsForm.ts` (`LABELS`); other
+fields use the pydantic `title` and `description`, so write those in German. Supported field types: text, number,
+yes/no, list of texts, optional text.
+
+## Folder rules
+
+Rules mirror the NAS groups: a folder path in the source and the groups that may see it. The most specific rule wins;
+no groups means nobody, `*` means every signed-in person. Admins do not bypass rules. The folder field suggests
+subfolders from `GET /api/admin/sources/{id}/folders?parent=…`, which reads the paths Dossra has listed (so it is
+empty before the first sync). Saving or deleting a rule queues a background job that updates the rights in the index.
+
+## API added for these pages
+
+- `POST /api/admin/sources/check`: body `{provider_id, settings, secrets, source_id?}`, answer `{ok, detail}`.
+  With `source_id`, empty secrets use the stored ones (edit form).
+- `GET /api/admin/sources/{id}/folders?parent=Projekte`: `[{path, name, files}]`, direct subfolders only.
+
+## Tests
+
+- Backend: `backend/tests/test_admin_api.py` needs Postgres. Set
+  `DOSSRA_TEST_DATABASE_URL=postgresql+psycopg://dossra:dossra@localhost:5432/dossra_test` (the tables in that
+  database are dropped and created again); without it the tests are skipped.
+- Web: `cd web && npm test` (`settingsForm.test.ts`, `AdminPages.test.tsx` with a fake server).

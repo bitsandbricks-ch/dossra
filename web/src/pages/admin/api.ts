@@ -1,0 +1,176 @@
+/**
+ * Calls for the System pages (/api/admin/*). Admins only: the server answers 403 to everyone else.
+ * Passwords and other secrets are write-only: the server never sends them back, only whether one is set.
+ */
+import { del, get, patch, post, put } from '../../api';
+
+// ── People ──────────────────────────────────────────────────────────────────
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'member';
+  nas_groups: string[];
+  active: boolean;
+  last_login: string | null;
+}
+
+export interface UserInput {
+  email?: string;
+  name?: string;
+  role?: 'admin' | 'member';
+  nas_groups?: string[];
+  active?: boolean;
+  /** Only sent when it changes. At least 10 characters. */
+  password?: string;
+}
+
+export const listUsers = () => get<AdminUser[]>('/api/admin/users');
+export const createUser = (u: UserInput) => post<AdminUser>('/api/admin/users', u);
+export const updateUser = (id: string, u: UserInput) => patch<AdminUser>(`/api/admin/users/${id}`, u);
+/** Every NAS group name in use (people, rules, sources), for the pickers. */
+export const listGroups = () => get<string[]>('/api/admin/groups');
+
+// ── Connectors and sources ──────────────────────────────────────────────────
+
+/** A JSON schema property as pydantic writes it. Only the parts the form uses. */
+export interface SchemaProperty {
+  type?: string;
+  title?: string;
+  description?: string;
+  default?: unknown;
+  items?: { type?: string };
+  anyOf?: { type?: string }[];
+  enum?: string[];
+  format?: string;
+}
+
+export interface SettingsSchema {
+  properties?: Record<string, SchemaProperty>;
+  required?: string[];
+}
+
+export interface SecretField {
+  key: string;
+  label: string;
+  required: boolean;
+  help: string | null;
+}
+
+export interface Provider {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  capabilities: string[];
+  secrets: SecretField[];
+  source_permissions: boolean;
+  settings_schema: SettingsSchema;
+}
+
+export interface Source {
+  id: string;
+  name: string;
+  provider_id: string;
+  provider: string;
+  settings: Record<string, unknown>;
+  /** Which secrets are stored. Never their values. */
+  secrets: { key: string; label: string; set: boolean }[];
+  default_groups: string[];
+  ocr_enabled: boolean;
+  enabled: boolean;
+  last_sync: string | null;
+  status: string | null;
+  files: number;
+  indexed: number;
+  errors: number;
+}
+
+export interface SourceInput {
+  name: string;
+  provider_id: string;
+  settings: Record<string, unknown>;
+  /** Empty values keep the stored secret. */
+  secrets: Record<string, string>;
+  default_groups: string[];
+  ocr_enabled: boolean;
+  enabled: boolean;
+}
+
+export interface CheckResult {
+  ok: boolean;
+  detail: string | null;
+}
+
+export const listProviders = () => get<Provider[]>('/api/admin/providers');
+export const listSources = () => get<Source[]>('/api/admin/sources');
+export const createSource = (s: SourceInput) => post<Source>('/api/admin/sources', s);
+export const updateSource = (id: string, s: Partial<SourceInput>) => patch<Source>(`/api/admin/sources/${id}`, s);
+export const deleteSource = (id: string) => del<void>(`/api/admin/sources/${id}`);
+/** Test the saved connection. */
+export const testSource = (id: string) => post<CheckResult>(`/api/admin/sources/${id}/test`);
+/** Test settings from the form before saving. With `source_id`, empty secrets use the stored ones. */
+export const checkSource = (body: { provider_id: string; settings: Record<string, unknown>; secrets: Record<string, string>; source_id?: string }) =>
+  post<CheckResult>('/api/admin/sources/check', body);
+export const syncSource = (id: string) => post<{ job_id: string | null; queued: boolean }>(`/api/admin/sources/${id}/sync`);
+export const sourceErrors = (id: string) => get<{ id: string; path: string; error: string | null }[]>(`/api/admin/sources/${id}/errors`);
+/** Subfolders Dossra has seen in the last sync (empty before the first sync). */
+export const sourceFolders = (id: string, parent = '') =>
+  get<{ path: string; name: string; files: number }[]>(`/api/admin/sources/${id}/folders`, { parent });
+
+// ── Folder rules ────────────────────────────────────────────────────────────
+
+export interface Rule {
+  id: string;
+  source_id: string;
+  path: string;
+  groups: string[];
+  note: string | null;
+}
+
+export const listRules = (sourceId: string) => get<Rule[]>('/api/admin/rules', { source_id: sourceId });
+/** Create or replace the rule for this folder. */
+export const putRule = (r: { source_id: string; path_prefix: string; groups: string[]; note?: string | null }) =>
+  put<{ id: string }>('/api/admin/rules', r);
+export const deleteRule = (id: string) => del<void>(`/api/admin/rules/${id}`);
+
+// ── Jobs, schedules, index ──────────────────────────────────────────────────
+
+export interface Job {
+  id: string;
+  kind: string;
+  status: string;
+  attempts: number;
+  created: string;
+  finished: string | null;
+  result: unknown;
+  error: string | null;
+}
+
+export interface Schedule {
+  id: string;
+  operation: string;
+  label: string;
+  interval_seconds: number | null;
+  cron: string | null;
+  enabled: boolean;
+  next_run: string;
+  last_run: string | null;
+  status: string | null;
+}
+
+export interface SystemStatus {
+  jobs: Record<string, number>;
+  index_docs: number;
+  handlers: string[];
+}
+
+export const listJobs = (status?: string) => get<Job[]>('/api/admin/jobs', { status, limit: 200 });
+export const cancelJob = (id: string) => post<{ ok: boolean }>(`/api/admin/jobs/${id}/cancel`);
+export const listSchedules = () => get<Schedule[]>('/api/admin/schedules');
+export const updateSchedule = (id: string, body: { enabled?: boolean; interval_seconds?: number | null; cron?: string | null }) =>
+  patch<Schedule>(`/api/admin/schedules/${id}`, body);
+export const runSchedule = (id: string) => post<{ job_id: string | null; queued: boolean }>(`/api/admin/schedules/${id}/run`);
+export const rebuildIndex = () => post<{ queued: boolean }>('/api/admin/index/rebuild');
+export const systemStatus = () => get<SystemStatus>('/api/admin/status');
