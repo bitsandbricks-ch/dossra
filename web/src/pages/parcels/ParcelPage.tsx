@@ -15,6 +15,7 @@ import { formatDate } from '../../format';
 import {
   egid, parcelData, parcelDetail, refreshParcel, refreshParcelData, swiss, type ParcelData, type ParcelDetail, type ParcelPart,
 } from './api';
+import { ImportsCard } from './ImportsCard';
 import { GrundbuchCard, ModuleCard, MODULES, type ModuleKey } from './cards';
 
 const POLL_MS = 3000;
@@ -96,6 +97,7 @@ export function ParcelPage() {
                 <DataSection key={m.key} module={m.key} d={d} parts={data?.sections.find((x) => x.key === m.key)?.parts} />
               ))}
               {dataError && <div className="notice error" role="alert">{dataError}</div>}
+              <ImportsCard parcelId={d.id} />
             </div>
             <aside className="parcels-side">
               <ModuleCard parcelId={d.id} />

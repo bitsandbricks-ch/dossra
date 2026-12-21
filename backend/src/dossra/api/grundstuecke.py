@@ -9,6 +9,8 @@
     GET  /api/grundstuecke/{id}/daten        what the building-data modules say about it (modules/parcel_data.py)
     POST /api/grundstuecke/{id}/daten        ask the sources again
     POST /api/grundstuecke/{id}/aktualisieren  fetch the public data again
+    GET, POST /api/grundstuecke/{id}/importe   exports from the canton, uploaded for this parcel
+    GET, DELETE /api/grundstuecke/{id}/importe/{import id}   the original file; delete (uploader or admin)
 
 A search for one specific thing (an E-GRID, an EGID, a coordinate, an address or "Gemeinde 1234") that is not in the
 register yet is looked up online once and added (modules/parcels_online.py). A parcel number that fits several
@@ -24,17 +26,19 @@ import uuid
 from dataclasses import replace
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import geodata
+from ..core import audit
 from ..core.auth import Principal
 from ..core.config import get_settings
-from ..core.models import Parcel
+from ..core.models import Parcel, ParcelImport
 from ..modules import parcel_data
+from ..modules import parcel_imports as imports
 from ..modules import parcels as pc
 from ..modules import parcels_online as online
 from .deps import DB, principal
@@ -254,3 +258,51 @@ def refresh(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) 
     if not data or data["egrid"] != x.egrid:
         raise HTTPException(404, "Online nicht mehr gefunden.")
     return pc.detail(s, p, pc.upsert(s, data))
+
+
+# --- exports from the canton (modules/parcel_imports.py) ----------------------------------------------------------------
+
+@router.get("/{pid}/importe")
+def list_imports(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    return imports.overview(s, p, _get(s, pid))
+
+
+@router.post("/{pid}/importe", status_code=201)
+def add_import(pid: uuid.UUID, file: UploadFile, quelle: str = Form("", max_length=200), s: Session = DB,
+               p: Principal = Depends(principal)) -> dict:
+    x = _get(s, pid)
+    data = file.file.read(imports.MAX_UPLOAD + 1)
+    try:
+        i = imports.save(s, p, x, file.filename or "Import", data, quelle)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    audit.record(s, p.id, "parcel.import", str(i.id), parcel=x.egrid, name=i.name, size=i.size)
+    return imports.overview(s, p, x)
+
+
+def _get_import(s: Session, pid: uuid.UUID, iid: uuid.UUID) -> ParcelImport:
+    i = s.get(ParcelImport, iid)
+    if i is None or i.parcel_id != pid:
+        raise HTTPException(404, "Import nicht gefunden.")
+    return i
+
+
+@router.get("/{pid}/importe/{iid}")
+def download_import(pid: uuid.UUID, iid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> FileResponse:
+    i = _get_import(s, pid, iid)
+    path = imports.file_path(i)
+    if not path.is_file():
+        raise HTTPException(404, "Die Datei fehlt im Datenordner.")
+    return FileResponse(path, media_type=imports.MEDIA[i.ext], filename=i.name,
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.delete("/{pid}/importe/{iid}")
+def delete_import(pid: uuid.UUID, iid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    i = _get_import(s, pid, iid)
+    if not imports.may_remove(p, i):
+        raise HTTPException(403, "Nur wer die Datei importiert hat oder ein Administrator kann sie löschen.")
+    audit.record(s, p.id, "parcel.import_delete", str(i.id), name=i.name)
+    imports.remove(s, i)
+    s.flush()
+    return imports.overview(s, p, _get(s, pid))

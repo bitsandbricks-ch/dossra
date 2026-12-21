@@ -379,3 +379,30 @@ def test_map_section_and_click(env, monkeypatch):
 
 def _labels_json(r: dict) -> list[str]:
     return [x["label"] for x in r["items"]]
+
+
+def test_import_an_export_from_the_canton(env, tmp_path, monkeypatch):
+    from dossra.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
+    c = env["as"]("lead")
+    ids = {x["label"]: x["id"] for x in c.get("/api/grundstuecke").json()["items"]}
+    url = f"/api/grundstuecke/{ids['Schwyz 4410']}/importe"
+    body = (b'{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"zone": "K"}, "geometry": '
+            b'{"type": "Point", "coordinates": [2687000, 1220000]}}]}')
+    r = c.post(url, files={"file": ("zonen.geojson", body)}, data={"quelle": "AGI Schwyz"})
+    assert r.status_code == 201, r.text
+    item = r.json()["items"][0]
+    assert item["source"] == "AGI Schwyz" and item["features"][0]["values"] == {"zone": "K"} and item["can_delete"]
+    assert c.get(f"{url}/{item['id']}").content == body
+    # Another person sees the import but cannot delete it; another parcel's address does not reach it.
+    other = env["as"]("other")
+    assert other.get(url).json()["items"][0]["can_delete"] is False
+    assert other.delete(f"{url}/{item['id']}").status_code == 403
+    assert other.get(f"/api/grundstuecke/{ids['Ingenbohl 3120']}/importe/{item['id']}").status_code == 404
+    # Zug has no checked terms yet: nothing is stored.
+    zug = f"/api/grundstuecke/{ids['Oberägeri 1234']}/importe"
+    assert "noch nicht geprüft" in other.get(zug).json()["refusal"]
+    assert other.post(zug, files={"file": ("zonen.geojson", body)}).status_code == 422
+    assert env["as"]("lead").delete(f"{url}/{item['id']}").json()["items"] == []
+    assert not [f for f in tmp_path.rglob("*") if f.is_file()]
