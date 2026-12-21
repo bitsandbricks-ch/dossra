@@ -9,7 +9,7 @@
  */
 import { Loader } from '@mantine/core';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isAdmin, useMe } from '../../auth';
 import { GrundbuchCard, ModuleCard } from './cards';
 import {
@@ -34,6 +34,7 @@ const PAGE = 50;
 
 export function ParcelsPage() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const q = params.get('q') ?? '';
   const filters = readParcelFilters(params);
   const key = params.toString().replace(/(^|&)(sel|ansicht|karte)=[^&]*/g, '');
@@ -44,6 +45,7 @@ export function ParcelsPage() {
   const [loading, setLoading] = useState(true);
   const [fetching, setFetching] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [round, setRound] = useState(0); // +1 = search again, e.g. after a parcel was stored from the map
 
   useEffect(() => setLimit(PAGE), [key]);
   useEffect(() => {
@@ -63,7 +65,7 @@ export function ParcelsPage() {
     );
     return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, limit]);
+  }, [key, limit, round]);
 
   const items = data?.items ?? [];
   const stored = useMemo(() => items.filter((x): x is ParcelRow => x.id !== null), [data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,16 +80,25 @@ export function ParcelsPage() {
     setParams(next, { replace: true });
   }
 
-  /** Selects a parcel. One from a place that is not stored yet is fetched with all its data first. */
-  async function choose(x: Row) {
-    if (x.id) return set('sel', x.id);
+  /** A parcel was just stored (from the map or the online hits): select it and search again, so the list, the count
+   * and the map show it without reloading the page. */
+  function added(id: string) {
+    set('sel', id);
+    setRound((r) => r + 1);
+  }
+
+  /** Selects a parcel, or with `open` goes to its page. One from a place that is not stored yet is fetched with all
+   * its data first. */
+  async function choose(x: Row, open = false) {
+    if (x.id) return open ? navigate(`/grundstuecke/${x.id}`) : set('sel', x.id);
     if (x.lat === null || x.lon === null) return;
     setFetching(x.egrid);
     setFetchError(null);
     try {
       const { id, zone, address, year } = await addClickedParcel(x.egrid, x.lat, x.lon);
       setData((d) => d && { ...d, items: d.items.map((y) => (y.egrid === x.egrid ? { ...y, id, zone, address, year } : y)) });
-      set('sel', id);
+      if (open) navigate(`/grundstuecke/${id}`);
+      else added(id);
     } catch (e) {
       setFetchError((e as Error).message);
     } finally {
@@ -133,6 +144,7 @@ export function ParcelsPage() {
           {items.length > 0 && view === 'karte' && (
             <Suspense fallback={<div className="parcel-map" />}>
               <ParcelMap items={stored} centre={place && items.length ? items : undefined} selected={selectedId} onSelect={(id) => set('sel', id)}
+                onAdded={added} fitKey={key}
                 basemap={params.get('karte') === 'osm' ? 'osm' : 'geoadmin'}
                 onBasemap={(b) => set('karte', b === 'osm' ? 'osm' : null)} />
             </Suspense>
@@ -216,7 +228,7 @@ function ParcelTable({ items, selected, fetching, onSelect }: {
   items: Row[];
   selected: string | null;
   fetching: string | null;
-  onSelect: (x: Row) => void;
+  onSelect: (x: Row, open?: boolean) => void;
 }) {
   return (
     <table className="parcel-table">
@@ -235,7 +247,14 @@ function ParcelTable({ items, selected, fetching, onSelect }: {
           <tr key={x.egrid} className={x.id !== null && x.id === selected ? 'selected' : ''} onClick={() => onSelect(x)}
             aria-selected={x.id !== null && x.id === selected} aria-busy={x.egrid === fetching}>
             <td className="parcel-no">
-              <button type="button" className="link-reset" onClick={(e) => { e.stopPropagation(); onSelect(x); }}>{x.label}</button>
+              {/* The name opens the parcel's page; a click elsewhere in the row selects it for the side card. */}
+              {x.id ? (
+                <Link to={`/grundstuecke/${x.id}`} onClick={(e) => e.stopPropagation()}>{x.label}</Link>
+              ) : (
+                <button type="button" className="link-reset" onClick={(e) => { e.stopPropagation(); onSelect(x, true); }}>
+                  {x.label}
+                </button>
+              )}
               {x.egrid === fetching && <Loader size={12} color="dark" ml={8} aria-label="Lädt" />}
             </td>
             <td>{x.address ?? <span className="none">–</span>}</td>
