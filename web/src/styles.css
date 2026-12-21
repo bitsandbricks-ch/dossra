@@ -111,7 +111,7 @@ mark { background: none; color: var(--d-ink); box-shadow: inset 0 -6px 0 var(--d
 .schild-grid .value { font-size: 14px; overflow-wrap: anywhere; }
 .schild-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .schild-title { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; }
-.norm-code { font-family: var(--bnb-font-mono); font-size: 17px; color: var(--d-planblau); font-weight: 500; }
+.norm-code { overflow-wrap: anywhere; font-family: var(--bnb-font-mono); font-size: 16px; color: var(--d-planblau); font-weight: 500; }
 .tag { padding: 1px 7px; border: 1px solid var(--d-waldgruen-line); color: var(--d-waldgruen); font-size: 12px; }
 .warn-note { border-left: 2px solid #8a5700; padding-left: 10px; color: #3f3f46; }
 .warn-note b { color: #8a5700; font-weight: 600; }
@@ -133,6 +133,7 @@ mark { background: none; color: var(--d-ink); box-shadow: inset 0 -6px 0 var(--d
 
 @media (max-width: 760px) {
   .rail { width: 64px; flex-basis: 64px; }
+  .rail a.rail-item span { font-size: 8.5px; letter-spacing: 0.02em; }
   .topbar, .axes, .page, .statusbar { padding-left: 16px; padding-right: 16px; }
   .topbar { gap: 12px; }
   .where, .axes { display: none; }
