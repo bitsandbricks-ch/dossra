@@ -29,8 +29,6 @@ jobs:
       # Database tests (e.g. tests/test_saved_searches.py) drop and recreate the tables here.
       DOSSRA_TEST_DATABASE_URL: postgresql+psycopg://dossra:dossra@localhost:5432/dossra
       DOSSRA_DATA_DIR: /tmp/dossra
-      # API tests that need Postgres (they drop and recreate all tables in this database).
-      DOSSRA_TEST_DATABASE_URL: postgresql+psycopg://dossra:dossra@localhost:5432/dossra
     defaults:
       run:
         working-directory: backend
@@ -81,7 +79,6 @@ jobs:
         working-directory: web
         run: |
           npm ci --no-audit --no-fund
-          npm test
           npm run build
       - name: Test
         if: steps.web.outputs.present == 'true'
