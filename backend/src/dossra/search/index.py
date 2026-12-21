@@ -22,7 +22,7 @@ from ..core.access import EVERYONE
 
 log = logging.getLogger("dossra.index")
 
-SCHEMA_VERSION = 2  # 2: NFC text, exact fields folded (ä -> ae, ß -> ss, é -> e)
+SCHEMA_VERSION = 3  # 2: NFC text, exact fields folded (ä -> ae, ß -> ss, é -> e). 3: folder, folders
 
 _UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue"})
 
@@ -36,6 +36,12 @@ def fold(text: str) -> str:
     """Spelling-neutral form for the exact fields: Ausführung and Ausfuehrung, Strasse and Straße are the same word.
     The exact analyzer then lowercases and folds the rest (ß -> ss, é -> e). Used for indexing and for queries."""
     return clean(text).translate(_UMLAUTS)
+
+
+def folder_and_parents(path: str) -> list[str]:
+    """"A/B/C" -> ["A", "A/B", "A/B/C"]; the source root "" -> []."""
+    parts = [x for x in path.split("/") if x]
+    return ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
 
 
 def _analyzers() -> tuple[tantivy.TextAnalyzer, tantivy.TextAnalyzer]:
@@ -63,6 +69,10 @@ def _schema() -> tantivy.Schema:
     sb.add_text_field("content_exact", stored=False, tokenizer_name="exact")
     sb.add_text_field("exact", stored=False, tokenizer_name="exact")  # title + name + path + content, for phrases
     sb.add_text_field("ext", stored=True, tokenizer_name="raw")
+    # A file's folder as one term, and that folder with every folder above it: "Nur in" a folder, with or without
+    # its subfolders (folder browser, Idee 7).
+    sb.add_text_field("folder", stored=False, tokenizer_name="raw")
+    sb.add_text_field("folders", stored=False, tokenizer_name="raw")
     sb.add_text_field("project", stored=True, tokenizer_name="raw")
     sb.add_text_field("groups", stored=True, tokenizer_name="raw")
     sb.add_date_field("mtime", stored=True, indexed=True, fast=True)
@@ -133,6 +143,10 @@ class SearchIndex:
         doc.add_text("content_exact", fold(content))
         doc.add_text("exact", fold("\n".join((title, name, path, content))))
         doc.add_text("ext", d.ext)
+        if d.kind == "file":
+            doc.add_text("folder", path)
+            for f in folder_and_parents(path):
+                doc.add_text("folders", f)
         for p in d.projects or []:
             doc.add_text("project", p)
         for g in d.groups or []:

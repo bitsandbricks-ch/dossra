@@ -41,6 +41,7 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
 @router.get("/search")
 def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
            quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
+           ordner: str | None = Query(None, max_length=2000), unterordner: bool = True,
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
            sort: str = Query("relevanz", pattern="^(relevanz|neu)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
     numbers = None
@@ -54,7 +55,8 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
     def run(off: int, lim: int):
         return searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers,
                                hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
-                               year=jahr, offset=off, limit=lim, newest_first=sort == "neu")
+                               year=jahr, offset=off, limit=lim, newest_first=sort == "neu",
+                               folder=ordner, subfolders=unterordner)
 
     def in_db(hit_ids: list[str]) -> dict[uuid.UUID, Document]:
         ids = [uuid.UUID(i) for i in hit_ids]

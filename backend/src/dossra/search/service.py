@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import tantivy
 
-from .index import SearchIndex, fold
+from .index import SearchIndex, clean, fold
 from .query import Builder, Node, QueryError, Term, parse, positive_terms
 
 MAX_PAGE_HITS = 1000  # page hits considered per search; grouped into documents
@@ -164,9 +164,11 @@ class Searcher:
     def search(self, q: str, *, groups: list[str], project_numbers: list[str] | None = None,
                hidden_projects: list[str] | None = None, ext: list[str] | None = None,
                sources: list[str] | None = None, year: str | None = None, offset: int = 0,
-               limit: int = 20, with_norms: bool = True, newest_first: bool = False) -> SearchResult:
+               limit: int = 20, with_norms: bool = True, newest_first: bool = False,
+               folder: str | None = None, subfolders: bool = True) -> SearchResult:
         """`sources` (source ids) and `year` ("2023" or "2020-2023", file date) narrow the file hits like `ext`;
-        they do not apply to norms."""
+        they do not apply to norms. `folder` (a path below the source root, used with one source) keeps only files
+        in that folder, and in its subfolders unless `subfolders` is False; with a folder there are no norms."""
         t0 = time.monotonic()
         node = parse(q)
         if node is None:
@@ -190,6 +192,11 @@ class Searcher:
         if sources:
             filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
                 self.index.schema, "source", [x.lower() for x in sources])))
+        if folder and folder.strip("/"):  # the source root needs no filter
+            field = "folders" if subfolders else "folder"
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_query(
+                self.index.schema, field, clean(folder).strip("/"))))
+            with_norms = False
         if year:
             try:
                 filters.append((tantivy.Occur.Must, self.builder.year_range(year)))
