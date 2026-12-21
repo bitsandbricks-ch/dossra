@@ -318,11 +318,45 @@ def check_nutzungsplanung(c: httpx.Client, place: Place, pause: Pause) -> list[E
     return out
 
 
+RAIL_NOISE = ["ch.bav.laermbelastung-eisenbahn_effektive_immissionen_tag",
+              "ch.bav.laermbelastung-eisenbahn_effektive_immissionen_nacht"]
+
+
+def check_bahnlaerm(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """Rail noise at façade points within 30 m of the address (BAV noise register): the highest day and night
+    level and the sensitivity level. Road noise cannot be asked per point (map only)."""
+    day: list[float] = []
+    night: list[float] = []
+    es: set[str] = set()
+    points: set[str] = set()
+    for r in identify(c, RAIL_NOISE, place, 30.0):
+        a = r.get("attributes") or r.get("properties") or {}
+        points.add(str(r.get("featureId")))
+        if isinstance(a.get("lr_day"), int | float):
+            day.append(float(a["lr_day"]))
+        if isinstance(a.get("lr_night"), int | float):
+            night.append(float(a["lr_night"]))
+        if a.get("de_es"):
+            es.add(a["de_es"])
+    if not day and not night:
+        return []
+    levels = [f"bis {max(day):.1f} dB(A) Tag" if day else None, f"{max(night):.1f} dB(A) Nacht" if night else None]
+    title = "Bahnlärm: " + ", ".join(x for x in levels if x)
+    return [_entry(place, "bahnlaerm", title, kind="Lärm",
+                   summary=" · ".join(x for x in (f"Empfindlichkeitsstufe {', '.join(sorted(es))}" if es else None,
+                                                  f"{len(points)} Fassadenpunkte im Umkreis von 30 m", "BAV") if x),
+                   url=f"https://map.geo.admin.ch/?lang=de&layers={RAIL_NOISE[0]}&E={place.e:.0f}&N={place.n:.0f}"
+                       f"&zoom=10",
+                   data={"lr_tag": max(day) if day else None, "lr_nacht": max(night) if night else None,
+                         "es": sorted(es)})]
+
+
 CHECKS: dict[str, Check] = {
     "ch.inventare": check_inventare,
     "ch.gefahren": check_gefahren,
     "ch.altlasten": check_altlasten,
     "ch.nutzungsplanung": check_nutzungsplanung,
+    "ch.laerm": check_bahnlaerm,
 }
 
 # Shown under a part's result group in search.
@@ -335,6 +369,8 @@ NOTES: dict[str, str] = {
                     "BAZL über geo.admin.ch.",
     "ch.nutzungsplanung": f"{_ADDRESS} Quelle: Nutzungsplanung der Kantone über geodienste.ch. Massgebend ist der "
                           "ÖREB-Auszug.",
+    "ch.laerm": f"{_ADDRESS} Quelle: Lärmbelastungskataster Eisenbahn, BAV, über geo.admin.ch. Strassenlärm nur auf der "
+                "Karte.",
 }
 
 
