@@ -210,7 +210,10 @@ class ProjectMember(Base):
 
 # --- norms ----------------------------------------------------------------------------------------------------------
 
-NORM_STATUSES = ("gültig", "ersetzt", "zurückgezogen", "Entwurf")
+NORM_STATUSES = ("gültig", "wird ersetzt", "ersetzt", "zurückgezogen", "Entwurf")
+
+# The Grundlagen packs (docs/grundlagen.md). Keys are stored; the web UI shows the German names.
+NORM_PACKS = ("bau_ch", "recht_ch", "technik", "eu_recht", "eigene", "vertraege")
 
 
 class Norm(Base):
@@ -233,6 +236,13 @@ class Norm(Base):
                                                          server_default=text("'[]'"))
     viewer_url: Mapped[str | None] = mapped_column(String(1000))
     office_note: Mapped[str | None] = mapped_column(Text)
+    # Grundlagen: which pack the entry belongs to, where its full text is (a public link such as Fedlex, or a file
+    # in the office's archive), and a deadline for contracts. Paid standards (SIA, SN, EN, ISO, DIN) never get a
+    # full text: modules/grundlagen.py refuses it.
+    pack: Mapped[str] = mapped_column(String(20), nullable=False, default="bau_ch", server_default="bau_ch")
+    full_text_url: Mapped[str | None] = mapped_column(String(1000))
+    file_path: Mapped[str | None] = mapped_column(String(1000), comment="Path of the office's own file, e.g. a contract")
+    deadline: Mapped[date | None] = mapped_column(Date, comment="Contracts: last day to give notice or act")
     # False until someone in the office has checked number, edition and status against the publisher's catalogue.
     verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = created()
@@ -240,7 +250,10 @@ class Norm(Base):
                                                  onupdate=func.now(), nullable=False)
     __table_args__ = (
         UniqueConstraint("code", "edition", name="uq_norm_edition"),
-        CheckConstraint("status IN ('gültig', 'ersetzt', 'zurückgezogen', 'Entwurf')", name="ck_norm_status"),
+        CheckConstraint("status IN ('gültig', 'wird ersetzt', 'ersetzt', 'zurückgezogen', 'Entwurf')",
+                        name="ck_norm_status"),
+        CheckConstraint("pack IN ('bau_ch', 'recht_ch', 'technik', 'eu_recht', 'eigene', 'vertraege')",
+                        name="ck_norm_pack"),
     )
 
 

@@ -4,7 +4,21 @@
  */
 import { ApiError, del, get, patch, post } from '../../api';
 
-export const NORM_STATUSES = ['gültig', 'ersetzt', 'zurückgezogen', 'Entwurf'] as const;
+export const NORM_STATUSES = ['gültig', 'wird ersetzt', 'ersetzt', 'zurückgezogen', 'Entwurf'] as const;
+
+/** The Grundlagen packs (board "Idee 14"), in list order. Keys as the server stores them. */
+export const PACKS = [
+  { key: 'bau_ch', label: 'Bau CH', chip: 'Bau CH' },
+  { key: 'recht_ch', label: 'Recht CH', chip: 'Recht CH' },
+  { key: 'technik', label: 'Technik', chip: 'Technik' },
+  { key: 'eu_recht', label: 'EU-Recht', chip: 'EU-Recht' },
+  { key: 'eigene', label: 'Eigene Vorgaben', chip: 'Eigene' },
+  { key: 'vertraege', label: 'Verträge und Fristen', chip: 'Verträge' },
+] as const;
+
+export type PackKey = (typeof PACKS)[number]['key'];
+
+export const packOf = (key: string) => PACKS.find((p) => p.key === key);
 
 export interface NormSection {
   ziffer: string;
@@ -31,6 +45,14 @@ export interface Norm {
   /** True once someone in the office checked number, edition and status against the publisher's catalogue. */
   verified: boolean;
   updated: string | null;
+  /** Grundlagen pack, see PACKS. */
+  pack: string;
+  /** 'volltext': the full text can be opened (public link or office file); 'register': the register entry only. */
+  text: 'volltext' | 'register';
+  full_text_url: string | null;
+  file_path: string | null;
+  /** Contracts: last day to give notice or act. */
+  deadline: string | null;
 }
 
 /** A list row: also how many projects work to this edition. */
@@ -57,6 +79,10 @@ export interface NormInput {
   viewer_url?: string | null;
   office_note?: string | null;
   verified?: boolean;
+  pack?: string | null;
+  full_text_url?: string | null;
+  file_path?: string | null;
+  deadline?: string | null;
 }
 
 export interface NormFilter {
@@ -93,6 +119,57 @@ export async function importCsv(file: File): Promise<{ imported: number }> {
   }
   return res.json();
 }
+
+/** One row of the Grundlagen list (/api/grundlagen). */
+export interface GrundlageRow {
+  id: string;
+  code: string;
+  edition: string;
+  title: string;
+  publisher: string;
+  pack: string;
+  status: string;
+  text: 'volltext' | 'register';
+  verified: boolean;
+  /** How many of your files mention the number (your NAS permissions apply). */
+  cited: number;
+  /** One line under the title: a deadline coming up or the newest open alert. */
+  note: string | null;
+  deadline: string | null;
+}
+
+export interface GrundlagenList {
+  /** Entries under the current text, status and "zitiert" filter, before the pack filter. */
+  total: number;
+  packs: Record<string, number>;
+  rows: GrundlageRow[];
+}
+
+export interface GrundlageDetail extends Norm {
+  pack_label: string;
+  /** "fedlex.admin.ch", "Büroablage" or the publisher's site. */
+  source: string | null;
+  /** The office's own file holding the full text, when you may see it. */
+  file_id: string | null;
+  previous: string | null;
+  newer: { id: string; edition: string } | null;
+  cited: { count: number; files: { id: string; name: string; file_name: string; ext: string; where: string; page: number | null }[] };
+  alerts: { id: string; title: string; kind: string }[];
+  note: string | null;
+  watched: boolean;
+}
+
+export interface GrundlagenFilter {
+  paket?: string | null;
+  status?: string | null;
+  zitiert?: string | null;
+  q?: string | null;
+}
+
+export const listGrundlagen = (f: GrundlagenFilter = {}) =>
+  get<GrundlagenList>('/api/grundlagen', { paket: f.paket, status: f.status, zitiert: f.zitiert, q: f.q });
+export const getGrundlage = (id: string) => get<GrundlageDetail>(`/api/grundlagen/${encodeURIComponent(id)}`);
+export const watchEntry = (body: { name: string; url: string; norm_id: string }) => post<{ id: string }>('/api/watches', body);
 
 /** "SIA 358" + "2010" -> "SIA 358:2010" (brand guide). */
 export const normLabel = (n: { code: string; edition: string | null }) => (n.edition ? `${n.code}:${n.edition}` : n.code);

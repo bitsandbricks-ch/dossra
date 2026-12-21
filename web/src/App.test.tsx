@@ -99,7 +99,7 @@ describe('shell', () => {
 
   it('has the search bar on every page; Enter there opens the search page', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW, '/api/projects': [], '/api/search': { query: 'Holz', documents: 0, pages: 0, took_ms: 1, error: null, hits: [], norms: [], scope: null, offset: 0, limit: 20 } });
-    renderApp('/normen');
+    renderApp('/grundlagen');
     await userEvent.type(await screen.findByRole('textbox', { name: 'Suche im Büroarchiv' }), 'Holz{Enter}');
     expect(await screen.findByText('Nicht gefunden')).toBeInTheDocument();
   });

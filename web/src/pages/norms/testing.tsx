@@ -87,5 +87,10 @@ export const SAMPLE_NORM = {
   office_note: null,
   verified: false,
   updated: '2026-12-01T10:00:00Z',
+  pack: 'bau_ch',
+  text: 'register' as const,
+  full_text_url: null,
+  file_path: null,
+  deadline: null,
   projects: 2,
 };

@@ -21,7 +21,7 @@ It takes about 30 seconds and is deterministic. The output goes to `demo-data/ou
 | `Dossra-Demo/` | The share. Copy it onto the NAS as is. |
 | `Dossra-Demo.zip` | The same share, plus `_dossra/` with the three files below. |
 | `seed.json` | Projects, users, project roles and access rules for `dossra seed demo-data/out/seed.json` |
-| `norm-register.csv` | Register rows for `dossra seed-norms demo-data/out/norm-register.csv` (columns `code,edition,title,publisher,status,viewer_url,topics,keywords`) |
+| `norm-register.csv` | Register rows for `dossra seed-norms demo-data/out/norm-register.csv` (columns `code,edition,title,publisher,status,viewer_url,topics,keywords,pack,full_text_url,file_path,deadline`) |
 | `manifest.json` | One entry per file: path, project, kind, date, `needs_ocr`, `restricted_to_groups`, `expected_terms`, `text_source`, `edge_case` |
 
 `expected_terms` are checked against each file's real text when the generator runs, so every term

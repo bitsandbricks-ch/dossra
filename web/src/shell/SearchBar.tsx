@@ -18,7 +18,7 @@ import { FilterBar } from '../pages/search/FilterBar';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
 
 /** Pages that show the search field without the filter pills. */
-const FIELD_ONLY = ['/admin', '/meldungen'];
+const FIELD_ONLY = ['/admin', '/meldungen', '/grundlagen', '/normen'];
 
 export function SearchBar() {
   const { pathname } = useLocation();

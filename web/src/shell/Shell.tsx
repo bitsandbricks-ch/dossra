@@ -29,7 +29,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const section = sectionFor(pathname);
   const sections = SECTIONS.filter((s) => !s.adminOnly || isAdmin(me));
   const railLink = (s: (typeof SECTIONS)[number]) => (
-    <NavLink key={s.href} to={s.href} end={s.href === '/'} className={({ isActive }) => 'rail-item' + (isActive ? ' active' : '')}>
+    <NavLink key={s.href} to={s.href} end={s.href === '/'}
+      className={({ isActive }) => 'rail-item' + (isActive || (s !== SECTIONS[0] && section === s) ? ' active' : '')}>
       {s.icon}
       <span>{s.label}</span>
     </NavLink>
