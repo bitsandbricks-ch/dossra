@@ -7,6 +7,7 @@ license = { text = "Proprietary" }
 dependencies = [
     "argon2-cffi>=25.1.0",
     "cryptography>=51.0.1",
+    "ezdxf>=1.4.5",
     "fastapi>=0.115",
     "httpx>=0.28",
     "ocrmypdf>=16.10",

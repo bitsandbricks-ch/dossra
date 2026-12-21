@@ -26,8 +26,8 @@ export interface FileDetails {
   page_count: number;
   indexed_at: string | null;
   preview: {
-    /** pdf: shown with pdf.js; image: shown as it is; text: the extracted text page by page. */
-    kind: 'pdf' | 'image' | 'text';
+    /** pdf: pdf.js; model: IFC in 3D; drawing: DXF as SVG; image: as it is; text: the extracted text page by page. */
+    kind: 'pdf' | 'model' | 'drawing' | 'image' | 'text';
     /** For pdf: the original file, or a PDF that LibreOffice made from a Word, Excel or PowerPoint file. */
     source: 'original' | 'converted' | null;
     /** false while a converted PDF has not been made yet (the first view takes a few seconds). */

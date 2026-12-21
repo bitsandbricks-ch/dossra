@@ -26,6 +26,34 @@ vi.mock('./PdfViewer', async () => {
   };
 });
 
+// three.js and web-ifc need WebGL and wasm; the stand-in shows the url and lets a test "click" an element.
+vi.mock('./IfcViewer', async () => {
+  const { forwardRef, useImperativeHandle } = await import('react');
+  return {
+    IfcViewer: forwardRef(function Fake(
+      props: { url: string; initialTerms?: string[]; onSelect?: (e: unknown) => void; onMatches?: (c: number, t: number) => void },
+      ref,
+    ) {
+      useImperativeHandle(ref, () => ({
+        find: (t: string[]) => calls.push(`3d-find:${t.join(',')}`),
+        next: () => calls.push('3d-next'),
+        previous: () => calls.push('3d-previous'),
+        fit: () => calls.push('3d-fit'),
+      }));
+      return (
+        <div data-testid="model" data-terms={(props.initialTerms ?? []).join(',')}>
+          {props.url}
+          <button type="button" onClick={() => props.onMatches?.(1, 2)}>treffer</button>
+          <button type="button" onClick={() => props.onSelect?.({
+            id: 12, type: 'IfcWall', name: 'Aussenwand 1', longName: null,
+            sets: [{ name: 'Pset_WallCommon', props: [{ name: 'FireRating', value: 'EI 30' }] }],
+          })}>wand</button>
+        </div>
+      );
+    }),
+  };
+});
+
 const DETAILS = {
   id: 'f1', name: 'Brandschutzkonzept.pdf', title: null, ext: 'pdf', size: 2_400_000, modified: '2025-04-03T10:00:00Z',
   path: 'Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf', folder: 'Projekte/2401_Muster/04_Ausfuehrung',
@@ -128,6 +156,49 @@ test('files without a preview show the text Dossra read, page by page', async ()
   renderAt('/dateien/f2?q=holz');
   expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
   expect(screen.getByText('Gelesener Text')).toBeInTheDocument();
+  expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
+});
+
+test('IFC models open in 3D; a clicked element shows its properties, and the text view is one click away', async () => {
+  const user = userEvent.setup();
+  mockFetch({
+    '/api/files/m1': { ...DETAILS, id: 'm1', name: 'Bank_ARCH.ifc', ext: 'ifc', ocr: false, preview: { kind: 'model', source: 'original', ready: true } },
+    '/api/files/m1/search': SEARCH,
+    '/api/documents/m1': { pages: [{ no: 1, label: '1', chars: 20 }] },
+    '/api/documents/m1/pages/1': { no: 1, label: '1', text: 'Aussenwand aus Holz' },
+  });
+  renderAt('/dateien/m1?q=holz');
+  const model = await screen.findByTestId('model');
+  expect(model).toHaveTextContent('/api/files/m1/preview');
+  expect(model).toHaveAttribute('data-terms', 'holz');
+  expect(screen.getByText('IFC-Modell')).toBeInTheDocument();
+
+  await user.click(screen.getByText('treffer'));
+  expect(await screen.findByText(/1 \/ 2 Elemente/)).toBeInTheDocument();
+
+  await user.click(screen.getByText('wand'));
+  expect(await screen.findByText('Aussenwand 1')).toBeInTheDocument();
+  expect(screen.getByText('EI 30')).toBeInTheDocument();
+
+  await user.click(screen.getByText('Alles zeigen'));
+  expect(calls).toContain('3d-fit');
+
+  await user.click(screen.getByRole('button', { name: 'Text' }));
+  expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
+  expect(screen.queryByTestId('model')).not.toBeInTheDocument();
+});
+
+test('DXF plans show as a drawing that can be zoomed', async () => {
+  const user = userEvent.setup();
+  mockFetch({
+    '/api/files/d1': { ...DETAILS, id: 'd1', name: 'Grundriss_EG.dxf', ext: 'dxf', ocr: false, preview: { kind: 'drawing', source: 'converted', ready: true } },
+  });
+  renderAt('/dateien/d1');
+  const img = await screen.findByRole('img', { name: /Plan: Grundriss_EG.dxf/ });
+  expect(img).toHaveAttribute('src', '/api/files/d1/preview');
+  expect(screen.getByText('DXF-Plan')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Vergrössern' }));
+  expect(img.style.width).toBe('150%');
   expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
 });
 

@@ -69,9 +69,17 @@ def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
         # Reading status: pending, processing, indexed, error, skipped; note says why (German).
         "status": d.status, "note": d.error, "ocr": d.ocr_used, "page_count": d.page_count,
         "indexed_at": d.indexed_at.isoformat() if d.indexed_at else None,
-        "preview": {"kind": kind, "source": files.preview_source(d) if kind == "pdf" else None,
-                    "ready": kind != "pdf" or files.preview_source(d) == "original" or files.cached_pdf(d) is not None},
+        "preview": {"kind": kind, "source": files.preview_source(d) if kind == "pdf" else None, "ready": _ready(d, kind)},
     }
+
+
+def _ready(d: Document, kind: str) -> bool:
+    """False while a converted preview (Office -> PDF, DXF -> SVG) still has to be made: the first view is slower."""
+    if kind == "pdf" and files.preview_source(d) == "converted":
+        return files.cached_pdf(d) is not None
+    if kind == "drawing":
+        return files.cached_svg(d) is not None
+    return True
 
 
 @router.get("/{doc_id}/search")
@@ -86,7 +94,8 @@ def search_in_file(doc_id: uuid.UUID, q: str = Query("", max_length=500), s: Ses
 
 @router.get("/{doc_id}/preview")
 def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
-    """The file as the viewer shows it: the PDF itself, an Office file converted to PDF, or an image."""
+    """The file as the viewer shows it: the PDF itself, an Office file converted to PDF, an image, the IFC model
+    (drawn in 3D by the browser), or a DXF drawing as SVG."""
     d = _visible(s, p, doc_id)
     kind = files.preview_kind(d)
     if kind == "text":
@@ -101,7 +110,19 @@ def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
                 raise HTTPException(422, str(exc)) from exc
         return FileResponse(cached, media_type="application/pdf", headers={
             **_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name.rsplit(".", 1)[0] + ".pdf")})
+    if kind == "drawing":
+        cached = files.cached_svg(d)
+        if cached is None:
+            try:
+                cached = files.dxf_to_svg(d, _read(s, d, get_settings().extract_max_mb))
+            except RuntimeError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        return FileResponse(cached, media_type="image/svg+xml", headers={
+            **_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name.rsplit(".", 1)[0] + ".svg")})
     data = _read(s, d, get_settings().extract_max_mb)
+    if kind == "model":
+        return Response(data, media_type="application/octet-stream",
+                        headers={**_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name)})
     mime = "application/pdf" if kind == "pdf" else (mimetypes.guess_type(d.name)[0] or "application/octet-stream")
     return Response(data, media_type=mime, headers={**_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name)})
 

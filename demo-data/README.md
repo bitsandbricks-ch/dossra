@@ -67,7 +67,10 @@ File types:
 - **JPG** site photos with EXIF date, camera, author and GPS (one photo per project has no GPS).
   **PNG** renderings.
 - **IFC4** per project (site, building, storeys, `IfcSpace` with names and areas, walls with
-  `Pset_WallCommon.FireRating = EI 30`). No geometry. Opens in IfcOpenShell.
+  `Pset_WallCommon.FireRating = EI 30`), with simple box geometry for walls, slabs and rooms, so
+  the 3D view has something to show. Opens in IfcOpenShell and any IFC viewer.
+- **DXF** floor plan per project (`09_Plaene/<nr>_Grundriss_EG_1-100.dxf`): room outlines, room
+  names and areas, title block. Made with ezdxf.
 - **.pln / .dwg** placeholders for name-only indexing.
 
 Edge cases in `Projekte/_Diverses/`: NFD umlaut file name (as macOS writes it), password PDF

@@ -47,7 +47,9 @@ def test_preview_kind(monkeypatch):
     assert files.preview_kind(_doc("docx")) == "pdf"
     assert files.preview_source(_doc("docx")) == "converted"
     assert files.preview_kind(_doc("jpg")) == "image"
-    assert files.preview_kind(_doc("ifc")) == "text"
+    assert files.preview_kind(_doc("ifc")) == "model"  # 3D in the browser
+    assert files.preview_kind(_doc("dxf")) == "drawing"  # SVG made on the server
+    assert files.preview_kind(_doc("dwg")) == "text"  # closed format: name and details only
     assert files.preview_kind(_doc("tif")) == "text"  # browsers cannot show TIFF
     monkeypatch.setattr(files, "soffice", lambda: None)
     assert files.preview_kind(_doc("docx")) == "text"  # no LibreOffice: show the extracted text

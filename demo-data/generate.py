@@ -452,7 +452,8 @@ def site_photo(path: Path, p: dict, when: dt.datetime, stage: str, idx: int, gps
 
 
 def ifc_file(path: Path, p: dict, storeys: int, rooms: list[str]) -> None:
-    """Minimal IFC4 file (no geometry) with site, building, storeys, spaces, walls and a Pset."""
+    """Small IFC4 file with site, building, storeys, spaces, walls, slabs and a Pset. Walls, slabs and spaces have
+    simple box geometry (extruded rectangles), so the 3D viewer has something to show."""
     path.parent.mkdir(parents=True, exist_ok=True)
     r = random.Random(p["number"])
     chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
@@ -494,6 +495,17 @@ def ifc_file(path: Path, p: dict, storeys: int, rooms: list[str]) -> None:
     def lp():
         return add(f"IFCLOCALPLACEMENT($,#{axis})")
 
+    zdir = add("IFCDIRECTION((0.,0.,1.))")
+
+    def box_at(x: float, y: float, z: float, dx: float, dy: float, dz: float) -> tuple[int, int]:
+        """Placement and shape of a box with its lower corner at (x, y, z), in millimetres."""
+        pl = add(f"IFCLOCALPLACEMENT($,#{add(f'IFCAXIS2PLACEMENT3D(#{add(f"IFCCARTESIANPOINT(({x:.1f},{y:.1f},{z:.1f}))")},$,$)')})")
+        centre = add(f"IFCAXIS2PLACEMENT2D(#{add(f'IFCCARTESIANPOINT(({dx / 2:.1f},{dy / 2:.1f}))')},$)")
+        prof = add(f"IFCRECTANGLEPROFILEDEF(.AREA.,$,#{centre},{dx:.1f},{dy:.1f})")
+        solid = add(f"IFCEXTRUDEDAREASOLID(#{prof},#{axis},#{zdir},{dz:.1f})")
+        rep = add(f"IFCSHAPEREPRESENTATION(#{ctx},'Body','SweptSolid',(#{solid}))")
+        return pl, add(f"IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")
+
     lat = _dms(p["lat"])
     lon = _dms(p["lon"])
     site = add(f"IFCSITE('{gid()}',#{oh},'Parzelle {esc(p['place'])}','DEMODATEN',$,#{lp()},$,$,.ELEMENT.,"
@@ -511,29 +523,67 @@ def ifc_file(path: Path, p: dict, storeys: int, rooms: list[str]) -> None:
     ext = add("IFCPROPERTYSINGLEVALUE('IsExternal',$,IFCBOOLEAN(.T.),$)")
     pset = add(f"IFCPROPERTYSET('{gid()}',#{oh},'Pset_WallCommon',$,(#{fire},#{ext}))")
     mat = add(f"IFCMATERIAL('{esc('Holz' if 'Holz' in ' '.join(p['tags']) else 'Beton')}',$,$)")
+    # Footprint: rooms in a row along x, 5 m deep, 2.7 m high, between 250 mm walls; one 250 mm slab per storey.
+    widths = [round(r.uniform(3200, 6500), -2) for _ in rooms]
+    length, depth, wall, height = sum(widths) + 500, 5500, 250, 3000
     for si, st in enumerate(st_ids[1:], start=1):
+        z = (si - 1) * height
         elems = []
+        pl, shape = box_at(0, 0, z - wall, length, depth, wall)
+        slab = add(f"IFCSLAB('{gid()}',#{oh},'Decke {names[si]}','DEMODATEN',$,#{pl},#{shape},$,.FLOOR.)")
+        x = wall
         for j, room in enumerate(rooms):
-            area = round(r.uniform(9, 38), 1)
-            sp = add(f"IFCSPACE('{gid()}',#{oh},'{si}.{j + 1:02d}','{esc(room)}',$,#{lp()},$,'{esc(room)}',.ELEMENT.,.INTERNAL.,$)")
+            area = round(widths[j] * (depth - 2 * wall) / 1e6, 1)
+            pl, shape = box_at(x, wall, z, widths[j], depth - 2 * wall, height - wall - 300)
+            x += widths[j]
+            sp = add(f"IFCSPACE('{gid()}',#{oh},'{si}.{j + 1:02d}','{esc(room)}',$,#{pl},#{shape},'{esc(room)}',.ELEMENT.,.INTERNAL.,$)")
             q = add(f"IFCQUANTITYAREA('NetFloorArea',$,$,{area},$)")
             eq = add(f"IFCELEMENTQUANTITY('{gid()}',#{oh},'Qto_SpaceBaseQuantities',$,$,(#{q}))")
             add(f"IFCRELDEFINESBYPROPERTIES('{gid()}',#{oh},$,$,(#{sp}),#{eq})")
             elems.append(sp)
         walls = []
-        for k in range(4):
-            wl = add(f"IFCWALL('{gid()}',#{oh},'Aussenwand {k + 1}','DEMODATEN',$,#{lp()},$,$,.STANDARD.)")
+        sides = [(0, 0, length, wall), (0, depth - wall, length, wall), (0, 0, wall, depth), (length - wall, 0, wall, depth)]
+        for k, (wx, wy, wdx, wdy) in enumerate(sides):
+            pl, shape = box_at(wx, wy, z, wdx, wdy, height - wall)
+            wl = add(f"IFCWALL('{gid()}',#{oh},'Aussenwand {k + 1}','DEMODATEN',$,#{pl},#{shape},$,.STANDARD.)")
             walls.append(wl)
         add(f"IFCRELDEFINESBYPROPERTIES('{gid()}',#{oh},$,$,({','.join('#' + str(w) for w in walls)}),#{pset})")
         add(f"IFCRELASSOCIATESMATERIAL('{gid()}',#{oh},$,$,({','.join('#' + str(w) for w in walls)}),#{mat})")
         add(f"IFCRELAGGREGATES('{gid()}',#{oh},$,$,#{st},({','.join('#' + str(e) for e in elems)}))")
-        add(f"IFCRELCONTAINEDINSPATIALSTRUCTURE('{gid()}',#{oh},$,$,({','.join('#' + str(w) for w in walls)}),#{st})")
+        add(f"IFCRELCONTAINEDINSPATIALSTRUCTURE('{gid()}',#{oh},$,$,({','.join('#' + str(w) for w in [*walls, slab])}),#{st})")
     stamp = dt.datetime(2026, 12, 21, 10, 0).strftime("%Y-%m-%dT%H:%M:%S")
     head = ("ISO-10303-21;\nHEADER;\n"
             "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]','DEMODATEN fiktives Modell'),'2;1');\n"
             f"FILE_NAME('{path.name}','{stamp}',('Dossra Demo'),('Muster Architektur AG'),'','Dossra Demo Generator','');\n"
             "FILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n")
     path.write_text(head + "\n".join(lines) + "\nENDSEC;\nEND-ISO-10303-21;\n", encoding="ascii")
+
+
+# ---------------------------------------------------------------- DXF
+
+
+def dxf_file(path: Path, p: dict, title: str, rooms: list[tuple[str, float, float, float, float]]) -> None:
+    """2D floor plan as DXF (metres): room outlines, room names, and a title block with project, plan and scale."""
+    import ezdxf
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = ezdxf.new("R2010")
+    doc.layers.add("A-WAND", color=7)
+    doc.layers.add("A-RAUM-NAME", color=5)
+    doc.layers.add("A-PLANKOPF", color=3)
+    msp = doc.modelspace()
+    for name, x, y, w, h in rooms:
+        msp.add_lwpolyline([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], close=True, dxfattribs={"layer": "A-WAND"})
+        msp.add_text(name, height=0.28, dxfattribs={"layer": "A-RAUM-NAME"}).set_placement((x + 0.3, y + h / 2))
+        msp.add_text(f"{w * h:.1f} m2", height=0.2, dxfattribs={"layer": "A-RAUM-NAME"}).set_placement((x + 0.3, y + h / 2 - 0.45))
+    right = max(x + w for _, x, _, w, _ in rooms)
+    lines = [p["number"] + " " + p["name"], title, "Massstab 1:100", "Muster Architektur AG · DEMODATEN"]
+    bw = max(9.0, len(lines[0]) * 0.42 * 0.8 + 0.8)  # wide enough for the project name
+    bx, by = right - bw, -4.2
+    msp.add_lwpolyline([(bx, by), (bx + bw, by), (bx + bw, by + 3.2), (bx, by + 3.2)], close=True, dxfattribs={"layer": "A-PLANKOPF"})
+    for i, line in enumerate(lines):
+        msp.add_text(line, height=0.42 if i == 0 else 0.3, dxfattribs={"layer": "A-PLANKOPF"}).set_placement((bx + 0.3, by + 2.6 - i * 0.7))
+    doc.saveas(path)
 
 
 # ---------------------------------------------------------------- per project content
@@ -838,6 +888,9 @@ def build_project(p: dict) -> None:
     rooms = plan_rooms(p)
     plan_pdf(f, p, "Grundriss Erdgeschoss", rooms)
     record(f, p, "Plan", d3 if stage_max >= 3 else d2, [p["name"], "Grundriss", "Erdgeschoss"] + [r[0] for r in rooms[:3]])
+    f = base / "09_Plaene" / f"{p['number']}_Grundriss_EG_1-100.dxf"
+    dxf_file(f, p, "Grundriss Erdgeschoss", rooms)
+    record(f, p, "Plan", d3 if stage_max >= 3 else d2, [p["name"], "Grundriss Erdgeschoss", "Massstab 1:100"] + [r[0] for r in rooms[:2]])
     f = base / "09_Plaene" / "IFC" / f"{p['number']}_{p['slug']}_ARCH.ifc"
     ifc_file(f, p, storeys=4 if (p["units"] or 0) > 6 else 2, rooms=rooms_for(p))
     record(f, p, "IFC", d3 if stage_max >= 3 else d2, [p["name"], "IfcSpace", "EI 30"] + rooms_for(p)[:2])
@@ -1092,6 +1145,11 @@ def file_text(path: Path) -> tuple[str, str]:
         if ext == ".ifc":
             raw = path.read_text(encoding="ascii")
             return re.sub(r"\\X2\\([0-9A-F]{4})\\X0\\", lambda m: chr(int(m.group(1), 16)), raw), "text_layer"
+        if ext == ".dxf":
+            import ezdxf
+
+            msp = ezdxf.readfile(str(path)).modelspace()
+            return "\n".join(e.dxf.text for e in msp.query("TEXT")), "text_layer"
         if ext in (".jpg", ".jpeg"):
             ex = Image.open(path).getexif()
             return " ".join(str(ex.get(t, "")) for t in (0x010E, 0x013B, 0x8298)), "exif"

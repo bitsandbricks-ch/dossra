@@ -1,6 +1,6 @@
 """Text from the files on the NAS: PDF (with OCR for scanned pages), Word, Excel, PowerPoint, plain text, images
-(EXIF metadata and OCR) and IFC models (names of project, site, building, storeys, spaces, property values).
-Other files (ArchiCAD .pln, DWG, old .doc) are found by name and path only.
+(EXIF metadata and OCR), IFC models (names of project, site, building, storeys, spaces, property values) and DXF
+drawings (text, title block, layers). Other files (ArchiCAD .pln, DWG, old .doc) are found by name and path only.
 
 Each result is a list of pages so that hits can be cited as "S. 4", "Folie 3" or "Blatt Kosten".
 
@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 
 from .base import Extracted, ExtractError, Page, clean, limit
+from .dxf import extract_dxf
 from .ifc import extract_ifc
 from .image import extract_image, gps_position
 from .ocr import ocr_available
@@ -28,8 +29,8 @@ log = logging.getLogger("dossra.extract")
 
 TEXT_EXT = {"txt", "md", "csv", "tsv", "log", "xml", "json", "html", "htm"}
 IMAGE_EXT = {"jpg", "jpeg", "png", "tif", "tiff"}
-SUPPORTED = {"pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "ifc"} | TEXT_EXT | IMAGE_EXT
-NAME_ONLY = {"pln", "pla", "dwg", "dxf", "doc", "xls", "ppt", "skp", "3dm", "rvt", "msg", "eml", "zip", "heic", "ifczip"}
+SUPPORTED = {"pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "ifc", "dxf"} | TEXT_EXT | IMAGE_EXT
+NAME_ONLY = {"pln", "pla", "dwg", "doc", "xls", "ppt", "skp", "3dm", "rvt", "msg", "eml", "zip", "heic", "ifczip"}
 
 # macOS writes "._name" files (AppleDouble) next to every file it copies to a NAS. They hold Finder data, no text.
 _APPLEDOUBLE = b"\x00\x05\x16\x07"
@@ -75,6 +76,8 @@ def _dispatch(data: bytes, ext: str, *, ocr: bool, languages: str, max_chars: in
         return extract_pptx(data)
     if ext == "ifc":
         return extract_ifc(data, max_chars)
+    if ext == "dxf":
+        return extract_dxf(data)
     if ext in TEXT_EXT:
         return extract_text(data[: max_chars * 4], ext)
     if ext in IMAGE_EXT:

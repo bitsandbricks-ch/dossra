@@ -1,8 +1,9 @@
-"""The file details page: which project a file belongs to, search inside one file, and the PDF preview.
+"""The file details page: which project a file belongs to, search inside one file, and the preview.
 
 Permissions are checked by the caller (api/files.py) before anything here runs. Office files are turned into a PDF
 with LibreOffice (``soffice``) when it is installed; the PDF is cached in ``DATA_DIR/previews`` and rebuilt when the
-file changes. Without LibreOffice the page shows the extracted text instead.
+file changes. Without LibreOffice the page shows the extracted text instead. IFC models go to the browser as they
+are (web-ifc draws them in 3D there). DXF drawings are drawn as SVG with ezdxf, cached the same way.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ PDF_EXTS = {"pdf"}
 OFFICE_EXTS = {"doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "ppt", "pptx", "odp"}
 # Images a browser can show as they are. TIFF is not one of them, so it falls back to the text view.
 IMAGE_EXTS = {"jpg", "jpeg", "png", "gif", "webp", "svg"}
+MODEL_EXTS = {"ifc"}
+DRAWING_EXTS = {"dxf"}
 CONVERT_TIMEOUT_S = 120
 # Downloads are read into memory by the connector; large plan sets above this are refused with a clear message.
 DOWNLOAD_MAX_MB = 500
@@ -58,8 +61,13 @@ def soffice() -> str | None:
 
 
 def preview_kind(d: Document) -> str:
-    """How the page shows the file: 'pdf' (pdf.js), 'image', or 'text' (the extracted pages)."""
+    """How the page shows the file: 'pdf' (pdf.js), 'model' (IFC in 3D), 'drawing' (DXF as SVG), 'image', or 'text'
+    (the extracted pages)."""
     ext = d.ext.lower()
+    if ext in MODEL_EXTS:
+        return "model"
+    if ext in DRAWING_EXTS:
+        return "drawing"
     if ext in PDF_EXTS:
         return "pdf"
     if ext in OFFICE_EXTS and soffice():
@@ -74,14 +82,49 @@ def preview_source(d: Document) -> str:
     return "original" if d.ext.lower() in PDF_EXTS else "converted"
 
 
-def _cache_path(d: Document) -> Path:
+def _cache_path(d: Document, suffix: str = "pdf") -> Path:
     stamp = int(d.mtime.timestamp())
-    return get_settings().data_dir / "previews" / f"{d.id}-{stamp}-{d.size}.pdf"
+    return get_settings().data_dir / "previews" / f"{d.id}-{stamp}-{d.size}.{suffix}"
 
 
 def cached_pdf(d: Document) -> Path | None:
     p = _cache_path(d)
     return p if p.exists() else None
+
+
+def cached_svg(d: Document) -> Path | None:
+    p = _cache_path(d, "svg")
+    return p if p.exists() else None
+
+
+def _drop_old(d: Document, keep: Path) -> None:
+    for old in keep.parent.glob(f"{d.id}-*.{keep.suffix.lstrip('.')}"):
+        if old != keep:
+            old.unlink(missing_ok=True)
+
+
+def dxf_to_svg(d: Document, data: bytes) -> Path:
+    """DXF -> SVG (model space, black lines on white), cached until the file changes. Raises RuntimeError (German)."""
+    import io
+
+    from ezdxf import recover
+    from ezdxf.addons.drawing import Frontend, RenderContext, layout, svg
+    from ezdxf.addons.drawing.config import BackgroundPolicy, ColorPolicy, Configuration
+    from ezdxf.lldxf.const import DXFStructureError
+
+    target = _cache_path(d, "svg")
+    try:
+        doc, _ = recover.read(io.BytesIO(data))
+        backend = svg.SVGBackend()
+        cfg = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.BLACK, lineweight_scaling=0.5)
+        Frontend(RenderContext(doc), backend, config=cfg).draw_layout(doc.modelspace())
+        text = backend.get_string(layout.Page(0, 0, layout.Units.mm, margins=layout.Margins.all(5)))
+    except (DXFStructureError, ValueError) as exc:
+        raise RuntimeError("Vorschau nicht möglich: Die DXF-Datei ist beschädigt.") from exc
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    _drop_old(d, target)
+    return target
 
 
 def convert_to_pdf(d: Document, data: bytes) -> Path:
@@ -107,9 +150,8 @@ def convert_to_pdf(d: Document, data: bytes) -> Path:
             out = Path(tmp) / "datei.pdf"
             if not out.exists():
                 raise RuntimeError("Vorschau nicht möglich: LibreOffice konnte die Datei nicht umwandeln.")
-            for old in target.parent.glob(f"{d.id}-*.pdf"):  # older versions of this file
-                old.unlink(missing_ok=True)
             shutil.move(str(out), target)
+            _drop_old(d, target)  # older versions of this file
     return target
 
 
