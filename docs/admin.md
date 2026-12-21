@@ -9,6 +9,7 @@ The System section is for admins only. `App.tsx` shows it to admins, and every `
 | Datenquellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
 | Quelle hinzufügen | `/admin/quellen/neu` | Pick a connector, fill in its form, "Verbindung testen", save |
 | Quelle | `/admin/quellen/:id` | Test, "Jetzt lesen", folder rules, edit connection, unreadable files, remove |
+| Funktionen › Daten aus Bund und Kantonen | `/admin/funktionen/daten` | Public data modules (Schweiz, Kanton Schwyz): switch modules and parts on and off, see each source's access terms and last query. Details: [data-modules.md](data-modules.md) |
 | Ausschlüsse | `/admin/ausschluesse` | Rules that keep files out of search: a folder, a name pattern, file types or one file, always or only for some search words. Only hide, never widen rights. Details: [search.md](search.md#ausschlüsse-dateien-von-der-suche-ausnehmen) |
 | Doppelte Dateien | `/admin/doppelte` | Files with identical content (SHA-256): original, copies, space taken twice; filters, list for Excel. Never deletes. Details: [duplicates.md](duplicates.md) |
 | Personen und Rechte | `/admin/personen` | People, role (Admin / Mitglied), NAS groups, password, active |
