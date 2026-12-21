@@ -3,6 +3,7 @@
  * Passwords and other secrets are write-only: the server never sends them back, only whether one is set.
  */
 import { del, get, patch, post, put, withParams } from '../../api';
+import type { AreaKey, ContentKey, Features, PresetKey } from '../../features';
 
 // ── People ──────────────────────────────────────────────────────────────────
 
@@ -281,3 +282,69 @@ export const listDuplicates = (f: DuplicateFilters, limit = 50) =>
   get<DuplicateList>('/api/admin/duplicates', { ...duplicateParams(f), limit });
 export const duplicatesCsvUrl = (f: DuplicateFilters) => withParams('/api/admin/duplicates.csv', duplicateParams(f));
 export const hashMissing = () => post<{ queued: boolean; job_id: string | null }>('/api/admin/duplicates/hash');
+
+// ── Übersicht: "Was liegt auf meinem NAS?" (/admin) ─────────────────────────
+
+export interface OverviewKind {
+  key: string;
+  label: string;
+  /** File endings in this group, for the search link; empty for "Andere". */
+  ext: string[];
+  files: number;
+  bytes: number;
+}
+
+export interface NasOverview {
+  totals: {
+    bytes: number;
+    files: number;
+    folders: number;
+    sources: number;
+    indexed: number;
+    pending: number;
+    share_indexed: number;
+    recent_bytes: number;
+    recent_files: number;
+    recent_kind: string | null;
+    recent_days: number;
+  };
+  kinds: OverviewKind[];
+  formats: { ext: string; files: number; bytes: number }[];
+  /** Last 15 years, oldest first; the first bar also holds older files (older = true). */
+  years: { year: number; files: number; bytes: number; older: boolean }[];
+  /** source is set only when the files are on more than one source. */
+  folders: { source: string | null; path: string; files: number; bytes: number }[];
+  facts: {
+    oldest: { id: string; name: string; modified: string } | null;
+    photos: number;
+    photos_located: number;
+    pages: number;
+    ocr_pages: number;
+    duplicate_bytes: number;
+    unreadable: number;
+    unchanged_bytes: number;
+    unchanged_files: number;
+    unchanged_years: number;
+  };
+  sources: { id: string; name: string }[];
+}
+
+export const nasOverview = (source: string | null) => get<NasOverview>('/api/admin/overview', { quelle: source ?? undefined });
+
+// ── Funktionen (System › Funktionen, setup step) ────────────────────────────
+
+export interface FeaturesState extends Features {
+  /** Every preset with its switches and labels (not "eigene"). */
+  presets: Record<string, Pick<Features, 'content' | 'areas' | 'labels'>>;
+  /** After a change: the file endings Dossra reads again. */
+  reread?: string[];
+}
+
+export interface FeaturesInput {
+  preset?: PresetKey;
+  content?: Partial<Record<ContentKey, boolean>>;
+  areas?: Partial<Record<AreaKey, boolean>>;
+}
+
+export const getFeatures = () => get<FeaturesState>('/api/admin/features');
+export const saveFeatures = (f: FeaturesInput) => put<FeaturesState>('/api/admin/features', f);

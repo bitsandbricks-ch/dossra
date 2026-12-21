@@ -65,6 +65,7 @@ file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABL
 - [docs/norms.md](docs/norms.md): the norm register and the SIA licence rule
 - [docs/grundlagen.md](docs/grundlagen.md): the Grundlagen list (packs, full text vs register, "Zitiert in")
 - [docs/extraction.md](docs/extraction.md): which file types are read, OCR, limits, error messages
+- [docs/features.md](docs/features.md): System › Funktionen: content and area switches, presets by industry, setup step
 - [docs/search.md](docs/search.md): the search language (German guide for the office) and how search works
 - [docs/web.md](docs/web.md): the web UI, its look and how to add a page
 - [docs/saved-searches.md](docs/saved-searches.md): saved searches, their scopes and who may see or change them

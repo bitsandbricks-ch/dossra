@@ -18,12 +18,14 @@ import { detectOs, openAction } from './openOnNas';
 import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewer';
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
 import { TextPages } from './TextPages';
+import { useSearchPath } from '../../shell/nav';
 import './files.css';
 
 export function FilePage() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  const searchPath = useSearchPath();
   const startPage = Number(params.get('seite')) || null;
 
   const [file, setFile] = useState<FileDetails | null>(null);
@@ -136,7 +138,7 @@ export function FilePage() {
       <div className="notice">
         <span className="label">Datei</span>
         <div>{error}</div>
-        <Link to={q ? `/?q=${encodeURIComponent(q)}` : '/'}>Zurück zur Suche</Link>
+        <Link to={q ? `${searchPath}?q=${encodeURIComponent(q)}` : searchPath}>Zurück zur Suche</Link>
       </div>
     );
   }
@@ -155,7 +157,7 @@ export function FilePage() {
   return (
     <div className="file-page fade">
       <header className="file-head">
-        <Link className="back" to={q ? `/?q=${encodeURIComponent(q)}` : '/'}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
+        <Link className="back" to={q ? `${searchPath}?q=${encodeURIComponent(q)}` : searchPath}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
         <span className="sep" aria-hidden="true">|</span>
         {crumbs && <div className="crumbs">{crumbs} ›</div>}
         <h1 title={file.name}>{file.name}</h1>

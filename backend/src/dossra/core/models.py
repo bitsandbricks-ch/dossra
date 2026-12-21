@@ -406,6 +406,20 @@ class AuditEvent(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
 
+# --- settings -------------------------------------------------------------------------------------------------------
+
+class AppSetting(Base):
+    """Office-wide settings that admins change in the web UI, one JSON value per key (modules/features.py uses
+    "features"). Settings from the environment (core/config.py) stay there; this is only for what changes at runtime."""
+
+    __tablename__ = "app_setting"
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
+                                                 nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
 # --- saved searches -------------------------------------------------------------------------------------------------
 
 SAVED_SCOPES = ("privat", "gruppe", "projekt", "buero")
@@ -436,4 +450,54 @@ class SavedSearch(Base):
         CheckConstraint("scope IN ('privat', 'gruppe', 'projekt', 'buero')", name="ck_saved_search_scope"),
         CheckConstraint("(scope = 'gruppe') = (group_name IS NOT NULL)", name="ck_saved_search_group"),
         CheckConstraint("scope <> 'projekt' OR project_id IS NOT NULL", name="ck_saved_search_project"),
+    )
+
+
+# --- privat mode (docs/privat.md) -----------------------------------------------------------------------------------
+
+class TaxItem(Base):
+    """One line of the Steuerordner: a kind of document the tax return needs and the search that finds it. The
+    household can change the search and how many documents it expects (two bank accounts: two statements)."""
+
+    __tablename__ = "tax_item"
+    id: Mapped[uuid.UUID] = pk()
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    detail: Mapped[str | None] = mapped_column(String(200), comment="shown under the label, e.g. Arbeitgeber")
+    query: Mapped[str] = mapped_column(String(500), nullable=False, comment="Dossra search syntax; the tax year is added")
+    expected: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Add up the CHF amounts of the documents found (Säule 3a, donations): shown next to the label.
+    sum_amounts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    __table_args__ = (CheckConstraint("expected >= 1", name="ck_tax_item_expected"),)
+
+
+class BillPayment(Base):
+    """A QR bill someone marked as paid. Dossra never sees payments, so "bezahlt" is always set by hand."""
+
+    __tablename__ = "bill_payment"
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("document.id", ondelete="CASCADE"),
+                                                   primary_key=True)
+    paid_on: Mapped[date] = mapped_column(Date, nullable=False)
+    marked_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+DEADLINE_KINDS = ("ausweis", "vertrag", "versicherung", "garantie")
+
+
+class Deadline(Base):
+    """A date the household must not miss: passport expiry, contract notice, insurance notice, warranty end."""
+
+    __tablename__ = "deadline"
+    id: Mapped[uuid.UUID] = pk()
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    due: Mapped[date] = mapped_column(Date, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300), comment="e.g. Quittung + Anleitung")
+    document_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                          ForeignKey("document.id", ondelete="SET NULL"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = created()
+    __table_args__ = (
+        CheckConstraint("kind IN ('ausweis', 'vertrag', 'versicherung', 'garantie')", name="ck_deadline_kind"),
+        Index("ix_deadline_due", "due"),
     )

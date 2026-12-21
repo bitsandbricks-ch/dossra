@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     data_dir: Path = Path("/var/lib/dossra")
     # Shown in the UI header.
     office_name: str = "Mein Büro"
+    # buero: the office app (projects, norms). privat: Dossra on a family NAS at home, with the Start page (tax
+    # folder, bills, deadlines, photos, clean-up, home) and its own sections. docs/privat.md.
+    mode: Literal["buero", "privat"] = "buero"
+    # Privat mode: the home address for "Mein Zuhause" (geo.admin.ch) and the canton for the tax links, e.g. "SZ".
+    home_address: str | None = None
+    home_canton: str | None = None
     # Schedules at fixed times (weekdays + time) run in this time zone, summer time included.
     timezone: str = "Europe/Zurich"
     # Session cookies: set to true behind HTTPS.
