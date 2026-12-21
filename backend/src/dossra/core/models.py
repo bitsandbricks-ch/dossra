@@ -185,6 +185,31 @@ class Project(Base):
     )
 
 
+class ProjectSite(Base):
+    """Grundstück tab: what free sources say about the project's parcel, fetched once and kept with its date.
+    ``data`` holds every section shown (modules/site.py); the columns below are copies for search (zone:W3)."""
+
+    __tablename__ = "project_site"
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"),
+                                                  primary_key=True)
+    # What the lookup started from (address or EGRID). When the project's address changes, the data is fetched again.
+    query: Mapped[str] = mapped_column(String(400), nullable=False)
+    # 'laeuft': a job is fetching; 'fertig': data is there (sections may still say "nicht gefunden"); 'fehler'.
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="laeuft")
+    egrid: Mapped[str | None] = mapped_column(String(20), index=True)
+    parcel: Mapped[str | None] = mapped_column(String(40))
+    zone: Mapped[str | None] = mapped_column(String(20), index=True)
+    es: Mapped[str | None] = mapped_column(String(5))
+    quake_zone: Mapped[str | None] = mapped_column(String(10))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
+    error: Mapped[str | None] = mapped_column(Text)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Official ÖREB extract (PDF), kept in DOSSRA_DATA_DIR/site/<project id>/ (Mike 2026-12-21: never on the NAS).
+    oereb_pdf_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    oereb_pdf_name: Mapped[str | None] = mapped_column(String(200))
+    __table_args__ = (CheckConstraint("status IN ('laeuft', 'fertig', 'fehler')", name="ck_project_site_status"),)
+
+
 class ProjectFolder(Base):
     """A folder on the NAS that belongs to a project. Files under it get the project's label in the index."""
 
