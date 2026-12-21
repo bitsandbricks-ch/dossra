@@ -61,11 +61,11 @@ export function NormListPage() {
   }, [reload]);
 
   return (
-    <>
+    <div className="reg">
       <PageHead label="Normen" title="Normenregister">
         {admin && (
           <>
-            <button type="button" className="open-button" style={{ height: 38 }} onClick={() => setImportOpen(true)}>
+            <button type="button" className="soft-button" onClick={() => setImportOpen(true)}>
               CSV importieren
             </button>
             <button type="button" className="primary-button" onClick={() => setFormOpen(true)}>
@@ -74,10 +74,9 @@ export function NormListPage() {
           </>
         )}
       </PageHead>
-      <RegisterNotice />
-
-      <div className="search-head" style={{ background: 'transparent' }}>
-        <input className="search-input" style={{ fontSize: 28 }} placeholder="Nummer, Titel oder Stichwort" aria-label="Register durchsuchen"
+      <section className="card" aria-label="Register durchsuchen">
+        <span className="label">Normen, Richtlinien und Vorschriften</span>
+        <input className="reg-search" placeholder="Nummer, Titel oder Stichwort" aria-label="Register durchsuchen"
           value={text} onChange={(e) => setText(e.currentTarget.value)} />
         <div className="search-meta">
           {NORM_STATUSES.map((s) => (
@@ -94,7 +93,8 @@ export function NormListPage() {
             </span>
           )}
         </div>
-      </div>
+        <RegisterNotice />
+      </section>
 
       {message && (
         <div className="notice" role="status">
@@ -165,6 +165,6 @@ export function NormListPage() {
           setMessage(`${count} ${count === 1 ? 'Eintrag' : 'Einträge'} importiert.`);
           setReload((x) => x + 1);
         }} />
-    </>
+    </div>
   );
 }

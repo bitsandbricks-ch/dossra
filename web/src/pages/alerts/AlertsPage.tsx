@@ -55,7 +55,7 @@ export function AlertsPage() {
   }
 
   return (
-    <>
+    <div className="reg">
       <PageHead label="Meldungen" title="Meldungen" />
       <AlertsTabs />
       <div className="search-meta">
@@ -151,6 +151,6 @@ export function AlertsPage() {
           </table>
         </div>
       )}
-    </>
+    </div>
   );
 }

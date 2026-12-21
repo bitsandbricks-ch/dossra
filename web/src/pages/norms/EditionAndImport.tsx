@@ -42,7 +42,7 @@ export function NewEditionModal({ norm, opened, onClose, onSaved }: { norm: Norm
 
   return (
     <Modal opened={opened} onClose={onClose} title={`Neue Ausgabe von ${norm.code}`}>
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <form onSubmit={submit} className="reg" style={{ gap: 12 }}>
         <div style={{ fontSize: 14, color: 'var(--d-muted)' }}>
           {normLabel(norm)} wird als «ersetzt» markiert. Aktive Projekte, die damit arbeiten, bekommen eine Meldung.
         </div>
@@ -51,7 +51,7 @@ export function NewEditionModal({ norm, opened, onClose, onSaved }: { norm: Norm
         <TextInput label="Titel" description="Leer lassen, wenn er gleich bleibt" value={title} onChange={(e) => setTitle(e.currentTarget.value)} />
         <ErrorLine error={error} />
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="open-button" onClick={onClose}>
+          <button type="button" className="soft-button" onClick={onClose}>
             Abbrechen
           </button>
           <button type="submit" className="primary-button" disabled={busy || edition.trim().length < 2}>
@@ -87,7 +87,7 @@ export function ImportModal({ opened, onClose, onDone }: { opened: boolean; onCl
 
   return (
     <Modal opened={opened} onClose={onClose} title="Register aus CSV importieren">
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <form onSubmit={submit} className="reg" style={{ gap: 12 }}>
         <div style={{ fontSize: 14, color: 'var(--d-muted)' }}>
           Spalten: <span className="mono">code, edition, title, publisher, status, viewer_url, topics, keywords</span>. Listen mit
           Strichpunkt trennen. Status «ungeprüft» wird als «gültig, nicht geprüft» übernommen. Gleiche Nummer und Ausgabe
@@ -96,7 +96,7 @@ export function ImportModal({ opened, onClose, onDone }: { opened: boolean; onCl
         <FileInput label="CSV-Datei" placeholder="Datei wählen" accept=".csv,text/csv" value={file} onChange={setFile} clearable />
         <ErrorLine error={error} />
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="open-button" onClick={onClose}>
+          <button type="button" className="soft-button" onClick={onClose}>
             Abbrechen
           </button>
           <button type="submit" className="primary-button" disabled={busy || !file}>

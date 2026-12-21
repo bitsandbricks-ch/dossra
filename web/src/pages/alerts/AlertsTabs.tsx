@@ -2,13 +2,12 @@
 import { NavLink } from 'react-router-dom';
 
 export function AlertsTabs() {
-  const cls = ({ isActive }: { isActive: boolean }) => (isActive ? 'chip' : 'chip-add');
   return (
-    <nav aria-label="Meldungen" style={{ display: 'flex', gap: 8 }}>
-      <NavLink to="/meldungen" end className={cls} style={{ textDecoration: 'none' }}>
+    <nav aria-label="Meldungen" className="reg-tabs">
+      <NavLink to="/meldungen" end>
         Eingang
       </NavLink>
-      <NavLink to="/meldungen/seiten" className={cls} style={{ textDecoration: 'none' }}>
+      <NavLink to="/meldungen/seiten">
         Beobachtete Seiten
       </NavLink>
     </nav>

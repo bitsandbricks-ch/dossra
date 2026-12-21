@@ -86,7 +86,7 @@ export function NormDetailPage() {
   const replacedBy = norm.replaced_by_id ? norm.editions.find((e) => e.id === norm.replaced_by_id) : undefined;
 
   return (
-    <>
+    <div className="reg">
       <div>
         <Link to="/normen" className="label" style={{ textDecoration: 'none' }}>
           ← Normenregister
@@ -106,19 +106,19 @@ export function NormDetailPage() {
             <h1 style={{ margin: '2px 0 0', fontSize: 30, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.2 }}>{norm.title}</h1>
           </div>
           {replacedBy && (
-            <div className="warn-note">
+            <div className="reg-note">
               <b>Ersetzt</b> durch <Link to={`/normen/${replacedBy.id}`}>{norm.code}:{replacedBy.edition}</Link>. Prüfe, welche
               Ausgabe für ein Projekt massgebend ist (z. B. Stand der Baueingabe).
             </div>
           )}
           <RegisterNotice />
 
-          <section>
+          <section className="card">
             <span className="label">Ziffern und Notizen des Büros</span>
             {norm.sections.length === 0 ? (
               <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>Noch keine Ziffern erfasst.</div>
             ) : (
-              <div className="planliste-wrap">
+              <div style={{ overflowX: 'auto' }}>
                 <table className="planliste">
                   <thead>
                     <tr>
@@ -141,7 +141,7 @@ export function NormDetailPage() {
             )}
           </section>
 
-          <section>
+          <section className="card">
             <span className="label">Projekte mit dieser Ausgabe</span>
             {norm.projects.length === 0 ? (
               <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>Kein sichtbares Projekt arbeitet mit dieser Ausgabe.</div>
@@ -160,7 +160,7 @@ export function NormDetailPage() {
           </section>
 
           {alerts.length > 0 && (
-            <section>
+            <section className="card">
               <span className="label">Offene Meldungen</span>
               <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
                 {alerts.map((a) => (
@@ -231,7 +231,7 @@ export function NormDetailPage() {
           </div>
 
           {norm.editions.length > 1 && (
-            <div>
+            <div className="card">
               <span className="label">Ausgaben</span>
               <ul style={{ margin: '4px 0 0', paddingLeft: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {norm.editions.map((e) => (
@@ -253,7 +253,7 @@ export function NormDetailPage() {
           )}
 
           {watches.length > 0 && (
-            <div>
+            <div className="card">
               <span className="label">Beobachtete Seiten</span>
               <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>
                 {watches.map((w) => (
@@ -274,16 +274,16 @@ export function NormDetailPage() {
                 Bearbeiten
               </button>
               {norm.status !== 'ersetzt' && (
-                <button type="button" className="open-button" style={{ height: 38 }} onClick={() => setEditionOpen(true)}>
+                <button type="button" className="soft-button" onClick={() => setEditionOpen(true)}>
                   Neue Ausgabe
                 </button>
               )}
               {!norm.verified && (
-                <button type="button" className="open-button" style={{ height: 38 }} onClick={() => void markVerified()}>
+                <button type="button" className="soft-button" onClick={() => void markVerified()}>
                   Als geprüft markieren
                 </button>
               )}
-              <button type="button" className="chip-add" style={{ height: 38 }} onClick={() => void remove()}>
+              <button type="button" className="soft-button danger" onClick={() => void remove()}>
                 Löschen
               </button>
             </div>
@@ -301,6 +301,6 @@ export function NormDetailPage() {
           setEditionOpen(false);
           navigate(`/normen/${n.id}`);
         }} />
-    </>
+    </div>
   );
 }

@@ -71,7 +71,7 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
   }
 
   return (
-    <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <form onSubmit={submit} className="reg" style={{ gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 12 }}>
         <TextInput label="Nummer" placeholder="SIA 358" required value={code} disabled={!!norm}
           onChange={(e) => setCode(e.currentTarget.value)} />
@@ -95,7 +95,7 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
 
       <div>
         <span className="label">Ziffern</span>
-        <div className="warn-note" style={{ fontSize: 12, margin: '4px 0 8px' }}>
+        <div className="reg-note" style={{ fontSize: 12, margin: '4px 0 8px' }}>
           Nur Ziffer, Stichwort und eigene Worte. <b>Keinen Normtext abschreiben</b> (SIA-Lizenz).
         </div>
         {sections.map((s, i) => (
@@ -105,13 +105,13 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
               onChange={(e) => setSection(i, 'titel', e.currentTarget.value)} />
             <TextInput aria-label={`Eigene Notiz ${i + 1}`} placeholder="Eigene Notiz" value={s.notiz ?? ''}
               onChange={(e) => setSection(i, 'notiz', e.currentTarget.value)} />
-            <button type="button" className="chip-add" aria-label={`Ziffer ${i + 1} entfernen`}
+            <button type="button" className="soft-button" style={{ height: 36 }} aria-label={`Ziffer ${i + 1} entfernen`}
               onClick={() => setSections((rows) => rows.filter((_, j) => j !== i))}>
               ×
             </button>
           </div>
         ))}
-        <button type="button" className="chip-add" onClick={() => setSections((rows) => [...rows, { ziffer: '', titel: '', notiz: '' }])}>
+        <button type="button" className="soft-button" style={{ height: 32 }} onClick={() => setSections((rows) => [...rows, { ziffer: '', titel: '', notiz: '' }])}>
           + Ziffer
         </button>
       </div>
@@ -124,7 +124,7 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        <button type="button" className="open-button" onClick={onClose}>
+        <button type="button" className="soft-button" onClick={onClose}>
           Abbrechen
         </button>
         <button type="submit" className="primary-button" disabled={busy || !title.trim() || (!norm && (!code.trim() || !edition.trim()))}>

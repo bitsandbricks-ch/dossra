@@ -68,11 +68,11 @@ export function WatchesPage() {
   }
 
   return (
-    <>
+    <div className="reg">
       <PageHead label="Meldungen" title="Beobachtete Seiten">
         {admin && (
           <>
-            <button type="button" className="open-button" style={{ height: 38 }} onClick={() => void checkNow()}>
+            <button type="button" className="soft-button" onClick={() => void checkNow()}>
               Jetzt prüfen
             </button>
             <button type="button" className="primary-button" onClick={() => setAddOpen(true)}>
@@ -126,7 +126,7 @@ export function WatchesPage() {
                         {w.url}
                       </a>
                     </div>
-                    {w.status?.startsWith('Fehler') && <div className="warn-note" style={{ marginTop: 4, fontSize: 12 }}>{w.status}</div>}
+                    {w.status?.startsWith('Fehler') && <div className="reg-note" style={{ marginTop: 6, fontSize: 12, padding: '4px 8px' }}>{w.status}</div>}
                   </td>
                   <td className="cell-mono">{w.norm_id && <Link to={`/normen/${w.norm_id}`}>{normLabels[w.norm_id] ?? 'Norm'}</Link>}</td>
                   <td className="cell-mono" title={formatDate(w.last_checked)}>
@@ -142,7 +142,7 @@ export function WatchesPage() {
                   </td>
                   {admin && (
                     <td style={{ textAlign: 'right' }}>
-                      <button type="button" className="chip-add" onClick={() => void remove(w)}>
+                      <button type="button" className="soft-button danger" onClick={() => void remove(w)}>
                         Löschen
                       </button>
                     </td>
@@ -159,7 +159,7 @@ export function WatchesPage() {
           setAddOpen(false);
           load();
         }} />
-    </>
+    </div>
   );
 }
 
@@ -189,7 +189,7 @@ function AddWatchModal({ opened, norms, onClose, onSaved }: { opened: boolean; n
 
   return (
     <Modal opened={opened} onClose={onClose} title="Seite beobachten">
-      <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <form onSubmit={submit} className="reg" style={{ gap: 12 }}>
         <TextInput label="Name" placeholder="VKF Brandschutzvorschriften" required value={name} onChange={(e) => setName(e.currentTarget.value)} />
         <TextInput label="Adresse" placeholder="https://…" type="url" required value={url} onChange={(e) => setUrl(e.currentTarget.value)} />
         <Select label="Zu Norm" description="Optional: die Meldung verweist dann auf diesen Eintrag" data={norms} value={normId}
@@ -200,7 +200,7 @@ function AddWatchModal({ opened, norms, onClose, onSaved }: { opened: boolean; n
           </div>
         )}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="open-button" onClick={onClose}>
+          <button type="button" className="soft-button" onClick={onClose}>
             Abbrechen
           </button>
           <button type="submit" className="primary-button" disabled={busy || !name.trim() || !url.trim()}>
