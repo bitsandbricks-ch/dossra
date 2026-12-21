@@ -217,8 +217,6 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .view-toggle button.on { background: #e8edf4; color: var(--d-planblau); font-weight: 500; }
 .results-col { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .results-col .planliste-wrap { flex: none; }
-.meta-counts { text-transform: uppercase; letter-spacing: 0.04em; }
-.meta-took { color: var(--d-faint); }
 .sort-button { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--d-muted); cursor: pointer; }
 .sort-button b { font-weight: 500; color: var(--d-planblau); }
 .link-button { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--d-planblau); cursor: pointer; }
@@ -431,14 +429,15 @@ img.panel-media { background: transparent; }
 .answer-open { align-self: center; }
 .answer-col { width: 100%; }
 .answer-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 36px 18px; }
-.result-tabs { display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid #c9c9cf; overflow-x: auto; overflow-y: hidden; }
-.result-tabs button { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 16px; border: 1px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; background: none; font: inherit; font-size: 15px; color: var(--d-muted); cursor: pointer; }
-.result-tabs button:hover { background: #ececef; color: var(--d-ink); }
-.result-tabs button:focus-visible { outline-offset: -2px; }
-.result-tabs button.on { background: #fff; border-color: #c9c9cf; box-shadow: inset 0 3px 0 var(--d-waldgruen); color: var(--d-ink); font-weight: 600; }
-.result-tabs button.on svg { color: var(--d-waldgruen); }
-.tab-count { padding: 1px 7px; border-radius: 999px; background: #ececef; font-family: var(--bnb-font-mono); font-size: 12px; font-weight: 400; color: var(--d-muted); }
-.result-tabs button.on .tab-count { background: var(--d-waldgruen-tint); color: var(--d-waldgruen); }
+/* The same look as the tabs in System (.admin-tabs, pages/admin/admin.css). */
+.results-top { display: flex; align-items: center; gap: 10px 24px; flex-wrap: wrap; justify-content: space-between; }
+.result-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.result-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 14px; border: 1px solid transparent; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--d-muted); cursor: pointer; }
+.result-tabs button:hover { color: var(--d-ink); }
+.result-tabs button.on { background: #fff; border-color: var(--d-card-line); box-shadow: 0 1px 2px rgba(24, 24, 27, 0.05); color: var(--d-planblau); font-weight: 600; }
+.tab-count { font-size: 12.5px; font-weight: 400; color: var(--d-faint); font-variant-numeric: tabular-nums; }
+.result-actions { display: flex; align-items: center; gap: 18px; font-size: 13px; margin-left: auto; }
+.result-meta { font-size: 13px; min-height: 20px; }
 .ask-state { display: inline-flex; align-items: center; gap: 8px; }
 .answer-unread { border-top: 1px solid var(--d-line-soft); background: #fafafb; padding: 9px 18px; display: flex; gap: 16px; justify-content: space-between; flex-wrap: wrap; font-size: 13.5px; color: var(--d-muted); }
 .answer-unread b { color: var(--d-ink); font-weight: 500; }

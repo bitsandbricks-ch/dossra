@@ -286,6 +286,20 @@ def test_nutzungsplanung_not_asked_where_the_canton_has_no_data_yet():
         assert sites.check_nutzungsplanung(c, unknown, no_pause) == []
 
 
+# --- Bahnlärm ---------------------------------------------------------------------------------------------------------
+
+
+def test_bahnlaerm_sums_up_the_facade_points():
+    near = sites.Place("p", "2026-07", "Am Gleis", 2676601.8, 1238015.4, "ZH")
+    with httpx.Client(transport=transport({"identify": recorded("geoadmin_identify_bahnlaerm.json")})) as c:
+        hits = sites.check_bahnlaerm(c, near, no_pause)
+    assert len(hits) == 1
+    assert hits[0].title == "Bahnlärm: bis 57.0 dB(A) Tag, 44.5 dB(A) Nacht"
+    assert hits[0].summary == "Empfindlichkeitsstufe IV · 1 Fassadenpunkte im Umkreis von 30 m · BAV"
+    with httpx.Client(transport=transport({"identify": json.dumps({"results": []}).encode()})) as c:
+        assert sites.check_bahnlaerm(c, near, no_pause) == []
+
+
 def test_every_site_part_has_a_check_a_note_and_a_search_group():
     from dossra.geodata import catalog
 

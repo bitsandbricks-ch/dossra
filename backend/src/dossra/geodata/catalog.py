@@ -127,6 +127,10 @@ SCHWEIZ = Module(
              "Nutzungsplanung der Kantone über geodienste.ch: frei, Quellenangabe Pflicht; höchstens 10 Abfragen pro "
              "Minute. Zürich, Glarus und Tessin sind noch im Aufbau. Massgebend ist der ÖREB-Auszug.",
              GEODIENSTE_TERMS, mode="site", own_search=True),
+        Part("ch.laerm", "Bahnlärm", "Lärmbelastung durch die Eisenbahn an Fassaden nahe der Projektadresse",
+             "BAV", FAIR_USE,
+             "Lärmbelastungskataster Eisenbahn auf geo.admin.ch: kostenlos, Fair use, Quelle BAV. Strassenlärm lässt "
+             "sich nicht pro Punkt abfragen und bleibt auf der Karte.", GEOADMIN_TERMS, mode="site", own_search=True),
         Part("ch.karten", "Karten und 3D", "Landeskarte, Luftbild, Terrain, 3D-Gebäude", "swisstopo", DOWNLOAD,
              "Offene Behördendaten: frei nutzbar, auch gewerblich, mit Quellenangabe «© swisstopo».",
              SWISSTOPO_TERMS, mode="later"),

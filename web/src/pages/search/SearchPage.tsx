@@ -15,7 +15,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
 import { useFeatures } from '../../features';
 import { ApiError, dataSearch, overview, search, type DataGroup, type Overview, type SearchHit, type SearchResult } from '../../api';
-import { formatDuration, formatNumber, queryTokens } from '../../format';
+import { formatNumber, queryTokens } from '../../format';
 import { useAnswer } from './ai';
 import { AnswerCard, AnswerPreview, type OpenSource } from './AnswerCard';
 import { DocumentViewer } from './DocumentViewer';
@@ -185,67 +185,64 @@ export function SearchPage() {
   };
   const allHits = result ? [...result.hits, ...more] : [];
   const selectedHit = allHits.find((h) => h.id === docId) ?? null;
-  const { areas, labels } = useFeatures();
+  const { areas } = useFeatures();
   const projects = result && withProjects && areas.projects && !projekt ? result.projects ?? [] : [];
-  const projectCount = !areas.projects ? 0 : result?.projects?.length ?? new Set(allHits.map((h) => h.project?.id).filter(Boolean)).size;
   const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null || filters.art !== null || ordner !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
   const norms = result && normen !== 'aus' ? result.norms : [];
   const hits = normen !== 'nur' ? allHits : [];
   const canLoadMore = result !== null && normen !== 'nur' && nextOffset < result.documents;
 
+  // Next to the tabs: what applies to the whole list.
+  const listActions = (
+    <div className="result-actions">
+      <button type="button" className="link-button" onClick={() => setSaving(true)}>Suche speichern</button>
+      <Menu position="bottom-end" radius="md" shadow="md">
+        <Menu.Target>
+          <button type="button" className="sort-button">
+            Sortieren: <b>{sort === 'neu' ? 'Neueste' : 'Relevanz'} ▾</b>
+          </button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item onClick={() => update({ sort: null })} rightSection={sort === null ? '✓' : null}>Relevanz</Menu.Item>
+          <Menu.Item onClick={() => update({ sort: 'neu' })} rightSection={sort === 'neu' ? '✓' : null}>Neueste zuerst</Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </div>
+  );
+  // Above the list: how many files, for which words, and the AI. The tabs count the kinds.
   const metaRow = (
-        <div className="search-meta">
-          {result && (
-            <span className="mono meta-counts" aria-live="polite">
-              <b>{formatNumber(result.documents)}</b> Treffer
-              {projectCount > 0 && <> · <b>{projectCount}</b> {projectCount === 1 ? labels.project : labels.projects}</>}
-              {result.norms.length > 0 && <> · <b>{result.norms.length}</b> {result.norms.length === 1 ? 'Norm' : 'Normen'}</>}
-              <span className="meta-took"> · {formatDuration(result.took_ms)}</span>
-            </span>
-          )}
-          {asked.length > 0 && (
-            <span>
-              für {asked.length === 1 ? 'das Wort' : 'die Wörter'}{' '}
-              {asked.map((w, i) => (
-                <span key={w}>{i > 0 && (i === asked.length - 1 ? ' und ' : ', ')}<span className="op">{w}</span></span>
-              ))}{' '}
-              aus deiner Frage
-            </span>
-          )}
-          {loading && <span className="mono">Sucht …</span>}
-          <span style={{ flex: 1 }} />
-          {canAsk && onAll && ai.loading && <span className="ask-state" role="status"><span className="spinner" />KI liest die passenden Stellen …</span>}
-          {canAsk && onAll && ai.nothing && <span className="ask-state" role="status">Die KI hat dazu nichts gefunden.</span>}
-          {canAsk && onAll && ai.error && (
-            <span className="ask-state" role="status">
-              Keine KI-Antwort: {ai.error}{' '}
-              <button type="button" className="link-button" onClick={ai.retry}>Nochmals versuchen</button>
-            </span>
-          )}
-          {canAsk && onAll && ai.canAsk && q.trim() !== '*' && (
-            <button type="button" className="outline-button ask-button" onClick={ai.ask}>Mit KI beantworten</button>
-          )}
-          {canAsk && onAll && ai.answer && hideAnswer && (
-            <button type="button" className="link-button" onClick={() => setHideAnswer(false)}>KI-Antwort zeigen</button>
-          )}
-          {q.trim() && (
-            <button type="button" className="link-button" onClick={() => setSaving(true)}>Suche speichern</button>
-          )}
-          {result && (
-            <Menu position="bottom-end" radius="md" shadow="md">
-              <Menu.Target>
-                <button type="button" className="sort-button">
-                  Sortieren: <b>{sort === 'neu' ? 'Neueste' : 'Relevanz'} ▾</b>
-                </button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item onClick={() => update({ sort: null })} rightSection={sort === null ? '✓' : null}>Relevanz</Menu.Item>
-                <Menu.Item onClick={() => update({ sort: 'neu' })} rightSection={sort === 'neu' ? '✓' : null}>Neueste zuerst</Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          )}
-        </div>
+    <div className="search-meta result-meta">
+      <span aria-live="polite">
+        {loading ? 'Sucht …' : result && result.documents > 0 && (
+          <><b>{formatNumber(result.documents)}</b> {result.documents === 1 ? 'Datei' : 'Dateien'}</>
+        )}
+        {asked.length > 0 && (
+          <span>
+            {' '}für {asked.length === 1 ? 'das Wort' : 'die Wörter'}{' '}
+            {asked.map((w, i) => (
+              <span key={w}>{i > 0 && (i === asked.length - 1 ? ' und ' : ', ')}<span className="op">{w}</span></span>
+            ))}{' '}
+            aus deiner Frage
+          </span>
+        )}
+      </span>
+      <span style={{ flex: 1 }} />
+      {canAsk && onAll && ai.loading && <span className="ask-state" role="status"><span className="spinner" />KI liest die passenden Stellen …</span>}
+      {canAsk && onAll && ai.nothing && <span className="ask-state" role="status">Die KI hat dazu nichts gefunden.</span>}
+      {canAsk && onAll && ai.error && (
+        <span className="ask-state" role="status">
+          Keine KI-Antwort: {ai.error}{' '}
+          <button type="button" className="link-button" onClick={ai.retry}>Nochmals versuchen</button>
+        </span>
+      )}
+      {canAsk && onAll && ai.canAsk && q.trim() !== '*' && (
+        <button type="button" className="outline-button ask-button" onClick={ai.ask}>Mit KI beantworten</button>
+      )}
+      {canAsk && onAll && ai.answer && hideAnswer && (
+        <button type="button" className="link-button" onClick={() => setHideAnswer(false)}>KI-Antwort zeigen</button>
+      )}
+    </div>
   );
 
   return (
@@ -279,7 +276,10 @@ export function SearchPage() {
       {result && (
         <div className="search-body">
           <div className="results-col">
-          <ResultTabs filters={filters} counts={artCounts(result)} data={allGroups} ai={showAiTab} onAi={aiTab} onChange={update} />
+          <div className="results-top">
+            <ResultTabs filters={filters} counts={artCounts(result)} data={allGroups} ai={showAiTab} onAi={aiTab} onChange={update} />
+            {!aiTab && listActions}
+          </div>
           {aiTab ? (
             <div className="answer-col">
               {canAsk && ai.answer ? (
