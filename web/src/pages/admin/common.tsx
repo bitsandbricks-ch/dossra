@@ -9,17 +9,22 @@ import type { Tone } from './tasks';
 const TABS = [
   { to: '/admin', label: 'Übersicht', end: true },
   { to: '/admin/quellen', label: 'Datenquellen' },
+  { to: '/admin/funktionen', label: 'Funktionen' },
   { to: '/admin/doppelte', label: 'Doppelte Dateien' },
   { to: '/admin/personen', label: 'Personen und Rechte' },
   { to: '/admin/aufgaben', label: 'Aufgaben' },
   { to: '/admin/lizenz', label: 'Lizenz' },
 ];
 
-/** Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right. */
-export function AdminTabs() {
+/**
+ * Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right.
+ * `crumb` names a sub-page next to the title (board "Idee 17": "Funktionen › Daten aus Bund und Kantonen").
+ */
+export function AdminTabs({ crumb }: { crumb?: string } = {}) {
   return (
-    <div className="admin-title">
+    <div className={crumb ? 'admin-title with-crumb' : 'admin-title'}>
       <h1>System</h1>
+      {crumb && <span className="admin-crumb">{crumb}</span>}
       <nav className="admin-tabs" aria-label="System">
         {TABS.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'active' : '')}>

@@ -15,6 +15,8 @@ export const TASK_NAME: Record<string, string> = {
   'norms.check_watches': 'Normen- und Gesetzesseiten prüfen',
   'norms.check_replacements': 'Ersetzte Normen melden',
   'housekeeping.prune': 'Alte Einträge aufräumen',
+  'daten.fetch': 'Daten aus Bund und Kantonen abrufen',
+  'daten.fetch_all': 'Daten aus Bund und Kantonen abrufen',
 };
 
 export const taskName = (kind: string) => TASK_NAME[kind] ?? kind;

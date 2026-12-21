@@ -1,5 +1,5 @@
 /**
- * The filter dropdowns under the search bar: Dateityp, Projekt, Quelle, Geändert (year) and Normen. Each is a pill that opens a
+ * The filter dropdowns under the search bar: Art, Dateityp, Projekt, Quelle, Geändert (year) and Normen. Each is a pill that opens a
  * menu. An applied filter turns the pill green (Waldgrün = what is applied) and names its value.
  *
  * The choices come from /api/search/options, which lists only what the person may see. The values live in the
@@ -8,7 +8,7 @@
 import { Menu, TextInput } from '@mantine/core';
 import { useState, type ReactNode } from 'react';
 import type { SearchOptions } from '../../api';
-import { NORM_MODES, TYPE_FILTERS, type Filters } from './filters';
+import { ART_FILES, NORM_MODES, TYPE_FILTERS, type Filters } from './filters';
 
 /** More projects than this: the menu gets a search box. */
 const PROJECT_SEARCH_FROM = 8;
@@ -26,10 +26,28 @@ export function FilterBar({ filters, options, onChange }: {
   const typeLabels = TYPE_FILTERS.filter((f) => filters.typ.includes(f.key)).map((f) => f.label);
   const sourceNames = sources.filter((x) => filters.quelle.includes(x.id)).map((x) => x.name);
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
-  const any = filters.projekt || filters.typ.length || filters.quelle.length || filters.jahr || filters.normen;
+  const kinds = options?.kinds ?? [];
+  const artLabels = [{ key: ART_FILES, name: 'Dateien und Normen' }, ...kinds]
+    .filter((k) => filters.art.includes(k.key)).map((k) => k.name);
+  const any = filters.projekt || filters.typ.length || filters.quelle.length || filters.jahr || filters.normen || filters.art.length;
 
   return (
     <div className="filter-bar" role="group" aria-label="Filter">
+      {/* Art: the office's files, or public data with its own search (board "Idee 17"). Only with data parts on. */}
+      {(kinds.length > 0 || filters.art.length > 0) && (
+        <FilterMenu name="Art" value={summary(artLabels)} keepOpen>
+          <Menu.Item onClick={() => onChange({ art: [] })} rightSection={filters.art.length === 0 ? '✓' : null}>Alles</Menu.Item>
+          <Menu.Divider />
+          {[{ key: ART_FILES, name: 'Dateien und Normen' }, ...kinds].map((k) => (
+            <Menu.Item key={k.key} onClick={() => onChange({ art: toggle(filters.art, k.key) })}
+              rightSection={filters.art.includes(k.key) ? '✓' : null}>
+              {k.name}
+            </Menu.Item>
+          ))}
+          <Menu.Label>Daten aus Bund und Kantonen, unter System › Funktionen</Menu.Label>
+        </FilterMenu>
+      )}
+
       <FilterMenu name="Dateityp" value={summary(typeLabels)} keepOpen>
         <Menu.Item onClick={() => onChange({ typ: [] })} rightSection={filters.typ.length === 0 ? '✓' : null}>Alle Typen</Menu.Item>
         <Menu.Divider />
@@ -90,7 +108,7 @@ export function FilterBar({ filters, options, onChange }: {
 
       {any ? (
         <button type="button" className="filter-reset"
-          onClick={() => onChange({ projekt: null, typ: [], quelle: [], jahr: null, normen: null })}>
+          onClick={() => onChange({ projekt: null, typ: [], quelle: [], jahr: null, normen: null, art: [] })}>
           Filter zurücksetzen
         </button>
       ) : null}

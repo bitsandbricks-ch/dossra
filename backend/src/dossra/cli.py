@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 
 def _handlers() -> None:
+    from .geodata import service  # noqa: F401
     from .modules import housekeeping, indexing, norms  # noqa: F401  (registers job handlers)
 
 

@@ -180,9 +180,47 @@ export interface SearchOptions {
   sources: { id: string; name: string }[];
   /** Newest first. */
   years: number[];
+  /** "Art" filter: public data parts with their own result group (board "Idee 17"). */
+  kinds?: DataKind[];
 }
 
 export const searchOptions = () => get<SearchOptions>('/api/search/options');
+
+// ── Public data in search (board "Idee 17") ─────────────────────────────────
+
+export interface DataKind {
+  key: string;
+  name: string;
+}
+
+export interface DataItem {
+  id: string;
+  title: string;
+  summary: string | null;
+  kind: string | null;
+  published: string | null;
+  place: string | null;
+  canton: string | null;
+  url: string | null;
+}
+
+/** One result group: stored entries (feed) or a link to search elsewhere (link). */
+export interface DataGroup {
+  key: string;
+  name: string;
+  module: string;
+  source: string;
+  access: { key: string; label: string; icon: string };
+  mode: 'feed' | 'link';
+  /** Shown under the group when the source's terms ask for it. */
+  note: string | null;
+  total: number;
+  items: DataItem[];
+  link: { label: string; url: string; external: boolean } | null;
+}
+
+export const dataSearch = (q: string, art: string[], signal?: AbortSignal) =>
+  get<{ groups: DataGroup[] }>('/api/daten/suche', { q, art: art.length ? art.join(',') : null }, signal);
 
 export interface DocumentInfo {
   id: string;

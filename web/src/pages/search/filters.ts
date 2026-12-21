@@ -45,9 +45,19 @@ export interface Filters {
   /** "2023" or "2022-2023". */
   jahr: string | null;
   normen: NormMode;
+  /** "Art": `dateien` (files and norms) and/or keys of public data parts (board "Idee 17"). Empty = everything. */
+  art: string[];
 }
 
-/** The address (?projekt=&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus) -> filters. Unknown values are dropped. */
+/** The "Art" value for the office's own files and norms. */
+export const ART_FILES = 'dateien';
+
+/** With an "Art" filter that leaves out files, the file and norm results are hidden. */
+export const showsFiles = (art: string[]) => art.length === 0 || art.includes(ART_FILES);
+/** Public data parts asked for by the "Art" filter (none = all that are on). */
+export const dataKinds = (art: string[]) => art.filter((a) => a !== ART_FILES);
+
+/** The address (?projekt=&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus&art=dateien,ch.ausschreibungen) -> filters. Unknown values are dropped. */
 export function readFilters(params: URLSearchParams): Filters {
   const jahr = params.get('jahr');
   const normen = params.get('normen');
@@ -57,6 +67,7 @@ export function readFilters(params: URLSearchParams): Filters {
     quelle: (params.get('quelle') ?? '').split(',').filter(Boolean),
     jahr: jahr && /^\d{4}(-\d{4})?$/.test(jahr) ? jahr : null,
     normen: normen === 'aus' || normen === 'nur' ? normen : null,
+    art: (params.get('art') ?? '').split(',').filter((a) => /^[a-z0-9._-]{1,80}$/.test(a)),
   };
 }
 

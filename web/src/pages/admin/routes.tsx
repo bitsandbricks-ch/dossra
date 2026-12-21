@@ -7,6 +7,7 @@ import { LicencePage } from '../licence/LicencePage';
 import { NotFoundPage } from '../NotFoundPage';
 import './admin.css';
 import { AdminHome } from './AdminHome';
+import { DataModulesPage } from './DataModulesPage';
 import { DuplicatesPage } from './DuplicatesPage';
 import { SourceDetailPage } from './SourceDetailPage';
 import { NewSourcePage, SourcesPage } from './SourcesPage';
@@ -21,6 +22,9 @@ export default function AdminRoutes() {
         <Route path="quellen" element={<SourcesPage />} />
         <Route path="quellen/neu" element={<NewSourcePage />} />
         <Route path="quellen/:id" element={<SourceDetailPage />} />
+        {/* The Funktionen overview (board "Idee 12") is its own page; until it is there, it opens this one. */}
+        <Route path="funktionen" element={<Navigate to="/admin/funktionen/daten" replace />} />
+        <Route path="funktionen/daten" element={<DataModulesPage />} />
         <Route path="doppelte" element={<DuplicatesPage />} />
         <Route path="personen" element={<UsersPage />} />
         <Route path="aufgaben" element={<TasksPage />} />

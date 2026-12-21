@@ -230,6 +230,7 @@ SYSTEM_SCHEDULES: dict[str, dict] = {
     "norms.check_watches": {"label": "Normen- und Gesetzesseiten prüfen", "cron": "0 6 * * 1"},
     "norms.check_replacements": {"label": "Ersetzte Normen melden", "cron": "30 5 * * *"},
     "housekeeping.prune": {"label": "Alte Einträge aufräumen", "cron": "15 3 * * *"},
+    "daten.fetch_all": {"label": "Daten aus Bund und Kantonen abrufen", "cron": "0 9 * * *"},
 }
 
 

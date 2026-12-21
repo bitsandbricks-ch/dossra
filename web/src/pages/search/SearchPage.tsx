@@ -10,10 +10,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
-import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
+import { ApiError, dataSearch, overview, search, type DataGroup, type Overview, type SearchHit, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { DocumentViewer } from './DocumentViewer';
-import { extensionsFor, readFilters } from './filters';
+import { DataGroups } from './DataGroups';
+import { dataKinds, extensionsFor, readFilters, showsFiles } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { ResultsTable } from './ResultsTable';
 
@@ -32,7 +33,7 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const filters = readFilters(params);
-  const { projekt, typ: types, quelle, jahr, normen } = filters;
+  const { projekt, typ: types, quelle, jahr, normen, art } = filters;
   const docId = params.get('doc');
   const pageNo = params.get('seite') ? Number(params.get('seite')) : null;
   // "anzahl" keeps how many results were loaded, so going back to the list keeps your place.
@@ -66,6 +67,20 @@ export function SearchPage() {
     if (Object.keys(changes).some((k) => k !== 'doc' && k !== 'seite')) next.delete('anzahl');
     setParams(next);
   }
+
+  // Result groups from public data (board "Idee 17"). Optional: if they fail, the file search still shows.
+  const [groups, setGroups] = useState<DataGroup[]>([]);
+  const artKey = art.join(',');
+  useEffect(() => {
+    const kinds = dataKinds(artKey ? artKey.split(',') : []);
+    if (!q.trim() || (artKey && kinds.length === 0)) {
+      setGroups([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    dataSearch(q, kinds, ctrl.signal).then((r) => setGroups(r.groups), () => !ctrl.signal.aborted && setGroups([]));
+    return () => ctrl.abort();
+  }, [q, artKey]);
 
   const typesKey = types.join(',');
   const quelleKey = quelle.join(',');
@@ -122,9 +137,11 @@ export function SearchPage() {
   const projectCount = result ? new Set(result.hits.map((h) => h.project?.id).filter(Boolean)).size : 0;
   const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
-  const norms = result && normen !== 'aus' ? result.norms : [];
-  const hits = normen !== 'nur' ? allHits : [];
-  const canLoadMore = result !== null && normen !== 'nur' && nextOffset < result.documents;
+  // Art: without "Dateien und Normen", only the public data groups show.
+  const files = showsFiles(art);
+  const norms = result && files && normen !== 'aus' ? result.norms : [];
+  const hits = files && normen !== 'nur' ? allHits : [];
+  const canLoadMore = result !== null && files && normen !== 'nur' && nextOffset < result.documents;
 
   return (
     <>
@@ -171,42 +188,48 @@ export function SearchPage() {
 
       {result && (
         <div className="search-body">
-          <section className="planliste-wrap" aria-label="Planliste">
-            {result.error ? (
-              <div className="notice" role="alert">
-                <span className="label">Suchbegriff unklar</span>
-                <div>{result.error}</div>
-              </div>
-            ) : hits.length === 0 && norms.length === 0 ? (
-              <div className="notice">
-                <span className="label">Nicht gefunden</span>
-                <div>Nichts gefunden. Prüfe die Schreibweise{filtered ? ' oder suche im ganzen Archiv' : ''}.</div>
-                {filtered && (
-                  <div>
-                    <button type="button" className="open-button" onClick={() => update({ typ: null, projekt: null, quelle: null, jahr: null })}>
-                      Im ganzen Archiv suchen
-                    </button>
+          <div className="search-col">
+            {/* No file found but public data was: show only the data groups, not a "nicht gefunden" card above them. */}
+            {(files && (hits.length > 0 || norms.length > 0 || result.error !== null)) || groups.length === 0 ? (
+              <section className="planliste-wrap" aria-label="Planliste">
+                {result.error ? (
+                  <div className="notice" role="alert">
+                    <span className="label">Suchbegriff unklar</span>
+                    <div>{result.error}</div>
                   </div>
+                ) : hits.length === 0 && norms.length === 0 ? (
+                  <div className="notice">
+                    <span className="label">Nicht gefunden</span>
+                    <div>Nichts gefunden. Prüfe die Schreibweise{filtered ? ' oder suche im ganzen Archiv' : ''}.</div>
+                    {filtered && (
+                      <div>
+                        <button type="button" className="open-button" onClick={() => update({ typ: null, projekt: null, quelle: null, jahr: null })}>
+                          Im ganzen Archiv suchen
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    <ResultsTable hits={hits} norms={norms} offset={0} selectedId={docId} onSelect={select}
+                      onMoreNorms={() => update({ normen: 'nur' })} />
+                    <div className="list-foot">
+                      {canLoadMore && (
+                        <button type="button" className="open-button" onClick={loadMore} disabled={loadingMore}>
+                          {loadingMore ? 'Lädt …' : 'Weitere Treffer laden'}
+                        </button>
+                      )}
+                      {result.documents > 0 && normen !== 'nur' && (
+                        <span className="mono">{formatNumber(hits.length)} von {formatNumber(result.documents)} angezeigt</span>
+                      )}
+                      <span>Treffer nur aus Ordnern, für die du auf dem NAS Rechte hast. Dossra ist eine Recherchehilfe, keine Prüfung.</span>
+                    </div>
+                  </>
                 )}
-              </div>
-            ) : (
-              <>
-                <ResultsTable hits={hits} norms={norms} offset={0} selectedId={docId} onSelect={select}
-                  onMoreNorms={() => update({ normen: 'nur' })} />
-                <div className="list-foot">
-                  {canLoadMore && (
-                    <button type="button" className="open-button" onClick={loadMore} disabled={loadingMore}>
-                      {loadingMore ? 'Lädt …' : 'Weitere Treffer laden'}
-                    </button>
-                  )}
-                  {result.documents > 0 && normen !== 'nur' && (
-                    <span className="mono">{formatNumber(hits.length)} von {formatNumber(result.documents)} angezeigt</span>
-                  )}
-                  <span>Treffer nur aus Ordnern, für die du auf dem NAS Rechte hast. Dossra ist eine Recherchehilfe, keine Prüfung.</span>
-                </div>
-              </>
-            )}
-          </section>
+              </section>
+            ) : null}
+            <DataGroups groups={groups} onOnly={(key) => update({ art: key })} />
+          </div>
 
           {docId && (
             <aside className="aside">
