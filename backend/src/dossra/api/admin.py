@@ -419,4 +419,10 @@ def rebuild_index(s: Session = DB, p: Principal = Depends(admin)) -> dict:
 def status(s: Session = DB, p: Principal = Depends(admin)) -> dict:
     from ..search.index import get_index
     jobs_by = dict(s.execute(select(Job.status, func.count()).group_by(Job.status)).all())
-    return {"jobs": jobs_by, "index_docs": get_index().num_docs(), "handlers": jobs.registered_kinds()}
+    by_status = dict(s.execute(select(Document.status, func.count()).group_by(Document.status)).all())
+    # Every file is in the index from its first sync (by name), its text once it is read. The index itself holds one
+    # entry per page, slide, sheet and norm, so index_docs is larger than the number of files.
+    files = {"total": sum(by_status.values()), "indexed": by_status.get("indexed", 0),
+             "error": by_status.get("error", 0),
+             "pending": sum(by_status.get(k, 0) for k in ("pending", "processing", "meta"))}
+    return {"jobs": jobs_by, "files": files, "index_docs": get_index().num_docs(), "handlers": jobs.registered_kinds()}

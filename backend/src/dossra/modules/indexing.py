@@ -44,7 +44,8 @@ from ..core.models import (
     ProjectFolder,
     Source,
 )
-from ..extract import SUPPORTED, VIDEO_EXT, VIDEO_READ_BYTES, ExtractError, extract
+from ..extract import IMAGE_EXT, SUPPORTED, TEXT_EXT, VIDEO_EXT, VIDEO_READ_BYTES, ExtractError, extract
+from ..extract.filetype import SNIFF_BYTES, resolve
 from ..providers.runtime import instance
 from ..providers.sdk import NotFound, ProviderError
 from ..search.index import IndexDoc, get_index
@@ -53,6 +54,9 @@ from .licence import indexing_allowed
 log = logging.getLogger("dossra.indexing")
 
 BATCH = 25  # files per process_pending run, written to the index with one commit
+# A file that could not be read is tried again when it changes, or after this long (a NAS read error can be
+# temporary). Not on every sync: a broken or password-protected PDF would be read again every 15 minutes.
+ERROR_RETRY = timedelta(days=1)
 HASH_BATCH = 200
 SYNC_LINES = 100  # per kind (new, changed, deleted): files named one by one in the sync job's log
 DOC_PROCESSING = "processing"
@@ -164,6 +168,7 @@ def sync_source(ctx: JobContext) -> dict:
     new = changed = removed = regrouped = 0
     listed: dict[str, list[str]] = {"Neu": [], "Geändert": [], "Gelöscht": []}
     added: list[Document] = []
+    retry_before = datetime.now(UTC) - ERROR_RETRY
     with session_scope() as s:
         src = s.get(Source, sid)
         meta = SourceMeta(s, src)
@@ -171,7 +176,7 @@ def sync_source(ctx: JobContext) -> dict:
         for i, (ref, f) in enumerate(files.items(), 1):
             if i % 500 == 0:
                 joblog.progress(i, len(files), f"{new} neu, {changed} geändert")
-            groups = f.groups if f.groups is not None else meta.groups(f.path)
+            groups = sorted(f.groups) if f.groups is not None else meta.groups(f.path)
             d = existing.get(ref)
             status = DOC_PENDING
             if d is None:
@@ -181,7 +186,8 @@ def sync_source(ctx: JobContext) -> dict:
                 added.append(d)
                 listed["Neu"].append(f.path)
                 new += 1
-            elif d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1 or d.status == DOC_ERROR:
+            elif (d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1
+                  or (d.status == DOC_ERROR and (d.indexed_at is None or d.indexed_at < retry_before))):
                 d.size, d.mtime, d.rel_path, d.name, d.ext = f.size, f.modified_at, f.path, f.name, f.ext
                 d.open_url, d.groups, d.status, d.error = f.open_url, groups, status, None
                 d.sha256 = None
@@ -197,25 +203,28 @@ def sync_source(ctx: JobContext) -> dict:
         if gone:
             s.execute(delete(Document).where(Document.id.in_(gone)))
             removed = len(gone)
-        # Files left in "processing" by a crashed worker go back to the queue.
-        s.execute(update(Document).where(Document.source_id == sid, Document.status == DOC_PROCESSING,
-                                         Document.indexed_at.is_(None) | (Document.indexed_at < datetime.now(UTC)
-                                                                          - timedelta(hours=1)))
-                  .values(status=DOC_PENDING))
+        # Files left in "processing" by a crashed worker go back to the queue. While a reading job runs, its files
+        # are "processing" on purpose (until its index commit): putting them back would read them twice.
+        if not _reading_job_running(s):
+            s.execute(update(Document).where(Document.source_id == sid, Document.status == DOC_PROCESSING)
+                      .values(status=DOC_PENDING))
         # New files are findable by name and folder at once; their text follows when they are read.
         s.flush()
         new_ids = [d.id for d in added]
         for i in range(0, len(new_ids), 500):
             push_documents(s, new_ids[i:i + 500], names_only=True)
-        _log_sync(listed, unchanged=len(files) - new - changed)
+        unchanged = len(files) - new - changed
+        _log_sync(listed, unchanged=unchanged)
         src.last_sync_at = datetime.now(UTC)
-        src.last_status = f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht"
+        src.last_status = (f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht, "
+                           f"{unchanged} unverändert")
         joblog.step("Neue Dateien zum Indexieren einplanen")
         jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}",
                      dedupe_key=jobs.ALL)
     for doc_id in gone:
         get_index().delete_document(str(doc_id))
-    return {"files": len(files), "new": new, "changed": changed, "removed": removed, "regrouped": regrouped}
+    return {"files": len(files), "new": new, "changed": changed, "unchanged": unchanged, "removed": removed,
+            "regrouped": regrouped}
 
 
 def _log_sync(listed: dict[str, list[str]], unchanged: int) -> None:
@@ -241,12 +250,38 @@ def file_line(path: str, outcome: str, detail: str | None = None, level: int = l
 
 # --- reading files ------------------------------------------------------------------------------------------------
 
+def _reading_job_running(s: Session) -> bool:
+    """True while an ``index.process_pending`` job runs (its lease has not run out)."""
+    return bool(s.scalar(text("SELECT 1 FROM job WHERE kind = 'index.process_pending' AND status = 'running' "
+                              "AND (lease_until IS NULL OR lease_until > now()) LIMIT 1")))
+
+
+def read_order(ext: str) -> int:
+    """Which files to read first, by file type: the quick ones, so that a big archive is searchable soon and a text
+    file never waits behind hundreds of scans. 0: types Dossra does not read (name and folder only, nothing to
+    fetch), 1: plain text (txt, csv, md, ...), 2: Office, IFC, DXF, 3: PDF (may need OCR), 4: images and videos."""
+    if ext not in SUPPORTED:
+        return 0
+    if ext in TEXT_EXT:
+        return 1
+    if ext == "pdf":
+        return 3
+    if ext in IMAGE_EXT or ext in VIDEO_EXT:
+        return 4
+    return 2
+
+
 def _claim_pending(limit: int) -> list[uuid.UUID]:
+    """Take the next files to read: metadata refreshes first, then by file type (read_order), newest first."""
     with session_scope() as s:
         rows = s.execute(text(
             "UPDATE document SET status = 'processing' WHERE id IN (SELECT id FROM document WHERE status IN "
-            "('pending', 'meta') ORDER BY status DESC, mtime DESC FOR UPDATE SKIP LOCKED LIMIT :n) "
-            "RETURNING id"), {"n": limit}).scalars().all()
+            "('pending', 'meta') ORDER BY status DESC, "
+            "CASE WHEN ext = ANY(:text_ext) THEN 1 WHEN ext = 'pdf' THEN 3 WHEN ext = ANY(:media_ext) THEN 4 "
+            "WHEN ext = ANY(:supported) THEN 2 ELSE 0 END, "  # read_order() in SQL
+            "mtime DESC FOR UPDATE SKIP LOCKED LIMIT :n) RETURNING id"),
+            {"n": limit, "text_ext": sorted(TEXT_EXT), "media_ext": sorted(IMAGE_EXT | VIDEO_EXT),
+             "supported": sorted(SUPPORTED)}).scalars().all()
     return list(rows)
 
 
@@ -274,30 +309,41 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
     ocr_used = False
     error = None
     status = DOC_INDEXED
+    max_bytes = settings.extract_max_mb * 1024 * 1024
     digest = None
-    # Videos are read at both ends only (metadata), so they have no size limit.
-    if ext in SUPPORTED and (ext in VIDEO_EXT or size <= settings.extract_max_mb * 1024 * 1024):
-        try:
-            if ext in VIDEO_EXT:
-                head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
-                ex = extract(head, ext, path=rel_path, tail=tail, size=size)
-            else:
-                data = asyncio.run(provider.read_file(ref, settings.extract_max_mb * 1024 * 1024))
+    try:
+        if ext in VIDEO_EXT:  # read at both ends only (metadata), so no size limit
+            head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
+            ex = extract(head, ext, path=rel_path, tail=tail, size=size)
+            pages, title, note = ex.pages, ex.title, ex.note
+        else:
+            # The content decides how to read a file, the name is a hint (extract/filetype.py): a log without an
+            # extension is read as text, a binary file named .txt is not.
+            data = asyncio.run(provider.read_file(ref, max_bytes)) if ext in SUPPORTED and size <= max_bytes else None
+            if data is not None:  # read whole: its hash for the duplicates page comes for free
                 digest = hashlib.sha256(data).hexdigest()
-                ex = extract(data, ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
+            head = data if data is not None else asyncio.run(provider.read_ends(ref, size, SNIFF_BYTES))[0]
+            as_ext, type_note = resolve(ext, head, SUPPORTED)
+            if as_ext is None:
+                note = type_note or "Nur Dateiname und Ordner durchsuchbar"
+                if type_note:  # name and content disagree: a problem for the source browser
+                    status = DOC_ERROR
+            elif size > max_bytes:
+                note = "Datei zu gross: nur Name und Ordner durchsuchbar"
+            else:
+                if data is None:
+                    data = asyncio.run(provider.read_file(ref, max_bytes))
+                    digest = hashlib.sha256(data).hexdigest()
+                ex = extract(data, as_ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
-            pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
-        except NotFound:
-            file_line(rel_path, "Nicht mehr vorhanden", "wird beim nächsten Abgleich entfernt")
-            return None  # deleted meanwhile; the next sync removes it
-        except ExtractError as exc:
-            error, status = str(exc), DOC_ERROR
-        except ProviderError as exc:
-            error, status = f"Lesen fehlgeschlagen: {exc}", DOC_ERROR
-    elif ext in SUPPORTED:
-        note = "Datei zu gross: nur Name und Ordner durchsuchbar"
-    else:
-        note = None  # a type Dossra doesn't read (PLN, ZIP …): findable by name and folder
+                pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, type_note or ex.note
+    except NotFound:
+        file_line(rel_path, "Nicht mehr vorhanden", "wird beim nächsten Abgleich entfernt")
+        return None  # deleted meanwhile; the next sync removes it
+    except ExtractError as exc:
+        error, status = str(exc), DOC_ERROR
+    except ProviderError as exc:
+        error, status = f"Lesen fehlgeschlagen: {exc}", DOC_ERROR
     if digest is None:
         digest = file_hash(provider, ref, size)
     with session_scope() as s:
@@ -349,6 +395,7 @@ def _process_safely(doc_id: uuid.UUID, meta_only: bool) -> str | None:
             d = s.get(Document, doc_id)
             if d is not None:
                 d.status, d.error = DOC_ERROR, f"{type(exc).__name__}: {exc}"[:1000]
+                d.indexed_at = datetime.now(UTC)
                 file_line(d.rel_path, "Fehler", f"{type(exc).__name__}: {exc}", logging.ERROR)
             else:
                 log.error("document %s failed: %s", doc_id, exc)
@@ -363,6 +410,11 @@ def process_pending(ctx: JobContext) -> dict:
         if not indexing_allowed(s):
             log.warning("no valid licence: indexing paused, pending files wait")
             return {"skipped": "licence"}
+        # Only one reading job runs at a time (dedupe key "all"), so a file still "processing" now was left by a run
+        # that stopped mid-batch (server restart, crash): it is read again.
+        left = s.execute(update(Document).where(Document.status == DOC_PROCESSING).values(status=DOC_PENDING)).rowcount
+        if left:
+            log.info("%s Dateien aus einem abgebrochenen Lauf werden neu gelesen", swiss(left))
         meta_ids = set(s.scalars(select(Document.id).where(Document.status == "meta")))
     ids = _claim_pending(BATCH)
     joblog.step("Dateien lesen und indexieren")
