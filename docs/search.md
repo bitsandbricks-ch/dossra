@@ -57,6 +57,22 @@ Klein geschrieben sind «und», «oder», «nicht» normale Wörter. Mit Klammer
 - `Wort~` erlaubt Tippfehler: einen Buchstaben bei kurzen Wörtern, zwei ab 8 Buchstaben. `Wort~1` oder `Wort~2`
   legt es fest.
 
+## Reihenfolge der Treffer
+
+Jeder Treffer bekommt eine Relevanz von 0 bis 1000 (Maus auf den Balken: «Relevanz 742 von 1000»):
+
+| Wo das Wort steht | Punkte | dazu je Stelle, bis 10 Stellen |
+| --- | --- | --- |
+| im Text der Datei | 500 | bis 150 |
+| im Dateinamen | 200 | bis 50 |
+| im Ordnerpfad | 80 | bis 20 |
+
+- Ein Treffer im Text steht immer vor einem Treffer nur im Namen, und der vor einem Treffer nur im Ordner.
+- Je öfter das Wort vorkommt, desto weiter oben (bis 10 Stellen zählen).
+- Bei mehreren Wörtern zählt der Durchschnitt. Gleich viele Punkte: die Suchmaschine entscheidet (BM25).
+- «Sortieren: Neueste» ordnet stattdessen nach Datum. Normen bekommen ihre Punkte gleich, aus ihrem
+  Registereintrag (nie aus Normtext).
+
 ## Felder
 
 Mit einem Feld suchst du nur an einer Stelle. Nach dem Doppelpunkt kommt kein Leerschlag.
