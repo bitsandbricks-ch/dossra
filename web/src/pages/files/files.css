@@ -9,7 +9,7 @@
   --f-blue-tint: #e8edf4;
   --f-green-tint: #e7efe9;
   --f-green-line: #c4d6ca;
-  display: flex; flex-direction: column; margin: -32px -40px -28px; flex: 1;
+  display: flex; flex-direction: column; margin: -28px -32px; flex: 1; min-height: 0;
   background: #f6f6f7 radial-gradient(rgba(24, 24, 27, 0.09) 1px, transparent 1px) 0 0 / 20px 20px;
 }
 .file-head { height: 64px; box-sizing: border-box; background: #fff; border-bottom: 1px solid var(--f-line); display: flex; align-items: center; gap: 16px; padding: 8px 32px; }
@@ -26,8 +26,14 @@
 .btn-solid { height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--d-planblau); color: #fff; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
 .btn-solid:hover { background: var(--d-planblau-hover); color: #fff; }
 
-.file-cols { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; box-sizing: border-box; height: calc(100vh - 210px); min-height: 520px; }
-.file-cols > * { max-height: 100%; overflow: auto; box-sizing: border-box; background: #fff; border: 1px solid var(--f-line); border-radius: 12px; }
+.file-cols { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; box-sizing: border-box; flex: 1 1 0; min-height: 360px; }
+/* The file page fills the window exactly: the window itself never scrolls, only the cards inside (one scroll each, at most). */
+@media (min-width: 761px) {
+  .shell:has(.file-page) { height: 100vh; min-height: 0; }
+  .shell:has(.file-page) .main, .shell:has(.file-page) .page { min-height: 0; }
+}
+/* Cards scroll up and down only: long words (paths, error notes, URLs) wrap instead of making the card scroll sideways. */
+.file-cols > * { max-height: 100%; overflow-x: hidden; overflow-y: auto; overflow-wrap: anywhere; box-sizing: border-box; background: #fff; border: 1px solid var(--f-line); border-radius: 12px; }
 .file-label { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--d-faint); }
 .file-page .muted { font-size: 13px; color: var(--d-muted); }
 
@@ -94,7 +100,7 @@
 .photo-stage video { background: #18181b; }
 .drawing-stage img { margin: 0 auto; }
 .text-stage { flex: 1; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 20px; overflow: auto; }
-.text-sheet { width: 100%; max-width: 640px; background: #fff; box-sizing: border-box; border-radius: 4px; padding: 36px 44px; font-size: 13px; line-height: 1.6; color: #27272a; white-space: pre-wrap; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08), 0 8px 24px -12px rgba(24, 24, 27, 0.2); }
+.text-sheet { overflow-wrap: anywhere; width: 100%; max-width: 640px; background: #fff; box-sizing: border-box; border-radius: 4px; padding: 36px 44px; font-size: 13px; line-height: 1.6; color: #27272a; white-space: pre-wrap; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08), 0 8px 24px -12px rgba(24, 24, 27, 0.2); }
 .text-sheet.on { outline: 1.5px solid var(--d-waldgruen); }
 .text-sheet mark { background: #dfe7f1; border-radius: 3px; padding: 0 2px; box-shadow: none; }
 .text-sheet .sheet-head { display: flex; justify-content: space-between; font-family: var(--bnb-font-mono); font-size: 10px; color: var(--d-faint); border-bottom: 1px solid var(--f-line-soft); padding-bottom: 6px; margin-bottom: 10px; white-space: normal; }
@@ -107,7 +113,7 @@
 .model-help { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: var(--d-muted); background: rgba(255, 255, 255, 0.85); border-radius: 999px; padding: 3px 10px; pointer-events: none; }
 
 /* Right card: details */
-.file-info { flex: 0 1 300px; min-width: 260px; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+.file-info { flex: 0 1 360px; min-width: 300px; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
 .info-block { border: 1px solid var(--f-line); border-radius: 10px; overflow: hidden; }
 .info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 12px; }
 .info-grid > div { padding: 8px 12px; border-bottom: 1px solid var(--f-line-soft); min-width: 0; }
@@ -134,9 +140,9 @@
 .info-warn b { color: #8a5700; font-weight: 600; }
 
 @media (max-width: 760px) {
-  .file-page { margin: -32px -16px -28px; }
+  .file-page { margin: -16px; }
   .file-head { padding: 8px 16px; height: auto; flex-wrap: wrap; }
-  .file-cols { height: auto; padding: 12px; }
+  .file-cols { flex: none; padding: 12px; }
   .file-cols > * { max-height: none; }
   .file-search, .file-info { flex-basis: 100%; }
   .pdf-stage, .model-stage { min-height: 70vh; }

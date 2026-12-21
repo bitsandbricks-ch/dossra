@@ -13,7 +13,8 @@
  * The search page opens this page with the search words and the page of the best hit (fileHref in api.ts).
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { backLink, cameFrom } from '../../shell/cameFrom';
 import { ApiError } from '../../api';
 import { formatBytes, formatDate, snippetParts } from '../../format';
 import { downloadUrl, fileDetails, previewUrl, searchInFile, type FileDetails, type FileSearchResult } from './api';
@@ -34,6 +35,14 @@ export function FilePage() {
   // Empty but present (wort=) means the search in the file was cleared, so it does not fall back to q.
   const word = params.get('wort') ?? q;
   const searchPath = useSearchPath();
+  const here = useLocation();
+  // Back to the page the person came from (search, a project, the saved searches …), named after it.
+  // Worked out once per opened file: searching inside the file changes ?q, which is not a new place.
+  // Opened straight from a link with a search (?q=), the way back is that search as it was (lastSearch.ts).
+  const back = useMemo(() => {
+    const from = cameFrom(here.pathname + here.search);
+    return from === null && q ? { to: `${searchPath}?${lastSearch(q)}`, label: 'Zurück zu den Treffern' } : backLink(from, searchPath);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const startPage = Number(params.get('seite')) || null;
 
   const [file, setFile] = useState<FileDetails | null>(null);
@@ -149,7 +158,7 @@ export function FilePage() {
       <div className="notice">
         <span className="label">Datei</span>
         <div>{error}</div>
-        <Link to={q ? `${searchPath}?${lastSearch(q)}` : searchPath}>Zurück zur Suche</Link>
+        <Link to={back.to}>{back.label}</Link>
       </div>
     );
   }
@@ -166,7 +175,7 @@ export function FilePage() {
   return (
     <div className="file-page fade">
       <header className="file-head">
-        <Link className="back" to={q ? `${searchPath}?${lastSearch(q)}` : searchPath}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
+        <Link className="back" to={back.to}>← {back.label}</Link>
         <span className="sep" aria-hidden="true">|</span>
         {/* The source and each folder as a link into the folder browser (board "Idee 7b"). */}
         <div className="file-crumbs">
@@ -367,8 +376,7 @@ export function FilePage() {
             </div>
           )}
           <div className="info-note">
-            Word, Excel und PowerPoint öffnen in derselben Ansicht als PDF-Vorschau, IFC-Modelle in 3D, DXF-Pläne als
-            Zeichnung. Scans haben eine Textebene aus der Texterkennung. Dossra ist eine Recherchehilfe, keine Prüfung.
+            Recherchehilfe, keine Prüfung.
           </div>
         </aside>
       </div>
@@ -401,10 +409,10 @@ function ElementInfo({ info }: { info: IfcElementInfo }) {
 
 /** Why the search in the file is not offered yet, by reading status (German, for the office). */
 export function notSearchable(f: FileDetails): { title: string; text: string } {
-  if (f.status === 'error') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dossra konnte die Datei nicht lesen.' };
-  if (f.status === 'skipped') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dossra liest diesen Dateityp nicht.' };
-  if (f.status !== 'indexed') return { title: 'Im Text noch nicht durchsucht.', text: 'Dossra liest die Datei noch. Die Suche in der Datei kommt, sobald der Text gelesen ist.' };
-  return { title: 'Kein Text gefunden.', text: 'Die Datei hat keine Textebene, und die Texterkennung hat darin nichts gelesen.' };
+  if (f.status === 'error') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Die Datei ist nicht lesbar.' };
+  if (f.status === 'skipped') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dieser Dateityp wird nicht gelesen.' };
+  if (f.status !== 'indexed') return { title: 'Im Text noch nicht durchsucht.', text: 'Die Datei wird noch gelesen.' };
+  return { title: 'Kein Text gefunden.', text: 'Die Datei hat keinen lesbaren Text.' };
 }
 
 function viewLabel(f: FileDetails, showText: boolean): string {

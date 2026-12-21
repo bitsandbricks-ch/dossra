@@ -4,8 +4,9 @@
  * starts with the search bar on the pages that need one (searchBarFor in nav.tsx); the status bar with the index counts at the bottom.
  */
 import { Menu } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { trackLocation } from './cameFrom';
 import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { LogoMark, Wordmark } from './Logo';
@@ -27,7 +28,9 @@ export function initials(name: string, email: string): string {
 export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const { signOut } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  // Remember where the person was, so pages can offer a back link to it (see cameFrom.ts).
+  useEffect(() => trackLocation(pathname + search), [pathname, search]);
   const features = useFeatures();
   const all = sectionsFor(features, me.mode);
   const section = sectionFor(pathname, all);
