@@ -44,7 +44,8 @@ from ..core.models import (
     ProjectFolder,
     Source,
 )
-from ..extract import SUPPORTED, VIDEO_EXT, VIDEO_READ_BYTES, ExtractError, extract
+from ..extract import IMAGE_EXT, SUPPORTED, TEXT_EXT, VIDEO_EXT, VIDEO_READ_BYTES, ExtractError, extract
+from ..extract.filetype import SNIFF_BYTES, resolve
 from ..providers.runtime import instance
 from ..providers.sdk import NotFound, ProviderError
 from ..search.index import IndexDoc, get_index
@@ -241,12 +242,32 @@ def file_line(path: str, outcome: str, detail: str | None = None, level: int = l
 
 # --- reading files ------------------------------------------------------------------------------------------------
 
+def read_order(ext: str) -> int:
+    """Which files to read first, by file type: the quick ones, so that a big archive is searchable soon and a text
+    file never waits behind hundreds of scans. 0: types Dossra does not read (name and folder only, nothing to
+    fetch), 1: plain text (txt, csv, md, ...), 2: Office, IFC, DXF, 3: PDF (may need OCR), 4: images and videos."""
+    if ext not in SUPPORTED:
+        return 0
+    if ext in TEXT_EXT:
+        return 1
+    if ext == "pdf":
+        return 3
+    if ext in IMAGE_EXT or ext in VIDEO_EXT:
+        return 4
+    return 2
+
+
 def _claim_pending(limit: int) -> list[uuid.UUID]:
+    """Take the next files to read: metadata refreshes first, then by file type (read_order), newest first."""
     with session_scope() as s:
         rows = s.execute(text(
             "UPDATE document SET status = 'processing' WHERE id IN (SELECT id FROM document WHERE status IN "
-            "('pending', 'meta') ORDER BY status DESC, mtime DESC FOR UPDATE SKIP LOCKED LIMIT :n) "
-            "RETURNING id"), {"n": limit}).scalars().all()
+            "('pending', 'meta') ORDER BY status DESC, "
+            "CASE WHEN ext = ANY(:text_ext) THEN 1 WHEN ext = 'pdf' THEN 3 WHEN ext = ANY(:media_ext) THEN 4 "
+            "WHEN ext = ANY(:supported) THEN 2 ELSE 0 END, "  # read_order() in SQL
+            "mtime DESC FOR UPDATE SKIP LOCKED LIMIT :n) RETURNING id"),
+            {"n": limit, "text_ext": sorted(TEXT_EXT), "media_ext": sorted(IMAGE_EXT | VIDEO_EXT),
+             "supported": sorted(SUPPORTED)}).scalars().all()
     return list(rows)
 
 
@@ -274,30 +295,41 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
     ocr_used = False
     error = None
     status = DOC_INDEXED
+    max_bytes = settings.extract_max_mb * 1024 * 1024
     digest = None
-    # Videos are read at both ends only (metadata), so they have no size limit.
-    if ext in SUPPORTED and (ext in VIDEO_EXT or size <= settings.extract_max_mb * 1024 * 1024):
-        try:
-            if ext in VIDEO_EXT:
-                head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
-                ex = extract(head, ext, path=rel_path, tail=tail, size=size)
-            else:
-                data = asyncio.run(provider.read_file(ref, settings.extract_max_mb * 1024 * 1024))
+    try:
+        if ext in VIDEO_EXT:  # read at both ends only (metadata), so no size limit
+            head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
+            ex = extract(head, ext, path=rel_path, tail=tail, size=size)
+            pages, title, note = ex.pages, ex.title, ex.note
+        else:
+            # The content decides how to read a file, the name is a hint (extract/filetype.py): a log without an
+            # extension is read as text, a binary file named .txt is not.
+            data = asyncio.run(provider.read_file(ref, max_bytes)) if ext in SUPPORTED and size <= max_bytes else None
+            if data is not None:  # read whole: its hash for the duplicates page comes for free
                 digest = hashlib.sha256(data).hexdigest()
-                ex = extract(data, ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
+            head = data if data is not None else asyncio.run(provider.read_ends(ref, size, SNIFF_BYTES))[0]
+            as_ext, type_note = resolve(ext, head, SUPPORTED)
+            if as_ext is None:
+                note = type_note or "Nur Dateiname und Ordner durchsuchbar"
+                if type_note:  # name and content disagree: a problem for the source browser
+                    status = DOC_ERROR
+            elif size > max_bytes:
+                note = "Datei zu gross: nur Name und Ordner durchsuchbar"
+            else:
+                if data is None:
+                    data = asyncio.run(provider.read_file(ref, max_bytes))
+                    digest = hashlib.sha256(data).hexdigest()
+                ex = extract(data, as_ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
-            pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
-        except NotFound:
-            file_line(rel_path, "Nicht mehr vorhanden", "wird beim nächsten Abgleich entfernt")
-            return None  # deleted meanwhile; the next sync removes it
-        except ExtractError as exc:
-            error, status = str(exc), DOC_ERROR
-        except ProviderError as exc:
-            error, status = f"Lesen fehlgeschlagen: {exc}", DOC_ERROR
-    elif ext in SUPPORTED:
-        note = "Datei zu gross: nur Name und Ordner durchsuchbar"
-    else:
-        note = None  # a type Dossra doesn't read (PLN, ZIP …): findable by name and folder
+                pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, type_note or ex.note
+    except NotFound:
+        file_line(rel_path, "Nicht mehr vorhanden", "wird beim nächsten Abgleich entfernt")
+        return None  # deleted meanwhile; the next sync removes it
+    except ExtractError as exc:
+        error, status = str(exc), DOC_ERROR
+    except ProviderError as exc:
+        error, status = f"Lesen fehlgeschlagen: {exc}", DOC_ERROR
     if digest is None:
         digest = file_hash(provider, ref, size)
     with session_scope() as s:
