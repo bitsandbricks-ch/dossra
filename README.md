@@ -57,6 +57,7 @@ file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABL
 - [docs/architecture.md](docs/architecture.md): how the parts fit, where code lives, rules that must hold
 - [docs/adding-a-connector.md](docs/adding-a-connector.md): write a new file source (Google Drive, SharePoint, ...)
 - [docs/norms.md](docs/norms.md): the norm register and the SIA licence rule
+- [docs/files.md](docs/files.md): the file details page, the in-app viewer and the Office preview
 
 ## Licence
 

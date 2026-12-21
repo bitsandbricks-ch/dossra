@@ -7,6 +7,7 @@
  */
 import { BnbProvider } from '@bitsandbricks/ui';
 import { Center, Loader, MantineProvider } from '@mantine/core';
+import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { AuthProvider, isAdmin, useAuth } from './auth';
 import { LoginPage } from './pages/LoginPage';
@@ -18,6 +19,9 @@ import ProjectsRoutes from './pages/projects/routes';
 import { SearchPage } from './pages/search/SearchPage';
 import { Shell } from './shell/Shell';
 import { theme } from './theme';
+
+// The file page brings pdf.js along, so it is loaded only when a file is opened.
+const FilesRoutes = lazy(() => import('./pages/files/routes'));
 
 export function App() {
   return (
@@ -48,6 +52,7 @@ function AppRoutes() {
         <Route path="/projekte/*" element={<ProjectsRoutes />} />
         <Route path="/normen/*" element={<NormsRoutes />} />
         <Route path="/meldungen/*" element={<AlertsRoutes />} />
+        <Route path="/dateien/*" element={<Suspense fallback={<Loader color="dark" size="sm" aria-label="Lädt" />}><FilesRoutes /></Suspense>} />
         <Route path="/admin/*" element={isAdmin(user) ? <AdminRoutes /> : <NotFoundPage />} />
         <Route path="/suche" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFoundPage />} />

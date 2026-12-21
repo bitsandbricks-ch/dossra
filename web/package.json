@@ -21,6 +21,7 @@
     "@mantine/notifications": "^9.9.1",
     "@mantine/spotlight": "^9.9.1",
     "@tabler/icons-react": "^3.60.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8"

@@ -116,7 +116,7 @@ def convert_to_pdf(d: Document, data: bytes) -> Path:
 # --- search inside one file -------------------------------------------------------------------------------------------
 
 _OPERATORS = {"und", "and", "oder", "or", "nicht", "not"}
-SNIPPET_CHARS = 70  # on each side of the match
+SNIPPET_CHARS = 45  # on each side of the match
 
 
 def search_terms(q: str) -> list[str]:
