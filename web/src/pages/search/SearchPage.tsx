@@ -4,8 +4,8 @@
  *
  *   /?q=holz UND brandschutz&typ=pdf,word&projekt=<id>&doc=<id>&seite=3
  *
- * The search term is the headline (44 px on an ink line); results come as a Planliste; norms from
- * the register and the opened document sit on the right.
+ * The search field is a normal 16 px input in a card; results come as one list with matching norms
+ * first; the opened document sits on the right.
  */
 import { Menu } from '@mantine/core';
 import { useEffect, useState, type FormEvent } from 'react';
