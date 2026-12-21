@@ -36,6 +36,21 @@ A parcel number is only unique within a municipality (and not even there after m
   municipality. The Kanton filter always offers all 26 cantons.
 - Numbers match whole: a stored `1877` is no hit for `877`.
 
+## Places
+
+`Brunnen`, `Ingenbohl` or `Buchs SG` lists the stored parcels that match, then every parcel in an 800 m square around
+the centre of the place (`parcels_of_place`), with address, area and year. Filters, "Weitere laden" and Excel work on all
+of them.
+
+- **Why not the whole municipality:** geo.admin.ch [blocks clients](https://docs.geo.admin.ch/access-data/identify-features.html)
+  that export a layer with many requests, and its paging (`offset`) repeats and skips parcels (checked 2026-12-21:
+  1005 rows, 622 different ones). One square is at most ten requests and complete in a village. In a town centre some can
+  be missing, and the page says so. Further out: type the number, or zoom in on the map.
+- Rows are not stored (`id` null) and kept in memory for 15 minutes. Opening one stores it (`POST /holen`) with its zone
+  and ÖREB data. So a zone filter only finds parcels that are stored. A large parcel at the
+  edge can lack address and year in the list, when its building stands outside the square.
+- Same name in several cantons: a municipality wins, then the village with its own postcode; the others are links.
+
 ## The data modules on a parcel's page
 
 `GET /api/grundstuecke/{id}/daten`, code in `backend/src/dossra/modules/parcel_data.py`.

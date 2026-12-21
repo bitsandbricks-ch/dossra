@@ -44,9 +44,23 @@ export interface ParcelCandidate {
   number: string;
 }
 
+/** The village or municipality that was searched: the list then has every parcel in a square around its centre. */
+export interface ParcelPlace {
+  name: string;
+  canton: string;
+  /** The municipality a village belongs to; null for a municipality. */
+  of: string | null;
+  size_m: number;
+  /** The same name elsewhere, as searches: "Buchs SG". */
+  others: string[];
+  truncated: boolean;
+}
+
 export interface ParcelSearch {
   total: number;
-  items: ParcelRow[];
+  /** `id` is null for a parcel of a place that nobody opened yet; addClickedParcel stores it. */
+  items: (Omit<ParcelRow, 'id'> & { id: string | null })[];
+  place?: ParcelPlace;
   query: { kind: 'egrid' | 'egid' | 'coord' | 'text'; text: string };
   /**
    * Set when the server looked online. `candidates`: a parcel number that fits several municipalities; `more`: there

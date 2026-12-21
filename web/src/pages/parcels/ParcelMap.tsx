@@ -54,8 +54,10 @@ export function parcelTooltip(x: MapParcel): string {
   ].filter(Boolean).join(' · ');
 }
 
-export default function ParcelMap({ items, selected, onSelect, basemap, onBasemap }: {
+export default function ParcelMap({ items, centre, selected, onSelect, basemap, onBasemap }: {
   items: ParcelRow[];
+  /** Where the map opens when it is not the items themselves: the parcels of a place, most of them not stored. */
+  centre?: { lat: number | null; lon: number | null }[];
   selected: string | null;
   onSelect: (id: string) => void;
   basemap: Basemap;
@@ -175,9 +177,9 @@ export default function ParcelMap({ items, selected, onSelect, basemap, onBasema
 
   // Zoom to the parcels when the list changes, not when one is selected.
   useEffect(() => {
-    const points = items.filter((x) => x.lat !== null && x.lon !== null).map((x) => [x.lat!, x.lon!] as L.LatLngTuple);
+    const points = (centre ?? items).filter((x) => x.lat !== null && x.lon !== null).map((x) => [x.lat!, x.lon!] as L.LatLngTuple);
     if (map.current && points.length) map.current.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 17 });
-  }, [items]);
+  }, [items]); // eslint-disable-line react-hooks/exhaustive-deps -- `centre` changes together with `items`
 
   return (
     <div className="parcel-map-wrap">

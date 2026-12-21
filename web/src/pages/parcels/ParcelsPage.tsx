@@ -8,11 +8,12 @@
  * office already filed in the project folder (only those the person may open on the NAS).
  */
 import { Loader } from '@mantine/core';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useMe } from '../../auth';
 import { GrundbuchCard, ModuleCard } from './cards';
 import {
+  addClickedParcel,
   egid,
   exportUrl,
   parcelDetail,
@@ -21,6 +22,7 @@ import {
   swiss,
   type ParcelCandidate,
   type ParcelDetail,
+  type ParcelPlace,
   type ParcelRow,
   type ParcelSearch,
 } from './api';
@@ -40,6 +42,8 @@ export function ParcelsPage() {
   const [data, setData] = useState<ParcelSearch | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetching, setFetching] = useState<string | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   useEffect(() => setLimit(PAGE), [key]);
   useEffect(() => {
@@ -62,6 +66,8 @@ export function ParcelsPage() {
   }, [key, limit]);
 
   const items = data?.items ?? [];
+  const stored = useMemo(() => items.filter((x): x is ParcelRow => x.id !== null), [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const place = data?.place;
   const candidates = data?.online?.candidates ?? [];
   const selectedId = params.get('sel') ?? items[0]?.id ?? null;
 
@@ -70,6 +76,23 @@ export function ParcelsPage() {
     if (value) next.set(name, value);
     else next.delete(name);
     setParams(next, { replace: true });
+  }
+
+  /** Selects a parcel. One from a place that is not stored yet is fetched with all its data first. */
+  async function choose(x: Row) {
+    if (x.id) return set('sel', x.id);
+    if (x.lat === null || x.lon === null) return;
+    setFetching(x.egrid);
+    setFetchError(null);
+    try {
+      const { id, zone, address, year } = await addClickedParcel(x.egrid, x.lat, x.lon);
+      setData((d) => d && { ...d, items: d.items.map((y) => (y.egrid === x.egrid ? { ...y, id, zone, address, year } : y)) });
+      set('sel', id);
+    } catch (e) {
+      setFetchError((e as Error).message);
+    } finally {
+      setFetching(null);
+    }
   }
 
   return (
@@ -101,12 +124,15 @@ export function ParcelsPage() {
             </p>
           )}
           {data?.online?.found && <p className="parcels-online">Neu aus den öffentlichen Registern geholt und gespeichert.</p>}
+          {!error && place && <PlaceNote place={place} />}
+          {!error && items.length > 0 && data?.online?.note && <p className="parcels-online">{data.online.note}</p>}
+          {fetchError && <p className="parcels-online" role="alert">{fetchError}</p>}
           {items.length > 0 && view === 'liste' && (
-            <ParcelTable items={items} selected={selectedId} onSelect={(id) => set('sel', id)} />
+            <ParcelTable items={items} selected={selectedId} fetching={fetching} onSelect={choose} />
           )}
           {items.length > 0 && view === 'karte' && (
             <Suspense fallback={<div className="parcel-map" />}>
-              <ParcelMap items={items} selected={selectedId} onSelect={(id) => set('sel', id)}
+              <ParcelMap items={stored} centre={place && items.length ? items : undefined} selected={selectedId} onSelect={(id) => set('sel', id)}
                 basemap={params.get('karte') === 'osm' ? 'osm' : 'geoadmin'}
                 onBasemap={(b) => set('karte', b === 'osm' ? 'osm' : null)} />
             </Suspense>
@@ -167,7 +193,31 @@ function Candidates({ items, more }: { items: ParcelCandidate[]; more: boolean }
   );
 }
 
-function ParcelTable({ items, selected, onSelect }: { items: ParcelRow[]; selected: string | null; onSelect: (id: string) => void }) {
+type Row = ParcelSearch['items'][number];
+
+/** Which place the list covers, and the same name elsewhere. */
+function PlaceNote({ place }: { place: ParcelPlace }) {
+  return (
+    <p className="parcels-online">
+      Alle Parzellen auf {place.size_m} × {place.size_m} m rund um das Zentrum von {place.name} ({place.of ? `${place.of} ` : ''}{place.canton}).
+      {place.truncated && ' Hier ist es zu dicht für eine vollständige Liste, es fehlen einzelne.'}
+      {' '}Weiter aussen: Nummer dazu schreiben oder auf der Karte näher zoomen. Die Zone kennt Dossra erst, wenn ein
+      Grundstück geöffnet wurde.
+      {place.others.length > 0 && (
+        <> Auch: {place.others.map((x, i) => (
+          <span key={x}>{i > 0 && ', '}<Link to={`/grundstuecke?q=${encodeURIComponent(x)}`}>{x}</Link></span>
+        ))}.</>
+      )}
+    </p>
+  );
+}
+
+function ParcelTable({ items, selected, fetching, onSelect }: {
+  items: Row[];
+  selected: string | null;
+  fetching: string | null;
+  onSelect: (x: Row) => void;
+}) {
   return (
     <table className="parcel-table">
       <thead>
@@ -182,10 +232,11 @@ function ParcelTable({ items, selected, onSelect }: { items: ParcelRow[]; select
       </thead>
       <tbody>
         {items.map((x) => (
-          <tr key={x.id} className={x.id === selected ? 'selected' : ''} onClick={() => onSelect(x.id)}
-            aria-selected={x.id === selected}>
+          <tr key={x.egrid} className={x.id !== null && x.id === selected ? 'selected' : ''} onClick={() => onSelect(x)}
+            aria-selected={x.id !== null && x.id === selected} aria-busy={x.egrid === fetching}>
             <td className="parcel-no">
-              <button type="button" className="link-reset" onClick={(e) => { e.stopPropagation(); onSelect(x.id); }}>{x.label}</button>
+              <button type="button" className="link-reset" onClick={(e) => { e.stopPropagation(); onSelect(x); }}>{x.label}</button>
+              {x.egrid === fetching && <Loader size={12} color="dark" ml={8} aria-label="Lädt" />}
             </td>
             <td>{x.address ?? <span className="none">–</span>}</td>
             <td>{x.zone ? <span className="zone-pill">{x.zone}</span> : <span className="none">–</span>}</td>
