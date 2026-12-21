@@ -1,0 +1,161 @@
+"""Search: parse the query, filter by the searcher's groups, group page hits into documents, add snippets."""
+
+from __future__ import annotations
+
+import html
+import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+import tantivy
+
+from .index import SearchIndex
+from .query import Builder, Node, QueryError, Term, parse, positive_terms
+
+MAX_PAGE_HITS = 400  # page hits considered per search; grouped into documents
+
+
+@dataclass
+class Hit:
+    doc_id: str
+    kind: str
+    title: str
+    name: str
+    path: str
+    ext: str
+    page: int
+    page_label: str
+    snippet: str
+    score: float
+    mtime: datetime | None
+    projects: list[str]
+    pages: list[str] = field(default_factory=list)
+
+
+@dataclass
+class SearchResult:
+    query: str
+    total_documents: int
+    total_pages: int
+    hits: list[Hit]
+    norms: list[Hit]
+    took_ms: int
+    error: str | None = None
+
+
+def _first(doc: tantivy.Document, f: str, default=None):
+    v = doc.get_first(f)
+    return default if v is None else v
+
+
+def _fallback_snippet(text_: str, terms: list[Term], n: int = 220) -> str:
+    """When the highlighter has nothing (phrase or wildcard hits on the exact field), show text around the first
+    matching word."""
+    low = text_.lower()
+    pos = -1
+    for t in terms:
+        w = t.text.lower().replace("*", "").replace("?", "")
+        w = w.split()[0] if w.split() else w
+        if w and (pos := low.find(w)) >= 0:
+            break
+    start = max(0, pos - n // 3) if pos >= 0 else 0
+    frag = text_[start:start + n]
+    out = html.escape(frag)
+    for t in terms:
+        for w in re.split(r"\s+", t.text.replace("*", "").replace("?", "")):
+            if len(w) >= 2:
+                out = re.sub(f"({re.escape(html.escape(w))})", r"<b>\1</b>", out, flags=re.IGNORECASE)
+    return ("… " if start else "") + out + (" …" if start + n < len(text_) else "")
+
+
+class Searcher:
+    def __init__(self, index: SearchIndex, project_resolver: Callable[[str], list[str]] | None = None) -> None:
+        self.index = index
+        self.builder = Builder(index.index, index.stem, index.exact, project_resolver)
+
+    def _highlight_query(self, node: Node | None) -> tantivy.Query | None:
+        subs = []
+        for t in positive_terms(node):
+            if t.field and t.field not in ("titel", "title", "datei", "name", "ordner", "pfad"):
+                continue
+            toks = [x for x in self.index.stem.analyze(t.text.replace("*", "").replace("?", "")) if x]
+            for tok in toks:
+                subs.append((tantivy.Occur.Should, tantivy.Query.term_query(self.index.schema, "content", tok)))
+        return tantivy.Query.boolean_query(subs) if subs else None
+
+    def search(self, q: str, *, groups: list[str], project_numbers: list[str] | None = None,
+               hidden_projects: list[str] | None = None, ext: list[str] | None = None, offset: int = 0,
+               limit: int = 20, with_norms: bool = True) -> SearchResult:
+        t0 = time.monotonic()
+        node = parse(q)
+        if node is None:
+            return SearchResult(q, 0, 0, [], [], 0)
+        try:
+            text_query = self.builder.build(node)
+        except (QueryError, ValueError) as exc:
+            return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
+        filters: list[tuple[tantivy.Occur, tantivy.Query]] = [
+            (tantivy.Occur.Must, text_query),
+            (tantivy.Occur.Must, self.index.visibility_filter(groups)),
+        ]
+        if project_numbers is not None:
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
+                self.index.schema, "project", project_numbers or ["__none__"])))
+        if hidden_projects:
+            filters.append((tantivy.Occur.MustNot, tantivy.Query.term_set_query(
+                self.index.schema, "project", hidden_projects)))
+        if ext:
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
+                self.index.schema, "ext", [e.lower() for e in ext])))
+        searcher = self.index.searcher()
+        hl = self._highlight_query(node)
+        snip = tantivy.SnippetGenerator.create(searcher, hl, self.index.schema, "content") if hl else None
+        if snip:
+            snip.set_max_num_chars(240)
+        terms = positive_terms(node)
+
+        file_q = tantivy.Query.boolean_query(
+            filters + [(tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "file"))])
+        res = searcher.search(file_q, MAX_PAGE_HITS, count=True)
+        grouped: dict[str, Hit] = {}
+        order: list[str] = []
+        for score, addr in res.hits:
+            d = searcher.doc(addr)
+            did = _first(d, "doc_id", "")
+            label = _first(d, "page_label", "")
+            if did in grouped:
+                if label and len(grouped[did].pages) < 8:
+                    grouped[did].pages.append(label)
+                continue
+            order.append(did)
+            grouped[did] = self._hit(d, score, snip, terms, label)
+        page_ids = order[offset:offset + limit]
+
+        norms: list[Hit] = []
+        if with_norms and offset == 0:
+            norm_q = tantivy.Query.boolean_query([
+                (tantivy.Occur.Must, text_query),
+                (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "norm"))])
+            for score, addr in searcher.search(norm_q, 4).hits:
+                d = searcher.doc(addr)
+                norms.append(self._hit(d, score, None, terms, ""))
+        return SearchResult(q, len(order), res.count or 0, [grouped[i] for i in page_ids], norms,
+                            int((time.monotonic() - t0) * 1000))
+
+    def _hit(self, d: tantivy.Document, score: float, snip, terms: list[Term], label: str) -> Hit:
+        content = _first(d, "content", "")
+        snippet = ""
+        if snip is not None:
+            s = snip.snippet_from_doc(d)
+            snippet = s.to_html() if s.fragment() else ""
+        if not snippet and content:
+            snippet = _fallback_snippet(content, terms)
+        mt = _first(d, "mtime")
+        if isinstance(mt, datetime) and mt.tzinfo is None:
+            mt = mt.replace(tzinfo=UTC)
+        return Hit(doc_id=_first(d, "doc_id", ""), kind=_first(d, "kind", "file"), title=_first(d, "title", ""),
+                   name=_first(d, "name", ""), path=_first(d, "path", ""), ext=_first(d, "ext", ""),
+                   page=int(_first(d, "page", 0) or 0), page_label=label, snippet=snippet, score=float(score),
+                   mtime=mt, projects=d.to_dict().get("project", []), pages=[label] if label else [])

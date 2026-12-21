@@ -1,0 +1,132 @@
+"""Search, documents and the start page."""
+
+from __future__ import annotations
+
+import asyncio
+import mimetypes
+import uuid
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..core.access import may_see
+from ..core.auth import Principal
+from ..core.config import get_settings
+from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
+from ..modules import projects as proj
+from ..providers.runtime import instance
+from ..providers.sdk import ProviderError
+from ..search.index import get_index
+from ..search.service import Searcher
+from .deps import DB, principal
+
+router = APIRouter(prefix="/api", tags=["search"])
+
+
+def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
+    d = s.get(Document, doc_id)
+    # Not visible -> 404, never 403: do not reveal that a file exists (Vigildex rule).
+    if d is None or not may_see(p.nas_groups, d.groups):
+        raise HTTPException(404, "Nicht gefunden.")
+    return d
+
+
+@router.get("/search")
+def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
+           offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=100),
+           s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    numbers = None
+    scope = None
+    if projekt is not None:
+        pr = proj.get_visible(s, p, projekt)
+        if pr is None:
+            raise HTTPException(404, "Projekt nicht gefunden.")
+        numbers, scope = [pr.number.lower()], {"id": str(pr.id), "number": pr.number, "name": pr.name}
+    searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t))
+    r = searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers, hidden_projects=proj.hidden_numbers(s, p),
+                        ext=typ, offset=offset, limit=limit)
+    ids = [uuid.UUID(h.doc_id) for h in r.hits]
+    docs = {d.id: d for d in s.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
+    sources = {x.id: x.name for x in s.scalars(select(Source))}
+    projects = {x.number.lower(): x for x in s.scalars(proj.visible_query(p))}
+    hits = []
+    for h in r.hits:
+        d = docs.get(uuid.UUID(h.doc_id))
+        if d is None or not may_see(p.nas_groups, d.groups):  # index and database disagree: trust the database
+            continue
+        pr = next((projects[n] for n in h.projects if n in projects), None)
+        hits.append({
+            "id": h.doc_id, "name": d.name, "title": d.title, "ext": d.ext, "path": d.rel_path,
+            "folder": d.rel_path.rsplit("/", 1)[0] if "/" in d.rel_path else "", "source": sources.get(d.source_id),
+            "open_url": d.open_url, "snippet": h.snippet, "page": h.page_label or None, "pages": h.pages,
+            "modified": d.mtime.isoformat(), "size": d.size, "ocr": d.ocr_used,
+            "project": {"id": str(pr.id), "number": pr.number, "name": pr.name, "phase": pr.phase} if pr else None,
+        })
+    norm_ids = [uuid.UUID(n.doc_id) for n in r.norms]
+    norms = []
+    if norm_ids:
+        by_id = {n.id: n for n in s.scalars(select(Norm).where(Norm.id.in_(norm_ids)))}
+        norms = [_norm_card(by_id[i]) for i in norm_ids if i in by_id]
+    return {"query": q, "documents": r.total_documents, "pages": r.total_pages, "took_ms": r.took_ms, "error": r.error,
+            "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit}
+
+
+def _norm_card(n: Norm) -> dict:
+    return {"id": str(n.id), "code": n.code, "edition": n.edition, "title": n.title, "publisher": n.publisher,
+            "status": n.status, "viewer_url": n.viewer_url, "office_note": n.office_note, "sections": n.sections,
+            "verified": n.verified}
+
+
+@router.get("/documents/{doc_id}")
+def document(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    d = _visible_doc(s, p, doc_id)
+    pages = s.execute(select(DocumentPage.page_no, DocumentPage.label, func.length(DocumentPage.text))
+                      .where(DocumentPage.document_id == d.id).order_by(DocumentPage.page_no)).all()
+    return {"id": str(d.id), "name": d.name, "title": d.title, "path": d.rel_path, "ext": d.ext, "size": d.size,
+            "modified": d.mtime.isoformat(), "status": d.status, "note": d.error, "ocr": d.ocr_used,
+            "open_url": d.open_url, "pages": [{"no": n, "label": lbl, "chars": c} for n, lbl, c in pages]}
+
+
+@router.get("/documents/{doc_id}/pages/{page_no}")
+def document_page(doc_id: uuid.UUID, page_no: int, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    _visible_doc(s, p, doc_id)
+    pg = s.get(DocumentPage, (doc_id, page_no))
+    if pg is None:
+        raise HTTPException(404, "Seite nicht gefunden.")
+    return {"no": pg.page_no, "label": pg.label, "text": pg.text}
+
+
+@router.get("/documents/{doc_id}/file")
+def document_file(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
+    """The file itself, read through the source with Dossra's read-only account (for people not on the NAS)."""
+    d = _visible_doc(s, p, doc_id)
+    src = s.get(Source, d.source_id)
+    try:
+        data = asyncio.run(instance(src).read_file(d.ref, get_settings().extract_max_mb * 1024 * 1024))
+    except ProviderError as exc:
+        raise HTTPException(502, f"Datei nicht lesbar: {exc}") from exc
+    mime = mimetypes.guess_type(d.name)[0] or "application/octet-stream"
+    return Response(data, media_type=mime, headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(d.name)}", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox"})
+
+
+@router.get("/overview")
+def overview(s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    """Start page and status bar: counts, open alerts, recent projects."""
+    counts = dict(s.execute(select(Document.status, func.count()).group_by(Document.status)).all())
+    last_sync = s.scalar(select(func.max(Source.last_sync_at)))
+    alerts = s.scalars(select(Alert).where(Alert.resolved_at.is_(None)).order_by(Alert.created_at.desc()).limit(5))
+    recent = s.scalars(proj.visible_query(p).where(Project.status == "aktiv").order_by(Project.number.desc()).limit(6))
+    return {
+        "office": get_settings().office_name,
+        "files": sum(counts.values()), "indexed": counts.get("indexed", 0),
+        "pending": counts.get("pending", 0) + counts.get("processing", 0) + counts.get("meta", 0),
+        "errors": counts.get("error", 0), "last_sync": last_sync.isoformat() if last_sync else None,
+        "sources": s.scalar(select(func.count()).select_from(Source)) or 0,
+        "alerts": [{"id": str(a.id), "title": a.title, "kind": a.kind, "created": a.created_at.isoformat()} for a in alerts],
+        "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "phase": x.phase} for x in recent],
+    }

@@ -1,0 +1,22 @@
+Dossra
+Copyright (c) 2026 BitsAndBricks. All rights reserved (see LICENSE).
+
+Dossra contains or depends on the following third-party software, each under its own licence:
+
+- Tantivy and tantivy-py (MIT) - full-text index, embedded in the server
+- smbprotocol / smbclient (MIT) - SMB 2/3 client for NAS shares
+- FastAPI, Starlette, Pydantic (MIT); SQLAlchemy (MIT); psycopg (LGPL-3.0, used as a library, unmodified)
+- OCRmyPDF (MPL-2.0), Tesseract OCR (Apache-2.0), Ghostscript (AGPL-3.0, called as a separate program, unmodified)
+- pypdf (BSD-3-Clause), python-docx, python-pptx (MIT), openpyxl (MIT)
+- cryptography (Apache-2.0 / BSD), argon2-cffi (MIT), httpx (BSD-3-Clause), uvicorn (BSD-3-Clause)
+
+Design references:
+- Sync semantics of the file connectors (full listing, then deletions by missing refs) follow the public, MIT-licensed
+  connector patterns of Onyx (https://github.com/onyx-dot-app/onyx). No Onyx code is copied, and nothing from its
+  "ee" directory is used.
+- The job queue, scheduler, cron parser and provider SDK are adapted from Vigildex (BitsAndBricks, internal).
+
+Data:
+- The norm register lists norm numbers, editions and titles only. It contains no text from SIA, VKF or other
+  publishers' norms. SIA norm text is never stored or reproduced (see docs/norms.md).
+- Address lookup uses the public geo.admin.ch API (swisstopo); results name their source.

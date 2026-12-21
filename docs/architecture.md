@@ -1,0 +1,62 @@
+# Architecture
+
+Plain FastAPI + SQLAlchemy + Postgres, in the same style as Vigildex. No framework magic: routers call small module
+functions, which use SQLAlchemy sessions directly.
+
+## Code map (`backend/src/dossra/`)
+
+| Folder | What it holds |
+| --- | --- |
+| `core/` | config, database, tables (`models.py`), sign-in (`auth.py`), secrets (`crypto.py`), audit, access rules (`access.py`), job queue (`jobs.py`, `queue.py`), scheduler (`scheduler.py`, `cron.py`) |
+| `providers/` | the connector SDK (`sdk/`) and built-in connectors (`builtin/`: `smb.share`, `local.folder`) |
+| `extract/` | text from PDF (with OCR), Word, Excel, PowerPoint, IFC, text and images, page by page |
+| `search/` | the Tantivy index (`index.py`), the query language (`query.py`), search with snippets (`service.py`) |
+| `modules/` | the work: syncing and indexing (`indexing.py`), norms and alerts (`norms.py`), projects, seed loader, housekeeping |
+| `api/` | HTTP routers, one file per area; `deps.py` has the session and sign-in dependencies |
+| `app.py` | builds the FastAPI app; starts the embedded workers and scheduler |
+| `cli.py` | the `dossra` command |
+
+## How a file becomes searchable
+
+1. The scheduler enqueues `sources.sync_all` every 15 minutes, which enqueues `sources.sync` per source.
+2. `sources.sync` lists the source through its connector, stores new or changed files as `document` rows
+   (status `pending`), and removes files that are gone.
+3. `index.process_pending` reads each file through the connector, extracts text per page (OCR when a PDF has no
+   text layer), stores the pages in `document_page`, and writes them to the Tantivy index.
+
+Postgres is the source of truth. The index can always be rebuilt from it (`index.rebuild`), without reading the NAS.
+
+## Jobs and schedules
+
+Ported from Vigildex. A job is a row in `job`. Workers claim jobs with `FOR UPDATE SKIP LOCKED` and a lease;
+`pg_notify` wakes them up. A handler is a plain function:
+
+```python
+@jobs.handler("norms.reindex")
+def norms_reindex(ctx: JobContext) -> dict:
+    return {"norms": reindex_norms()}
+```
+
+Raise `RetryLater(seconds)` to try again, `PermanentJobError` to give up. Schedules live in `schedule`; system
+schedules are listed in `core/scheduler.py` (`SYSTEM_SCHEDULES`). One scheduler leads at a time (Postgres advisory
+lock), and each slot is enqueued once (idempotency key `sched:<id>:<slot>`).
+
+## Permissions: rules that must hold
+
+- A file is found only if one of its groups is in the person's `nas_groups`. Groups come from folder rules (longest
+  path prefix wins) or the source's default groups. Empty groups mean nobody. `*` means everyone.
+- Admins do not bypass this. An admin with no NAS groups finds no files.
+- Member-only projects are hidden from non-members, and so are their files in project searches.
+- A file someone may not see answers 404, never 403.
+- Search results are checked against the database again before they are returned.
+
+## Search language
+
+`UND`/`AND`, `ODER`/`OR`, `NICHT`/`NOT`/`-`, "exact phrase", `prefix*`, `fuzzy~`, brackets, and fields
+`projekt:`, `typ:`, `titel:`, `ordner:`, `datei:`, `jahr:`, `quelle:`. Bare words are stemmed (German), quoted words
+are not. Parser: `search/query.py`.
+
+## Secrets
+
+Connector passwords are sealed with AES-256-GCM (`core/crypto.py`), with the source id as associated data. They are
+never returned by the API and never logged.
