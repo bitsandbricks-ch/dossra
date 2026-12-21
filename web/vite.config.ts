@@ -16,5 +16,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // One jsdom per worker instead of one per test file (vitest's own advice); each file still gets a fresh context.
+    pool: 'vmThreads',
   },
 });
