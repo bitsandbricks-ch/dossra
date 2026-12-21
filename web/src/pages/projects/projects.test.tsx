@@ -17,11 +17,12 @@ const ME_ADMIN = { ...ME_LEAD, id: 'u0', role: 'admin', name: 'Ada Admin' };
 
 function project(over: Partial<ProjectDetail> = {}): ProjectDetail {
   return {
-    id: 'p1', number: '2401', name: 'Wohnhaus Seeblick', phase: 'Projektierung', status: 'aktiv', municipality: 'Musterdorf',
+    id: 'p1', number: '2401', name: 'Wohnhaus Seeblick', type: 'architektur', type_label: 'Architektur', phase: 'Projektierung', status: 'aktiv', municipality: 'Musterdorf',
     canton: 'SZ', tags: ['Holzbau'], visibility: 'buero', address: 'Seestrasse 1', egrid: null, description: null,
     folders: [{ id: 'f1', source_id: 's1', source: 'NAS', path: 'Projekte/2401_Seeblick', files: 1250 }],
     hidden_folders: 0, members: [{ user_id: 'u1', name: 'Lea Muster', email: 'lea@example.ch', role: 'leitung' }],
-    norms: [], alerts: [], my_role: 'leitung', can_edit: true, ...over,
+    norms: [], alerts: [], my_role: 'leitung', can_edit: true,
+    type_info: { id: 'architektur', label: 'Architektur', parts: ['grundstueck'], writable: true }, ...over,
   };
 }
 
@@ -133,5 +134,77 @@ describe('Projekt', () => {
     await userEvent.click(within(dialog).getByText('Diesen Ordner verknüpfen'));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ source_id: 's1', path_prefix: 'Projekte' });
+  });
+});
+
+/** Board "Idee 22": Architektur active, Tech in trial, Ingenieur ended, Treuhand never licensed. */
+const TYPES = {
+  default: 'architektur',
+  types: [
+    { id: 'allgemein', label: 'Allgemein', hint: 'Ohne Modul', module: null, parts: [], state: 'active', state_label: null, selectable: true, licensed: true },
+    { id: 'architektur', label: 'Architektur', hint: 'Bauprojekt', module: 'architektur', parts: ['grundstueck'], state: 'active', state_label: 'Aktiv', selectable: true, licensed: true },
+    { id: 'ingenieur', label: 'Ingenieur', hint: 'Statik', module: 'ingenieur', parts: ['grundstueck'], state: 'expired', state_label: 'Abgelaufen, nur lesen', selectable: false, licensed: true },
+    { id: 'tech', label: 'Tech', hint: 'IT-Projekt', module: 'tech', parts: [], state: 'trial', state_label: 'Test, noch 23 Tage', selectable: true, licensed: true },
+    { id: 'treuhand', label: 'Treuhand', hint: 'Mandat', module: 'treuhand', parts: [], state: 'not_licensed', state_label: 'Nicht lizenziert', selectable: false, licensed: false },
+  ],
+};
+
+describe('Projekttyp (Idee 22)', () => {
+  it('offers only licensed types, starts with the preset type and hides parcel fields for Tech', async () => {
+    routes['GET /api/auth/me'] = () => ME_ADMIN;
+    routes['GET /api/projects/types'] = () => TYPES;
+    routes['POST /api/projects'] = () => ({ ...project(), id: 'p2' });
+    show('/projekte/neu');
+    const arch = await screen.findByRole('radio', { name: /Architektur/ });
+    expect(arch).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Tech · Test, noch 23 Tage/ })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Ingenieur/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Treuhand/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('E-GRID')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /Tech/ }));
+    expect(screen.queryByLabelText('E-GRID')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Adresse')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Nummer/), 'T-014');
+    await userEvent.type(screen.getByLabelText(/^Name/), 'Netzwerk Umbau');
+    await userEvent.click(screen.getByText('Speichern'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect((calls.find((c) => c.method === 'POST')?.body as { type: string }).type).toBe('tech');
+  });
+
+  it('shows no picker when only one type can be chosen', async () => {
+    routes['GET /api/auth/me'] = () => ME_ADMIN;
+    routes['GET /api/projects/types'] = () => ({ default: 'allgemein', types: [TYPES.types[0], TYPES.types[4]] });
+    show('/projekte/neu');
+    expect(await screen.findByText('Projekt anlegen')).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.url.pathname === '/api/projects/types')).toBe(true));
+    expect(screen.queryByText('Projekttyp')).not.toBeInTheDocument();
+  });
+
+  it('keeps an ended type on its project, read-only, with a note', async () => {
+    routes['GET /api/projects/p1'] = () =>
+      project({ type: 'ingenieur', type_label: 'Ingenieur', type_info: { id: 'ingenieur', label: 'Ingenieur', parts: ['grundstueck'], writable: false } });
+    routes['GET /api/projects/p1/people'] = () => [];
+    routes['GET /api/norms'] = () => [];
+    show('/projekte/p1');
+    expect(await screen.findByText(/Modul Ingenieur abgelaufen/)).toBeInTheDocument();
+    expect(screen.getByText('E-GRID')).toBeInTheDocument();
+  });
+
+  it('a Tech project shows no E-GRID', async () => {
+    routes['GET /api/projects/p1'] = () =>
+      project({ type: 'tech', type_label: 'Tech', type_info: { id: 'tech', label: 'Tech', parts: [], writable: true } });
+    routes['GET /api/projects/p1/people'] = () => [];
+    routes['GET /api/norms'] = () => [];
+    show('/projekte/p1');
+    expect(await screen.findByText('Tech')).toBeInTheDocument();
+    expect(screen.queryByText('E-GRID')).not.toBeInTheDocument();
+  });
+
+  it('filters the list by type only when several types are in use', async () => {
+    routes['GET /api/projects'] = () => [project(), project({ id: 'p2', number: 'T-014', name: 'Netzwerk Umbau', type: 'tech', type_label: 'Tech' })];
+    show('/projekte');
+    await userEvent.click(await screen.findByRole('button', { name: 'Tech' }));
+    expect(screen.queryByText('Wohnhaus Seeblick')).not.toBeInTheDocument();
+    expect(screen.getByText('Netzwerk Umbau')).toBeInTheDocument();
   });
 });

@@ -106,8 +106,10 @@ def test_upgrade_from_install_before_alembic_keeps_data(engine):
         cfg.attributes["connection"] = conn
         command.upgrade(cfg, BASELINE)
         conn.execute(text("DROP TABLE alembic_version"))
-    with session_scope() as s:
-        s.add(Project(number="1001", name="Beispielprojekt Schulhaus"))
+        # Plain SQL: today's Project model has columns (e.g. type) the baseline tables don't have yet.
+        conn.execute(text("INSERT INTO project (id, number, name, status, visibility, tags, created_at) "
+                          "VALUES (gen_random_uuid(), '1001', 'Beispielprojekt Schulhaus', 'aktiv', 'buero', '{}', "
+                          "now())"))
     assert current_revision(engine) is None
 
     migrate()
