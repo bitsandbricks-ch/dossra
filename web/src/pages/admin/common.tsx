@@ -1,6 +1,6 @@
 /** Small pieces every System page uses: the tab row, loading data, the error box, the test result line. */
 import { Loader } from '@mantine/core';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { formatNumber } from '../../format';
 import type { CheckResult } from './api';
@@ -15,11 +15,15 @@ const TABS = [
   { to: '/admin/lizenz', label: 'Lizenz' },
 ];
 
-/** Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right. */
-export function AdminTabs() {
+/**
+ * Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right.
+ * A page can set its own title and put controls before the tabs (Übersicht, board "Idee 13").
+ */
+export function AdminTabs({ title = 'System', children }: { title?: string; children?: ReactNode }) {
   return (
     <div className="admin-title">
-      <h1>System</h1>
+      <h1>{title}</h1>
+      {children}
       <nav className="admin-tabs" aria-label="System">
         {TABS.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'active' : '')}>

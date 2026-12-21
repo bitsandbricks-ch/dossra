@@ -278,3 +278,51 @@ export const listDuplicates = (f: DuplicateFilters, limit = 50) =>
   get<DuplicateList>('/api/admin/duplicates', { ...duplicateParams(f), limit });
 export const duplicatesCsvUrl = (f: DuplicateFilters) => withParams('/api/admin/duplicates.csv', duplicateParams(f));
 export const hashMissing = () => post<{ queued: boolean; job_id: string | null }>('/api/admin/duplicates/hash');
+
+// ── Übersicht: "Was liegt auf meinem NAS?" (/admin) ─────────────────────────
+
+export interface OverviewKind {
+  key: string;
+  label: string;
+  /** File endings in this group, for the search link; empty for "Andere". */
+  ext: string[];
+  files: number;
+  bytes: number;
+}
+
+export interface NasOverview {
+  totals: {
+    bytes: number;
+    files: number;
+    folders: number;
+    sources: number;
+    indexed: number;
+    pending: number;
+    share_indexed: number;
+    recent_bytes: number;
+    recent_files: number;
+    recent_kind: string | null;
+    recent_days: number;
+  };
+  kinds: OverviewKind[];
+  formats: { ext: string; files: number; bytes: number }[];
+  /** Last 15 years, oldest first; the first bar also holds older files (older = true). */
+  years: { year: number; files: number; bytes: number; older: boolean }[];
+  /** source is set only when the files are on more than one source. */
+  folders: { source: string | null; path: string; files: number; bytes: number }[];
+  facts: {
+    oldest: { id: string; name: string; modified: string } | null;
+    photos: number;
+    photos_located: number;
+    pages: number;
+    ocr_pages: number;
+    duplicate_bytes: number;
+    unreadable: number;
+    unchanged_bytes: number;
+    unchanged_files: number;
+    unchanged_years: number;
+  };
+  sources: { id: string; name: string }[];
+}
+
+export const nasOverview = (source: string | null) => get<NasOverview>('/api/admin/overview', { quelle: source ?? undefined });
