@@ -17,12 +17,18 @@ export function NormStatus({ status }: { status: string }) {
 export const UNVERIFIED_TEXT = 'Ausgabe ungeprüft: noch nicht mit dem Katalog des Herausgebers verglichen.';
 
 /** Says what the register is and is not. Shown on the list and on every norm. */
-export function RegisterNotice() {
+/** The note on top of a register entry. `text`: what Dossra has of its text (see Norm.text). */
+export function RegisterNotice({ text = 'register' }: { text?: 'index' | 'volltext' | 'register' }) {
   return (
     <div className="warn-note">
-      <b>Register, kein Normtext.</b> Dossra führt Nummer, Ausgabe, Status und eure eigenen Notizen. Massgebend ist die
-      Norm selbst: öffne sie im Viewer des Herausgebers oder im Büroexemplar. Eine Hilfe für die Recherche, keine
-      Konformitätsprüfung.
+      {text === 'index' ? (
+        <><b>Volltext im Index.</b> Treffer nennen Ausgabe und Seite.</>
+      ) : text === 'volltext' ? (
+        <><b>Volltext verlinkt, nicht im Index.</b> Dossra führt Nummer, Ausgabe, Status und den Link.</>
+      ) : (
+        <><b>Register, kein Normtext.</b> Dossra führt Nummer, Ausgabe, Status und eure eigenen Notizen.</>
+      )}{' '}
+      Massgebend ist die Norm selbst. Eine Hilfe für die Recherche, keine Konformitätsprüfung.
     </div>
   );
 }

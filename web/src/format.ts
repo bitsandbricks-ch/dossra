@@ -18,12 +18,6 @@ export function formatDate(iso: string | null | undefined): string {
   return `${dd}.${mm}.${d.getFullYear()}`;
 }
 
-/** 42 -> "42 ms", 1250 -> "1,3 s". */
-export function formatDuration(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  return `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
-}
-
 /** 1536 -> "1,5 KB". */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

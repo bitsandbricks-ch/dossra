@@ -99,7 +99,7 @@ def env(monkeypatch, tmp_path):
         principals = {k: principal_of(v) for k, v in people.items()}
     reindex_norms()
 
-    out = {"sent": [], "reply": {"saetze": [], "nicht_gefunden": []}, "status": 200}
+    out = {"sent": [], "reply": {"kurz": [], "nicht_gefunden": []}, "status": 200}
 
     def service(request: httpx.Request) -> httpx.Response:
         out["sent"].append(request)
@@ -208,7 +208,7 @@ def test_answer_with_sources(env):
 
     def reply(body):
         prompt = body["messages"][1]["content"]
-        return {"saetze": [
+        return {"kurz": [
             {"text": "TEST 901 rechnet mit **0.7 mm** pro Minute.",
              "belege": [{"stelle": _quote(prompt, "0.7 mm"), "zitat": "Abbrand von 0.7 mm pro Minute"}]},
             {"text": "Das Konzept MFH Obstgarten stützt sich darauf.",
@@ -218,7 +218,7 @@ def test_answer_with_sources(env):
 
     env["reply"] = reply
     r = env["as"]("mit").post("/api/ai/answer", json={"q": QUESTION}).json()
-    assert r["found"] and len(r["claims"]) == 2 and r["dropped"] == 1 and r["words"] == ["Abbrand", "TEST 901"]
+    assert r["found"] and len(r["summary"]) == 2 and r["dropped"] == 1 and r["words"] == ["Abbrand", "TEST 901"]
     norm, file = r["sources"]
     assert norm["label"] == "TEST 901:2026 · S. 5" and norm["status"] == "gültig"
     assert norm["document_id"] and norm["page_no"] == 1  # opens the office's file on the right page
@@ -288,11 +288,39 @@ def test_read_switches_exclusions_and_filters(env):
     assert r["sent"] == [] and len(env["sent"]) == n
 
 
-def test_nothing_found_names_the_closest_passage(env):
+def test_nothing_found(env):
     _switch_on(env)
-    env["reply"] = {"saetze": [], "nicht_gefunden": ["Ein Wert"]}
+    env["reply"] = {"kurz": [], "nicht_gefunden": ["Ein Wert"]}
     r = env["as"]("mit").post("/api/ai/answer", json={"q": QUESTION}).json()
-    assert r["found"] is False and r["claims"] == [] and len(r["nearest"]) == 1
+    assert r["found"] is False and r["summary"] == [] and r["sections"] == [] and r["sources"] == []
+
+
+def test_follow_up_keeps_the_context_and_checks_rights_again(env):
+    _switch_on(env)
+
+    def reply(body):
+        nr = _quote(body["messages"][1]["content"], "Grundlagen:")
+        return {"kurz": [{"text": "Das Konzept.", "belege": [{"stelle": nr, "zitat": "Demonorm TEST 901 Kapitel 5"}]}]}
+
+    env["reply"] = reply
+    first = env["as"]("mit").post("/api/ai/answer", json={"q": QUESTION}).json()
+    talk = {"verlauf": [{"frage": QUESTION, "antwort": "Das Konzept."}],
+            "belege": [{"id": x["id"], "ref": x["ref"]} for x in first["sources"]]}
+    r = env["as"]("mit").post("/api/ai/answer", json={"q": "Fass das als Tabelle zusammen", **talk}).json()
+    assert r["found"] and r["sent_talk"] == 1 and "Grundlagen: Demonorm" in r["sent"][0]["text"]  # the cited page first
+    assert f"Frage: {QUESTION}\nAntwort: Das Konzept." in _prompt(env)
+    r = env["as"]("mit").post("/api/ai/answer", json={"q": "Und im alten Entwurf?", **talk}).json()
+    assert "alten Entwurf" in _prompt(env) and "Grundlagen: Demonorm" in _prompt(env)
+
+    # Naming a page does not open it: another person's sources, a member-only project, a paid standard.
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+
+    with session_scope() as s:
+        talk["belege"] = [{"id": str(d.id), "ref": 1} for d in s.query(Document)]
+    env["reply"] = {"kurz": []}
+    env["as"]("mit").post("/api/ai/answer", json={"q": "Und weiter?", **talk})
+    assert not any(x in _prompt(env) for x in ("Basis: Demonorm", "nur für Mitglieder", "GEHEIM"))
 
 
 def test_service_errors_are_german(env):

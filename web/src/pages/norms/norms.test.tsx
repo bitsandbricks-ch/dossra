@@ -148,6 +148,22 @@ describe('GrundlagenPage', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ file_path: 'Normen/SIA', text_indexed: true }));
   });
 
+  it('says "Nicht gefunden" for an old link to an entry that is gone', async () => {
+    fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': DETAIL }, 'member');
+    renderAt('/grundlagen?eintrag=weg&paket=bau_ch', '/grundlagen', <GrundlagenPage />);
+    const panel = within(await screen.findByRole('complementary', { name: 'Eintrag' }));
+    expect(await panel.findByText('Nicht gefunden')).toBeInTheDocument();
+    expect(panel.getByRole('link', { name: 'Zur Liste' })).toHaveAttribute('href', '/grundlagen?paket=bau_ch');
+  });
+
+  it('does not break when the server leaves out a list', async () => {
+    const { cited: _c, ...noCited } = DETAIL;
+    fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': noCited }, 'member');
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    const panel = within(await screen.findByRole('complementary', { name: 'Eintrag' }));
+    expect(await panel.findByText('Nicht gefunden: keine deiner Dateien nennt SIA 265.')).toBeInTheDocument();
+  });
+
   it('filters by provider and groups the rows under provider headings', async () => {
     const calls = fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': DETAIL });
     renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
@@ -231,6 +247,37 @@ describe('NormDetailPage', () => {
     expect(screen.getByText(/noch nicht mit dem Katalog des Herausgebers verglichen/)).toBeInTheDocument();
     // already replaced: no second "new edition"
     expect(screen.queryByRole('button', { name: 'Neue Ausgabe' })).not.toBeInTheDocument();
+  });
+
+  it('shows the full text and its sources, the citing files and the licence', async () => {
+    fakeServer({
+      'GET /api/norms/n1': { ...detail, status: 'gültig', replaced_by_id: null },
+      'GET /api/grundlagen/n1': {
+        ...DETAIL, id: 'n1', code: 'SIA 358', text: 'index', text_indexed: true, text_status: 'geladen', text_pages: 3,
+        text_loaded_at: '2026-12-21T10:00:00Z', upload_name: 'SIA 358.pdf', upload_url: '/api/norms/n1/datei',
+        file_path: 'Normen/SIA', folder: { path: 'Normen/SIA', source_id: 's1', files: 2 },
+        text_files: [{ id: 'f9', name: 'SIA 358.pdf', path: 'Normen/SIA/SIA 358.pdf', pages: 3 }],
+        licence_note: 'Eigene Kopie des Büros, Lizenz des Büros.',
+      },
+      'GET /api/alerts': [],
+      'GET /api/watches': [],
+    });
+    renderAt('/normen/n1', '/normen/:id', <NormDetailPage />);
+    expect(await screen.findByText('Volltext und Quellen')).toBeInTheDocument();
+    expect(screen.getByText('3 Seiten im Index, geladen 21.12.2026')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'SIA 358.pdf' })).toHaveAttribute('href', '/api/norms/n1/datei');
+    expect(screen.getByRole('link', { name: 'Normen/SIA/ (2 Dateien)' })).toHaveAttribute('href', '/?q=*&quelle=s1&ordner=Normen%2FSIA');
+    expect(screen.getByRole('link', { name: 'Normen/SIA/SIA 358.pdf' })).toHaveAttribute('href', '/dateien/f9');
+    expect(screen.getByText('Eigene Kopie des Büros, Lizenz des Büros.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Statik Holzbau' })).toHaveAttribute('href', '/dateien/f1?q=%22SIA+358%22&seite=4');
+    expect(screen.getByText(/Volltext im Index\./)).toBeInTheDocument();
+  });
+
+  it('renders an entry whose lists are missing', async () => {
+    const { sections: _s, topics: _t, keywords: _k, ...bare } = { ...detail, status: 'gültig', replaced_by_id: null };
+    fakeServer({ 'GET /api/norms/n1': { ...bare, projects: undefined, editions: undefined }, 'GET /api/alerts': [], 'GET /api/watches': [] });
+    renderAt('/normen/n1', '/normen/:id', <NormDetailPage />);
+    expect(await screen.findByText('Noch keine Ziffern erfasst.')).toBeInTheDocument();
   });
 
   it('shows "not found" for an unknown entry', async () => {

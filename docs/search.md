@@ -22,14 +22,24 @@ Dossra ist eine Recherchehilfe, keine Prüfung, ob etwas einer Norm entspricht.
 ## Fragen
 
 Du kannst auch eine Frage stellen: `Welcher Abbrand gilt nach TEST 901?` Dossra sucht dann mit den wichtigen Wörtern
-daraus (Abbrand, TEST 901). Hat dein Büro KI-Antworten eingeschaltet, steht über den Treffern eine Antwort:
+daraus (Abbrand, TEST 901). Hat dein Büro KI-Antworten eingeschaltet, steht über den Treffern eine kurze Antwort. Die ganze
+Antwort findest du im Reiter «KI-Antwort»:
 
-- Endet die Frage mit einem Fragezeichen, kommt die Antwort von selbst. Sonst klickst du auf «Mit KI beantworten».
-- Jeder Satz nennt seine Quelle mit Seite und Ausgabe oder Datum. Ein Klick zeigt rechts die Stelle, auf die er sich
-  stützt. Steht nichts dazu in den Dateien, steht dort «Nicht gefunden».
-- Die KI bekommt nur deine Frage und einzelne Textstellen aus Dateien, die du öffnen darfst. «Ansehen» zeigt sie dir.
+- Endet die Frage mit einem Fragezeichen, kommt die Antwort von selbst. Sonst klickst du auf «Mit KI beantworten»
+  oder öffnest den Reiter «KI-Antwort», dort kommt sie immer von selbst.
+- Jede Aussage nennt ihre Quelle mit Seite und Ausgabe oder Datum. Ein Klick zeigt rechts die Stelle, auf die sie sich
+  stützt. Steht nichts dazu in den Dateien, erscheint keine Antwort.
+- Unter der Antwort kannst du weiter fragen, zum Beispiel «Und bei Stützen?» oder «Fass das als Tabelle zusammen». Die KI
+  weiss dann noch, worum es ging.
+- Die KI bekommt nur deine Fragen, das Gespräch und einzelne Textstellen aus Dateien, die du öffnen darfst. «Ansehen» zeigt sie dir.
 - SIA-Normen und andere bezahlte Normen liest die KI nicht.
 - Die KI kann eine Stelle falsch verstehen. Massgebend ist das Original.
+
+## Reiter
+
+Über den Treffern wählst du, was du sehen willst: Alle, KI-Antwort, Dateien, Normen, Projekte, Bilder, Pläne oder
+3D-Modelle, dazu Daten aus Bund und Kantonen wie Ausschreibungen. Die Filter direkt unter dem Suchfeld (Dateityp, Projekt,
+Quelle, Geändert) gelten für alle Reiter. Ein Reiter erscheint nur, wenn es dazu Treffer gibt.
 
 ## Wörter
 

@@ -1,20 +1,22 @@
 /**
  * System › Module und Lizenz (/admin/lizenz, routed in pages/admin/routes.tsx), board "Idee 20: Dossra Basis plus
  * Module". Shows Dossra Basis, the six modules with their add-ons and state, and the licence key (entry in a dialog).
+ * "Einstellungen" opens the module's own page (ModuleSettingsPage.tsx).
  * Admins only. A licence never locks data away: an ended module stays readable and search keeps working
  * (docs/licensing.md, ADR-0001).
  */
 import { Modal, Textarea } from '@mantine/core';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { LogoMark } from '../../shell/Logo';
 import { AdminTabs, ErrorBox, Loading, useLoad } from '../admin/common';
 import {
-  calendarDay, day, getLicence, getModules, installLicence, STATE_LABELS,
+  day, getLicence, getModules, installLicence, STATE_LABELS,
   type LicenceInfo, type ModuleInfo, type ModuleState,
 } from './api';
 
-const CHIP_TONE: Record<ModuleState, string> = {
+export const CHIP_TONE: Record<ModuleState, string> = {
   active: 'green', trial: 'blue', grace: 'amber', expired: 'amber', not_licensed: 'grey',
 };
 
@@ -31,7 +33,7 @@ export function shortLicenceId(id: string): string {
   return parts.length >= 3 ? `${parts[0]}-${parts[1]}-…-${id.slice(-2)}` : `${id.slice(0, 10)}…${id.slice(-2)}`;
 }
 
-type Dialog = { kind: 'key' } | { kind: 'trial' | 'details'; module: ModuleInfo } | null;
+type Dialog = { kind: 'key' } | { kind: 'trial'; module: ModuleInfo } | null;
 
 export function ModulesPage() {
   const licence = useLoad(getLicence);
@@ -56,8 +58,7 @@ export function ModulesPage() {
             <div className="mod-grid">
               {modules.data.modules.map((m) => (
                 <ModuleCard key={m.id} module={m} onAction={() => setDialog(
-                  m.state === 'not_licensed' ? { kind: 'trial', module: m }
-                    : m.state === 'active' ? { kind: 'details', module: m } : { kind: 'key' },
+                  m.state === 'not_licensed' ? { kind: 'trial', module: m } : { kind: 'key' },
                 )} />
               ))}
             </div>
@@ -79,7 +80,6 @@ export function ModulesPage() {
         <TrialDialog module={dialog.module} licenceId={info?.licence?.licence_id ?? null}
           onClose={() => setDialog(null)} onEnterKey={() => setDialog({ kind: 'key' })} />
       )}
-      {dialog?.kind === 'details' && <DetailsDialog module={dialog.module} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -139,7 +139,7 @@ function ModuleCard({ module: m, onAction }: { module: ModuleInfo; onAction: () 
         </>
       )}
       <div className="mod-card-foot">
-        {m.state === 'active' && <button type="button" className="plain-button" onClick={onAction}>Einstellungen</button>}
+        {m.state !== 'not_licensed' && <Link to={`/admin/lizenz/${m.id}`} className="plain-button">Einstellungen</Link>}
         {(m.state === 'trial' || m.state === 'grace' || m.state === 'expired') && (
           <button type="button" className="primary-button small" onClick={onAction}>Lizenz eingeben</button>
         )}
@@ -241,33 +241,6 @@ function TrialDialog({ module: m, licenceId, onClose, onEnterKey }: {
         {licenceId && <div>Gib bei der Anfrage deine Lizenznummer an: <span className="mono">{licenceId}</span></div>}
         <div className="admin-actions">
           <button type="button" className="primary-button" onClick={onEnterKey}>Schlüssel eintragen</button>
-          <button type="button" className="plain-button" onClick={onClose}>Schliessen</button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-function DetailsDialog({ module: m, onClose }: { module: ModuleInfo; onClose: () => void }) {
-  return (
-    <Modal radius="lg" opened onClose={onClose} title={m.name} centered>
-      <div className="mod-dialog">
-        <dl className="licence-facts">
-          <dt>Status</dt>
-          <dd>{m.label}</dd>
-          <dt>Lizenziert bis</dt>
-          <dd className="mono">{m.until ? calendarDay(m.until) : 'Testinstallation, ohne Ende'}</dd>
-          <dt>Enthalten</dt>
-          <dd>{m.includes.join(', ')}</dd>
-          {m.add_ons.map((a) => (
-            <div key={a.id} style={{ display: 'contents' }}>
-              <dt>{a.label}</dt>
-              <dd>{a.licensed ? `lizenziert${a.until ? ` bis ${calendarDay(a.until)}` : ''}` : 'nicht lizenziert'}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="mod-muted">Läuft das Modul aus, bleiben seine Daten lesbar und die Suche läuft weiter.</div>
-        <div className="admin-actions">
           <button type="button" className="plain-button" onClick={onClose}>Schliessen</button>
         </div>
       </div>

@@ -51,6 +51,7 @@ running. The key says *what* the job works on:
 |---|---|
 | `sources.sync` | the source id (two sources sync at the same time; one source never twice) |
 | `index.refresh_meta` | the source id, or `all` |
+| `parcel.checks` | the parcel id |
 | schedules, "Jetzt ausführen", `index.process_pending`, `index.rebuild`, `norms.*` | `all` (`jobs.ALL`) |
 
 Jobs without a key have no protection (each enqueue makes a job). Keep the `idempotency_key` too where it says

@@ -163,6 +163,10 @@ SCHWYZ = Module(
              "AV-Kartendienst gebührenfrei, Quelle «Amtliche Vermessung Schweiz». Eigentümer nur über die Abfrage des "
              "Kantons; Dossra speichert keine Eigentümer.", SZ_SERVICES, mode="link", own_search=True,
              link_label="In Grundstücke suchen", link_url="/grundstuecke?q={q}"),
+        Part("sz.importe", "Eigene Auszüge vom Kanton", "Exporte des Kantons beim Grundstück hochladen",
+             "Kanton Schwyz, eigene Dateien", DOWNLOAD,
+             "Geobasisdaten des Kantons Schwyz: gebührenfrei, Quelle angeben. Für bestellte Daten gelten zusätzlich "
+             "die Bedingungen der Lieferung. Keine Eigentümerdaten.", SZ_GEODATA_TERMS, mode="later"),
         Part("sz.umwelt", "Umwelt", "Grundwasser, Erdwärmesonden, Wald, Gewässerraum", "Geoportal SZ", MAP_SERVICE,
              "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="later"),
         Part("sz.denkmal", "Denkmal und Archäologie", "Schutzobjekte, archäologische Zonen", "Geoportal SZ",
@@ -194,11 +198,24 @@ MODULE_OF: dict[str, Module] = {p.key: m for m in MODULES for p in m.parts}
 MODULE_BY_KEY: dict[str, Module] = {m.key: m for m in MODULES}
 
 
+CANTON_NAMES = dict(CANTONS)
+CANTON_KEYS = frozenset(code.lower() for code, _ in CANTONS)
+
+
 def default_on(key: str) -> bool:
+    if key in CANTON_KEYS and key not in MODULE_BY_KEY:
+        return True
     if key in MODULE_BY_KEY:
         return MODULE_BY_KEY[key].default_on
     return PARTS[key].default_on
 
 
 def known(key: str) -> bool:
-    return key in MODULE_BY_KEY or key in PARTS
+    """Whether the key has a switch: a module, a part, or a canton (also one whose module is not built yet)."""
+    return key in MODULE_BY_KEY or key in PARTS or key in CANTON_KEYS
+
+
+def canton_of(key: str) -> str | None:
+    """"sz.zonen" and "sz" -> "SZ"; "ch.gwr" -> None."""
+    code = key.split(".", 1)[0]
+    return code.upper() if code in CANTON_KEYS else None
