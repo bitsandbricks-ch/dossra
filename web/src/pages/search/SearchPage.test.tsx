@@ -75,7 +75,7 @@ describe('search page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('typ=pdf');
   });
 
-  it('shows a norm from the register as a Planschild, register only', async () => {
+  it('shows a norm from the register as a card, register only', async () => {
     const norm = { id: 'n1', code: 'SIA 358', edition: '2010', title: 'Geländer und Brüstungen', publisher: 'SIA', status: 'gültig',
       viewer_url: 'https://shop.sia.ch/viewer/358', office_note: 'Bei Kindergärten Ziffer 3.1 beachten.', sections: [{ ziffer: '3.1', titel: 'Höhe' }], verified: false };
     mockFetch({ '/api/search': result({ norms: [norm] }) });

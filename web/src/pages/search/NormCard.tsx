@@ -1,5 +1,5 @@
 /**
- * Planschild: a norm from the register drawn as a plan title block. Register only: number, edition,
+ * A norm from the register as an info card. Register only: number, edition,
  * status and the office's own note, plus a link to the publisher's viewer. Never norm text (SIA licence).
  */
 import type { NormCard as Norm } from '../../api';
