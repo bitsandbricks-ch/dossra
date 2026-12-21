@@ -86,24 +86,27 @@ describe('search page', () => {
     expect(screen.getByTestId('where')).not.toHaveTextContent('word');
   });
 
-  it('filters by project, source and year from the dropdowns, and sends them to the API', async () => {
+  // One menu per test: Mantine's menu transitions do not finish reliably in jsdom when several open in a row.
+  it.each([
+    ['Projekt', /Doppelkindergarten/, 'projekt', 'p1', 'Projekt: 2417 Doppelkindergarten Brunnen'],
+    ['Quelle', 'Archiv', 'quelle', 's2', 'Quelle: Archiv'],
+    ['Jahr', '2024', 'jahr', '2024', 'Jahr: 2024'],
+  ] as const)('filters by %s from its dropdown and sends it to the API', async (pill, item, key, value, applied) => {
     const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
     page('/?q=holz');
     await screen.findByText('Brandschutzkonzept Kindergarten');
-    await userEvent.click(await screen.findByRole('button', { name: 'Projekt' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: /Doppelkindergarten/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Quelle' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Archiv' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Jahr' }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: '2024' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('projekt=p1');
-    expect(screen.getByTestId('where')).toHaveTextContent('quelle=s2');
-    expect(screen.getByTestId('where')).toHaveTextContent('jahr=2024');
+    await userEvent.click(await screen.findByRole('button', { name: pill }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+    expect(screen.getByTestId('where')).toHaveTextContent(`${key}=${value}`);
     const last = calls.filter((c) => c.url.pathname === '/api/search').at(-1)!;
-    expect(last.url.searchParams.get('projekt')).toBe('p1');
-    expect(last.url.searchParams.getAll('quelle')).toEqual(['s2']);
-    expect(last.url.searchParams.get('jahr')).toBe('2024');
-    expect(screen.getByRole('button', { name: 'Projekt: 2417 Doppelkindergarten Brunnen' })).toBeInTheDocument();
+    expect(last.url.searchParams.getAll(key)).toEqual([value]);
+    expect(await screen.findByRole('button', { name: applied })).toBeInTheDocument();
+  });
+
+  it('clears every filter with "Filter zurücksetzen"', async () => {
+    mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
+    page('/?q=holz&projekt=p1&typ=pdf&quelle=s2&jahr=2024&normen=aus');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
     await userEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }));
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/\?q=holz$/);
   });
@@ -142,6 +145,19 @@ describe('search page', () => {
     expect(at('Brandschutzkonzept Kindergarten')).toBeLessThan(rows.indexOf(norm));
     expect(rows.indexOf(norm)).toBeLessThan(at('Notiz Geländer'));
     expect(within(rows[at('Notiz Geländer')]).getByText('02')).toBeInTheDocument();
+  });
+
+  it('keeps files in view: at most two norms above the first file, the rest behind a link', async () => {
+    const norms = [1, 2, 3, 4].map((n) => ({ ...NORM, id: `n${n}`, code: `TEST 90${n}`, title: `TEST 90${n} Holzbau`, publisher: 'VKF', score: 20 - n }));
+    mockFetch({ '/api/search': result({ hits: [{ ...HIT, score: 3 }], norms }) });
+    page('/?q=Holzbau');
+    expect(await screen.findByRole('row', { name: 'TEST 901, Ausgabe 2010' })).toBeInTheDocument();
+    expect(screen.queryByRole('row', { name: 'TEST 903, Ausgabe 2010' })).not.toBeInTheDocument();
+    expect(screen.queryByText('TEST 901 Holzbau')).not.toBeInTheDocument(); // the code is not repeated in the title
+    expect(screen.getAllByRole('link', { name: 'Beim Herausgeber' })).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: '2 weitere Normen im Register' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('normen=nur');
+    expect(await screen.findByRole('row', { name: 'TEST 904, Ausgabe 2010' })).toBeInTheDocument();
   });
 
   it('opens a document on its best page with the search words marked', async () => {

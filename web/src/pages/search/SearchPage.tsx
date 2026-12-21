@@ -160,7 +160,8 @@ export function SearchPage() {
               </div>
             ) : (
               <>
-                <ResultsTable hits={hits} norms={norms} offset={result.offset} selectedId={docId} onSelect={select} />
+                <ResultsTable hits={hits} norms={norms} offset={result.offset} selectedId={docId} onSelect={select}
+                  onMoreNorms={() => update({ normen: 'nur' })} />
                 <div className="list-foot">
                   {result.offset > 0 && (
                     <button type="button" className="open-button" onClick={() => update({ offset: String(Math.max(0, offset - PAGE_SIZE)) }, true)}>

@@ -3,6 +3,7 @@
  * lower than it; without scores (older server) norms come first. Number, document, project and phase,
  * where in the file, date.
  */
+import { Fragment } from 'react';
 import { documentFileUrl, type NormCard, type SearchHit } from '../../api';
 import { formatDate, snippetParts, trimToHit } from '../../format';
 import { Parts } from './Parts';
@@ -16,28 +17,47 @@ export function whereLabel(hit: SearchHit): string {
   return parts.join(' · ');
 }
 
-/** Norms and files in one list, by score. Files keep their order (the server's), norms slot in between. */
-export function mixByScore(norms: NormCard[], hits: SearchHit[]): ({ norm: NormCard } | { hit: SearchHit; index: number })[] {
-  const rows: ({ norm: NormCard } | { hit: SearchHit; index: number })[] = [];
+/** At most this many norm rows above the first file, so files stay in view. */
+export const MAX_LEADING_NORMS = 2;
+
+type Row = { norm: NormCard } | { hit: SearchHit; index: number };
+
+/**
+ * Norms and files in one list, by score. Files keep their order (the server's), norms slot in between. With files
+ * in the list, at most MAX_LEADING_NORMS norms come before the first one; the rest are returned as `hidden`.
+ */
+export function mixByScore(norms: NormCard[], hits: SearchHit[]): { rows: Row[]; hidden: number } {
+  const rows: Row[] = [];
   const left = [...norms];
+  let hidden = 0;
   hits.forEach((hit, index) => {
     while (left.length && (left[0].score === undefined || hit.score === undefined || left[0].score >= hit.score)) {
-      rows.push({ norm: left.shift()! });
+      const norm = left.shift()!;
+      if (index === 0 && rows.length >= MAX_LEADING_NORMS) hidden += 1;
+      else rows.push({ norm });
     }
     rows.push({ hit, index });
   });
   left.forEach((norm) => rows.push({ norm }));
-  return rows;
+  return { rows, hidden };
 }
 
-export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect }: {
+/** "Lignum-Dokumentation Brandschutz (Holzbau)" under code "Lignum-Dokumentation Brandschutz" -> "(Holzbau)". */
+export function titleAfterCode(code: string, title: string): string {
+  return title.toLowerCase().startsWith(code.toLowerCase()) ? title.slice(code.length).trim() : title;
+}
+
+export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, onMoreNorms }: {
   hits: SearchHit[];
   /** Norms from the register that match the query. Register only: never norm text. */
   norms?: NormCard[];
   offset: number;
   selectedId: string | null;
   onSelect: (hit: SearchHit) => void;
+  /** Show all norms (the Normen filter "Nur Normen"); offered when norms were left out to keep files in view. */
+  onMoreNorms?: () => void;
 }) {
+  const { rows, hidden } = mixByScore(norms, hits);
   return (
     <table className="planliste">
       <thead>
@@ -53,11 +73,21 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect }:
         </tr>
       </thead>
       <tbody>
-        {mixByScore(norms, hits).map((row) => {
+        {rows.map((row) => {
           if ('norm' in row) return <NormRow key={row.norm.id} norm={row.norm} />;
           const { hit: h, index: i } = row;
           return (
-            <tr key={h.id} className={h.id === selectedId ? 'selected' : undefined} onClick={() => onSelect(h)}
+            <Fragment key={h.id}>
+            {i === 0 && hidden > 0 && (
+              <tr className="norm-more">
+                <td colSpan={6}>
+                  <button type="button" className="filter-reset" onClick={onMoreNorms}>
+                    {hidden === 1 ? 'Eine weitere Norm' : `${hidden} weitere Normen`} im Register
+                  </button>
+                </td>
+              </tr>
+            )}
+            <tr className={h.id === selectedId ? 'selected' : undefined} onClick={() => onSelect(h)}
               aria-selected={h.id === selectedId}>
               <td className="cell-mono" style={{ color: 'var(--d-faint)' }}>
                 {String(offset + i + 1).padStart(2, '0')}
@@ -99,6 +129,7 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect }:
                 <OpenButton hit={h} />
               </td>
             </tr>
+            </Fragment>
           );
         })}
       </tbody>
@@ -129,7 +160,7 @@ export function NormRow({ norm }: { norm: NormCard }) {
       <td className="cell-mono" style={{ color: 'var(--d-faint)' }}>Norm</td>
       <td>
         <div className="doc-name">
-          <span className="norm-code">{norm.code}</span> {norm.title}
+          <span className="norm-code">{norm.code}</span> {titleAfterCode(norm.code, norm.title)}
           <span className="tag" style={{ marginLeft: 6 }}>Nur Verweis</span>
         </div>
         {norm.office_note && <div className="snippet">{norm.office_note}</div>}
@@ -148,7 +179,8 @@ export function NormRow({ norm }: { norm: NormCard }) {
       <td style={{ paddingTop: 13 }}>
         {norm.viewer_url ? (
           <a className="open-button" href={norm.viewer_url} target="_blank" rel="noreferrer">
-            {norm.publisher === 'SIA' ? 'SIA-Viewer' : 'Volltext'}
+            {/* Register only: the link opens the publisher's page, not text indexed here. */}
+            {norm.publisher === 'SIA' ? 'SIA-Viewer' : 'Beim Herausgeber'}
           </a>
         ) : null}
       </td>
