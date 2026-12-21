@@ -36,8 +36,9 @@ Antwort findest du im Reiter «KI-Antwort»:
 
 ## Reiter
 
-Unter dem Suchfeld wählst du, was du sehen willst: Alle, KI-Antwort, Dateien, Normen, Projekte, Bilder, Pläne oder
-3D-Modelle. Ein Reiter erscheint nur, wenn es dazu Treffer gibt.
+Über den Treffern wählst du, was du sehen willst: Alle, KI-Antwort, Dateien, Normen, Projekte, Bilder, Pläne oder
+3D-Modelle, dazu Daten aus Bund und Kantonen wie Ausschreibungen. Die Filter direkt unter dem Suchfeld (Dateityp, Projekt,
+Quelle, Geändert) gelten für alle Reiter. Ein Reiter erscheint nur, wenn es dazu Treffer gibt.
 
 ## Wörter
 

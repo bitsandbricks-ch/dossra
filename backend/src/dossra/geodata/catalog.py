@@ -1,0 +1,181 @@
+"""The catalogue of public data modules: the Schweiz base module and one module per canton (Idee 17).
+
+A module has parts. Each module and each part can be switched on and off on System › Funktionen › Daten aus Bund und
+Kantonen; a part is used only when it and its module are on. Off means: not queried, nothing stored.
+
+Every part names its source and how we may use it (``access``). We check a source's terms *before* we add it here,
+and write what we found in ``terms`` with a link, so the office can see it on the page.
+
+How a part is used (``mode``):
+
+- ``feed``: a job fetches it regularly and stores the entries in ``data_item``; it has its own result group in search.
+- ``link``: searched elsewhere in Dossra or on the public map; the result group links there with the search text.
+- ``later``: used per parcel on the Grundstück tab and the maps, not in the search.
+- ``pending``: we may not fetch it yet (no interface, or access must be requested); nothing is queried.
+
+To add a part: add a ``Part`` below, check the source's terms first, and for ``feed`` write a fetcher in
+``geodata/fetchers.py``. To add a canton: add a ``Module`` with ``canton="XX"`` and its parts. Keys never change once
+shipped (they are stored in ``data_setting``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+# --- access types (card 5 "Zugang je Quelle" on the mock) ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Access:
+    key: str
+    label: str
+    icon: str
+
+
+DOWNLOAD = Access("download", "Download, offen", "↓")
+MAP_SERVICE = Access("kartendienst", "Nur Kartendienst", "◫")
+FAIR_USE = Access("fair_use", "Fair use", "≈")
+ON_REQUEST = Access("anfrage", "Anfrage nötig", "✉")
+ACCESS_TYPES = (DOWNLOAD, MAP_SERVICE, FAIR_USE, ON_REQUEST)
+
+MODES = ("feed", "link", "later", "pending")
+
+
+@dataclass(frozen=True)
+class Part:
+    key: str
+    name: str
+    description: str
+    source: str
+    access: Access
+    # What the source's terms say, in one or two sentences, and where we read them.
+    terms: str
+    terms_url: str
+    mode: str
+    own_search: bool = False
+    default_on: bool = True
+    # mode "link": where the result group points. "{q}" is replaced by the search text.
+    link_label: str | None = None
+    link_url: str | None = None
+
+
+@dataclass(frozen=True)
+class Module:
+    key: str
+    name: str
+    subtitle: str
+    parts: tuple[Part, ...]
+    canton: str | None = None
+    badge: str | None = None
+    default_on: bool = True
+
+
+GEOADMIN_TERMS = "https://www.geo.admin.ch/en/general-terms-of-use-fsdi"
+SWISSTOPO_TERMS = "https://www.swisstopo.admin.ch/ogd-conditions"
+SZ_GEODATA_TERMS = "https://www.sz.ch/public/upload/assets/8203/Nutzungsbestimmungen_Geobasisdaten_Kanton.pdf"
+SZ_SERVICES = ("https://www.sz.ch/verwaltung/umweltdepartement/amt-fuer-geoinformation/geoportal-webgis/"
+               "daten-und-dienste.html/8756-8758-8802-9447-9448-9462-10699")
+SZ_GAZETTE = "https://www.sz.ch/kanton/amtsblatt.html/8756-8757-10020"
+MAP_SEARCH = "https://map.geo.admin.ch/?lang=de&swisssearch={q}&layers={layers}"
+
+SCHWEIZ = Module(
+    key="ch",
+    name="Schweiz",
+    subtitle="Grundpaket für alle Kantone",
+    parts=(
+        Part("ch.baugesuche", "Baugesuche und Bewilligungen", "aus den Amtsblättern der gewählten Kantone, täglich",
+             "Amtsblätter", ON_REQUEST,
+             "Die kantonalen Amtsblätter (Schwyz: amtsblatt.sz.ch seit 2026) haben keine Schnittstelle und keine "
+             "Regeln für automatische Abfragen. Zugang bei der Staatskanzlei anfragen, bevor wir abfragen.",
+             SZ_GAZETTE, mode="pending", own_search=True),
+        Part("ch.ausschreibungen", "Ausschreibungen", "öffentliche Aufträge, Filter nach BKP und Region",
+             "simap.ch", FAIR_USE,
+             "Offene Schnittstelle ohne Anmeldung, ohne festes Limit. Bedingungen: Inhalte unverändert und getrennt "
+             "von eigenen Texten zeigen, mit dem Hinweis «keine amtliche Publikation». simap.ch kann später Gebühren "
+             "verlangen (ein Monat Vorlauf).",
+             "https://www.simap.ch/api/specifications/simap.yaml", mode="feed", own_search=True),
+        Part("ch.gwr", "Gebäuderegister (GWR)", "Baujahr, Wohnungen, Heizung, Energie pro Gebäude",
+             "BFS / housing-stat", DOWNLOAD,
+             "Öffentliche GWR-Daten (Stufe A) sind frei nutzbar, mit Quellenangabe BFS. Abfrage pro Gebäude über "
+             "geo.admin.ch (Fair use).",
+             "https://www.bfs.admin.ch/de/administrative-daten-gwr", mode="link", own_search=True,
+             link_label="Gebäude in Grundstücke suchen", link_url="/grundstuecke?q={q}"),
+        Part("ch.inventare", "Ortsbilder und Inventare", "ISOS, IVS, BLN, Denkmal-Inventare",
+             "BAK, ASTRA, BAFU", FAIR_USE,
+             "Bundesinventare als Kartenebenen auf geo.admin.ch: kostenlos, ohne Anmeldung, Fair use. Quelle angeben.",
+             GEOADMIN_TERMS, mode="link", own_search=True, link_label="Auf map.geo.admin.ch suchen",
+             link_url=MAP_SEARCH.replace("{layers}", "ch.bak.bundesinventar-schuetzenswerte-ortsbilder,"
+                                                     "ch.astra.ivs-nat,ch.bafu.bundesinventare-bln")),
+        Part("ch.gefahren", "Gefahren, Lärm, Altlasten", "Gefahrenkarten, Strassen- und Bahnlärm, belastete Standorte",
+             "geo.admin.ch, Kantone", FAIR_USE,
+             "Kartendienste von geo.admin.ch: kostenlos, ohne Anmeldung, Fair use (Massenabfragen über den "
+             "Download-Dienst). Quelle angeben.", GEOADMIN_TERMS, mode="later"),
+        Part("ch.karten", "Karten und 3D", "Landeskarte, Luftbild, Terrain, 3D-Gebäude", "swisstopo", DOWNLOAD,
+             "Offene Behördendaten: frei nutzbar, auch gewerblich, mit Quellenangabe «© swisstopo».",
+             SWISSTOPO_TERMS, mode="later"),
+        Part("ch.sonne", "Sonne, Radon, Erdbeben", "sonnendach, Radonkarte, Erdbebenzonen", "BFE, BAG, SED", FAIR_USE,
+             "Kartenebenen auf geo.admin.ch: kostenlos, ohne Anmeldung, Fair use. Quelle angeben.", GEOADMIN_TERMS,
+             mode="later"),
+        Part("ch.gemeindezahlen", "Gemeindezahlen", "Bevölkerung, Leerwohnungsziffer, Bautätigkeit", "BFS", DOWNLOAD,
+             "Offene Daten auf opendata.swiss (Nutzung frei, Quelle angeben).",
+             "https://opendata.swiss/en/terms-of-use", mode="later", default_on=False),
+        Part("ch.klima", "Klima", "Norm-Temperaturen, Messreihen", "MeteoSwiss", DOWNLOAD,
+             "Offene Daten von MeteoSchweiz (Nutzung frei, Quelle angeben).",
+             "https://opendata.swiss/en/terms-of-use", mode="later", default_on=False),
+    ),
+)
+
+SCHWYZ = Module(
+    key="sz",
+    name="Kanton Schwyz",
+    subtitle="SZ",
+    canton="SZ",
+    badge="Pilot",
+    parts=(
+        Part("sz.zonen", "Zonen und Bauvorschriften", "Zonenplan, Baulinien, Baureglemente der Gemeinden, PBG",
+             "geodienste.ch, Gemeinden", MAP_SERVICE,
+             "Kanton Schwyz: WMS/WFS (wms.geo.sz.ch, wfs.geo.sz.ch) gebührenfrei, Quelle angeben. Baureglemente als "
+             "PDF bei den Gemeinden.", SZ_GEODATA_TERMS, mode="link", own_search=True,
+             link_label="Zone in Grundstücke suchen", link_url="/grundstuecke?q={q}"),
+        Part("sz.grundstuecke", "Grundstücke", "Amtliche Vermessung, ÖREB, Link zur Eigentümerauskunft",
+             "geodienste.ch, ÖREB SZ", MAP_SERVICE,
+             "AV-Kartendienst gebührenfrei, Quelle «Amtliche Vermessung Schweiz». Eigentümer nur über die Abfrage des "
+             "Kantons; Dossra speichert keine Eigentümer.", SZ_SERVICES, mode="link", own_search=True,
+             link_label="In Grundstücke suchen", link_url="/grundstuecke?q={q}"),
+        Part("sz.umwelt", "Umwelt", "Grundwasser, Erdwärmesonden, Wald, Gewässerraum", "Geoportal SZ", MAP_SERVICE,
+             "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="later"),
+        Part("sz.denkmal", "Denkmal und Archäologie", "Schutzobjekte, archäologische Zonen", "Geoportal SZ",
+             MAP_SERVICE, "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="later"),
+        Part("sz.amtsblatt", "Amtsblatt", "Baugesuche, Planauflagen", "Amtsblatt SZ", ON_REQUEST,
+             "amtsblatt.sz.ch bietet E-Mail-Abos und PDF, aber keine Schnittstelle. Automatische Abfrage erst nach "
+             "Rückfrage bei der Staatskanzlei Schwyz.", SZ_GAZETTE, mode="pending", own_search=True),
+        Part("sz.foerderung", "Förderung", "Gebäudeprogramm, Energieberatung", "Energiefachstelle SZ", FAIR_USE,
+             "Öffentliche Webseiten; nur als Link und Änderungsmeldung, kein Abzug von Inhalten.",
+             "https://www.sz.ch", mode="later", default_on=False),
+    ),
+)
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ)
+
+# All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
+CANTONS: tuple[tuple[str, str], ...] = (
+    ("UR", "Uri"), ("LU", "Luzern"), ("OW", "Obwalden"), ("NW", "Nidwalden"), ("ZH", "Zürich"), ("AG", "Aargau"),
+    ("GL", "Glarus"), ("ZG", "Zug"), ("GR", "Graubünden"), ("SZ", "Schwyz"), ("BE", "Bern"), ("SO", "Solothurn"),
+    ("BS", "Basel-Stadt"), ("BL", "Basel-Landschaft"), ("SH", "Schaffhausen"), ("AR", "Appenzell Ausserrhoden"),
+    ("AI", "Appenzell Innerrhoden"), ("SG", "St. Gallen"), ("TG", "Thurgau"), ("TI", "Tessin"), ("VD", "Waadt"),
+    ("VS", "Wallis"), ("NE", "Neuenburg"), ("GE", "Genf"), ("JU", "Jura"), ("FR", "Freiburg"),
+)
+
+PARTS: dict[str, Part] = {p.key: p for m in MODULES for p in m.parts}
+MODULE_OF: dict[str, Module] = {p.key: m for m in MODULES for p in m.parts}
+MODULE_BY_KEY: dict[str, Module] = {m.key: m for m in MODULES}
+
+
+def default_on(key: str) -> bool:
+    if key in MODULE_BY_KEY:
+        return MODULE_BY_KEY[key].default_on
+    return PARTS[key].default_on
+
+
+def known(key: str) -> bool:
+    return key in MODULE_BY_KEY or key in PARTS

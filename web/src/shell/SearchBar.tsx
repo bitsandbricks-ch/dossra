@@ -16,9 +16,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
-import { useAiTab, useArtCounts } from '../pages/search/counts';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
-import { ResultTabs } from '../pages/search/ResultTabs';
 import { useOptionalUser } from '../auth';
 import { searchPathFor } from './nav';
 import {
@@ -42,9 +40,7 @@ export function SearchBar() {
   const [draft, setDraft] = useState(q);
   const [options, setOptions] = useState<SearchOptions | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const counts = useArtCounts();
-  const aiTab = useAiTab();
-  // With results on the page, tabs choose the kind (Alle, KI-Antwort, Dateien …); before that, and elsewhere, the Art pill.
+  // With results on the page, the tabs above them choose the kind (ResultTabs.tsx); before that, and elsewhere, the Art pill.
   const withTabs = onSearchPage && q.trim() !== '';
   // Karten (default) or Liste, on the search page only; kept in the address as ansicht=liste.
   const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
@@ -199,9 +195,8 @@ export function SearchBar() {
             }} />
         )}
       </form>
-      {withTabs && <ResultTabs filters={filters} counts={counts} ai={aiTab} onAi={params.get('tab') === 'ki'} onChange={(x) => go(x)} />}
       {!fieldOnly && (
-        <FilterBar withArt={!withTabs} filters={filters} options={options} counts={onSearchPage ? counts : null}
+        <FilterBar withArt={!withTabs} filters={filters} options={options}
           onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
       )}
     </div>

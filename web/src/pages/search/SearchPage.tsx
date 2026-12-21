@@ -5,8 +5,8 @@
  *   /?q=holz UND brandschutz&art=dateien,normen&typ=pdf,word&projekt=<id>&jahr=2023&sort=neu&ansicht=liste&doc=<id>
  *
  * The search field, the Karten/Liste switch and the filter pills are in the shell (shell/SearchBar.tsx), on every
- * page, as are the tabs (Alle, KI-Antwort, Dateien …). This page shows the results as cards (board "Karten") or as a list, with norms and projects among the files,
- * and the opened file on the right. A question gets an answer from the AI above them (AnswerCard.tsx), if the office
+ * page. This page shows tabs (Alle, KI-Antwort, Dateien …) and under them the results as cards (board "Karten") or as
+ * a list, with norms and projects among the files, and the opened file on the right. A question gets an answer from the AI above them (AnswerCard.tsx), if the office
  * uses that: short on Alle, in full with follow-up questions on the tab KI-Antwort (tab=ki).
  */
 import { Menu } from '@mantine/core';
@@ -14,16 +14,18 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
 import { useFeatures } from '../../features';
-import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
+import { ApiError, dataSearch, overview, search, type DataGroup, type Overview, type SearchHit, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { useAnswer } from './ai';
 import { AnswerCard, AnswerPreview, type OpenSource } from './AnswerCard';
 import { DocumentViewer } from './DocumentViewer';
-import { artCounts, setAiTab, setArtCounts } from './counts';
-import { artNorms, artProjects, extensionsFor, fileExtensions, readFilters } from './filters';
+import { artCounts } from './counts';
+import { DataGroups } from './DataGroups';
+import { artNorms, artProjects, dataKinds, extensionsFor, fileExtensions, readFilters, wantsData } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { ResultCards } from './ResultCards';
 import { ResultsTable } from './ResultsTable';
+import { ResultTabs } from './ResultTabs';
 import { SourcePanel } from './SourcePanel';
 
 export const PAGE_SIZE = 20;
@@ -87,13 +89,17 @@ export function SearchPage() {
     setParams(next);
   }
 
+  // Result groups from public data (board "Idee 17"). All of them, for the tabs and the tab Alle; a chosen part has its own, longer list.
+  const allGroups = useDataGroups(q, '*');
+  const partGroups = useDataGroups(q, dataKinds(filters).join(','));
+  const groups = !wantsData(filters) ? [] : filters.art === null ? allGroups : partGroups;
+
   const typesKey = extensions.join(',');
   const quelleKey = quelle.join(',');
   useEffect(() => {
     if (!q.trim()) {
       setResult(null);
       setFailure(null);
-      setArtCounts(null);
       return;
     }
     const ctrl = new AbortController();
@@ -105,7 +111,6 @@ export function SearchPage() {
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
-        setArtCounts(artCounts(r));
         setMore([]);
         setNextOffset(shownRef.current);
       })
@@ -117,10 +122,6 @@ export function SearchPage() {
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
   }, [q, typesKey, quelleKey, jahr, projekt, sort, ausschluss, ordner, unterordner]);
-  useEffect(() => () => {
-    setArtCounts(null); // leaving the page: no counts and no AI tab
-    setAiTab(false);
-  }, []);
 
   function loadMore() {
     setLoadingMore(true);
@@ -149,7 +150,6 @@ export function SearchPage() {
   const ai = useAnswer({ q: q.trim(), projekt, typ: extensionsFor(types), quelle, jahr, ordner, unterordner, normen: types.length > 0 ? 'aus' : null },
     canAsk && result.question === true && q.trim().endsWith('?'));
   const showAiTab = canAsk && !ai.empty && q.trim() !== '*';
-  useEffect(() => setAiTab(showAiTab), [showAiTab]);
   const onAll = !aiTab && filters.art === null && normen !== 'nur'; // the tab Alle
   const [hideAnswer, setHideAnswer] = useState(false);
   const [openSource, setOpenSource] = useState<OpenSource | null>(null);
@@ -267,8 +267,10 @@ export function SearchPage() {
 
       {result && (
         <div className="search-body">
+          <div className="results-col">
+          <ResultTabs filters={filters} counts={artCounts(result)} data={allGroups} ai={showAiTab} onAi={aiTab} onChange={update} />
           {aiTab ? (
-            <div className="results-col answer-col">
+            <div className="answer-col">
               {canAsk && ai.answer ? (
                 <AnswerCard key={ai.answer.question} answer={ai.answer} turns={ai.turns} open={source} onAsk={ai.askMore} onOpen={openPlace} />
               ) : (
@@ -283,12 +285,14 @@ export function SearchPage() {
               )}
             </div>
           ) : (
-          <div className="results-col">
+          <>
           {canAsk && onAll && ai.answer && !hideAnswer && (
             <AnswerPreview answer={ai.answer} talk={ai.turns.length} open={source} onOpen={openPlace}
               onHide={() => setHideAnswer(true)} onMore={() => update({ tab: 'ki', doc: null, seite: null })} />
           )}
           {metaRow}
+          {/* No file found but public data was: show only the data groups, not a "nicht gefunden" card above them. */}
+          {(hits.length > 0 || norms.length > 0 || projects.length > 0 || result.error !== null || groups.length === 0) && (
           <section className={view === 'liste' ? 'planliste-wrap' : 'cards-wrap'} aria-label="Treffer">
             {result.error ? (
               <div className="notice" role="alert">
@@ -341,12 +345,15 @@ export function SearchPage() {
               </>
             )}
           </section>
+          )}
           {normen !== 'nur' && (
             <HiddenNote hidden={result.hidden ?? 0} by={result.hidden_by ?? []} showing={ausschluss === 'aus'}
               onShow={() => update({ ausschluss: 'aus' })} onHide={() => update({ ausschluss: null })} />
           )}
-          </div>
+          <DataGroups groups={groups} onOnly={(key) => update({ art: key, normen: null })} />
+          </>
           )}
+          </div>
 
           {source !== null && (
             <aside className="aside panel-dock">
@@ -363,6 +370,22 @@ export function SearchPage() {
       )}
     </>
   );
+}
+
+/** Public data that fits the search: all parts ("*") or some (keys with commas), none for "". If it fails, the files still show. */
+function useDataGroups(q: string, parts: string): DataGroup[] {
+  const [groups, setGroups] = useState<DataGroup[]>([]);
+  useEffect(() => {
+    if (!q.trim() || !parts) {
+      setGroups([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    dataSearch(q, parts === '*' ? [] : parts.split(','), ctrl.signal)
+      .then((r) => setGroups(r.groups), () => !ctrl.signal.aborted && setGroups([]));
+    return () => ctrl.abort();
+  }, [q, parts]);
+  return groups;
 }
 
 /**

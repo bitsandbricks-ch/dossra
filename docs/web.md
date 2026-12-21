@@ -90,7 +90,7 @@ when a filter is applied; "Filter zurücksetzen" clears them all.
 
 | Pill | Address | Sent to `/api/search` as | Choices from |
 | --- | --- | --- | --- |
-| Art (with results: the tabs in `ResultTabs.tsx`, one kind each) | `art=dateien,normen,3d,bilder,projekte,plaene` (all ticked = no `art`) | `typ` = the endings of the ticked file kinds, together with Dateityp; Normen and Projekte only show or hide those cards | fixed list (`ART_KINDS`), counts from `ext_counts`, the norms and `projects` of the answer |
+| Art (with results: the tabs above them, `ResultTabs.tsx`, one kind each) | `art=dateien,normen,3d,bilder,projekte,plaene` (all ticked = no `art`) | `typ` = the endings of the ticked file kinds, together with Dateityp; Normen and Projekte only show or hide those cards | fixed list (`ART_KINDS`) and the public data parts that are on (`kinds`); the tabs take their counts from `ext_counts`, the norms and `projects` of the answer |
 | Projekt | `projekt=<id>` | `projekt` | `/api/search/options` (`projects`, active first; search box from 9 projects) |
 | Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | fixed list; with a type on, norm rows and project cards are hidden (they are not files of that type) |
 | Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` (`sources`); hidden with only one source |

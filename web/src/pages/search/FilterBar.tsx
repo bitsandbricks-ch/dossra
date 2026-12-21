@@ -18,11 +18,9 @@ import { ART_KINDS, TYPE_FILTERS, type Filters } from './filters';
 /** More projects than this: the menu gets a search box. */
 const PROJECT_SEARCH_FROM = 8;
 
-export function FilterBar({ filters, options, onChange, counts, withArt = true }: {
+export function FilterBar({ filters, options, onChange, withArt = true }: {
   filters: Filters;
   options: SearchOptions | null;
-  /** Results per Art kind in the current answer, for the Art menu. */
-  counts?: Record<string, number> | null;
   /** False on the search page, where the tabs (ResultTabs.tsx) choose the Art. */
   withArt?: boolean;
   /** Changed values only; null removes a filter. */
@@ -56,7 +54,7 @@ export function FilterBar({ filters, options, onChange, counts, withArt = true }
         </>
       )}
       {withArt && (
-        <ArtMenu value={filters.art} legacyNorms={filters.normen} counts={counts ?? null}
+        <ArtMenu value={filters.art} legacyNorms={filters.normen} data={options?.kinds ?? []}
           onApply={(art) => onChange({ art, normen: null })} />
       )}
 
@@ -183,24 +181,27 @@ function ProjectMenu({ value, label, projects, labels, onChange }: {
  * Art: tick kinds, then "Anwenden" (board "Karten"). Counts are the results of each kind in the current answer.
  * All ticked is the same as no filter.
  */
-function ArtMenu({ value, legacyNorms, counts, onApply }: {
+function ArtMenu({ value, legacyNorms, data, onApply }: {
   value: string[] | null;
+  /** Public data parts with their own search that are on (board "Idee 17"), listed below the file kinds. */
+  data: { key: string; name: string }[];
   /** An older address with normen=aus or nur and no art: shown as the matching ticks. */
   legacyNorms: Filters['normen'];
-  counts: Record<string, number> | null;
   onApply: (art: string[] | null) => void;
 }) {
   // System › Funktionen: no Normen or Projekte kind when that area is off; Projekte takes the office's name.
   const { areas, labels: names } = useFeatures();
-  const kinds = ART_KINDS.filter((k) => (k.key !== 'normen' || areas.norms) && (k.key !== 'projekte' || areas.projects))
+  const fileKinds = ART_KINDS.filter((k) => (k.key !== 'normen' || areas.norms) && (k.key !== 'projekte' || areas.projects))
     .map((k) => (k.key === 'projekte' ? { ...k, label: names.projects } : k));
+  const kinds: { key: string; label: string; hint?: string; data?: boolean }[] = [
+    ...fileKinds, ...data.map((d) => ({ key: d.key, label: d.name, data: true }))];
   const all = kinds.map((k) => k.key);
   const current = value ?? (legacyNorms === 'aus' ? all.filter((k) => k !== 'normen') : legacyNorms === 'nur' ? ['normen'] : all);
   const [opened, setOpened] = useState(false);
   const [draft, setDraft] = useState<string[]>(current);
   const [find, setFind] = useState('');
-  const applied = current.length < all.length;
-  const labels = kinds.filter((k) => current.includes(k.key)).map((k) => k.label.replace('3D-Modelle', '3D').replace(/en$/, ''));
+  const applied = all.some((k) => !current.includes(k));
+  const labels = kinds.filter((k) => current.includes(k.key)).map((k) => (k.data ? k.label : k.label.replace('3D-Modelle', '3D').replace(/en$/, '')));
   const shown = kinds.filter((k) => k.label.toLowerCase().includes(find.trim().toLowerCase()));
   const open = (o: boolean) => {
     if (o) {
@@ -224,16 +225,18 @@ function ArtMenu({ value, legacyNorms, counts, onApply }: {
             onChange={(e) => setFind(e.currentTarget.value)} />
         </div>
         <div style={{ padding: '2px 4px' }}>
-          {shown.map((k) => (
-            <label key={k.key} className="art-row">
+          {shown.map((k, i) => (
+            <div key={k.key}>
+            {k.data && !shown[i - 1]?.data && <div className="art-group">Daten aus Bund und Kantonen</div>}
+            <label className="art-row">
               <Checkbox size="sm" checked={draft.includes(k.key)} aria-label={k.label}
                 onChange={() => setDraft((d) => (d.includes(k.key) ? d.filter((x) => x !== k.key) : [...d, k.key]))} />
               <span style={{ flex: 1 }}>
                 {k.label}
                 {k.hint && <span className="art-hint">{k.hint}</span>}
               </span>
-              {counts && <span className="art-count">{counts[k.key] ?? 0}</span>}
             </label>
+            </div>
           ))}
         </div>
         <div className="art-foot">
@@ -242,7 +245,7 @@ function ArtMenu({ value, legacyNorms, counts, onApply }: {
           <span style={{ flex: 1 }} />
           <button type="button" className="primary-button" disabled={draft.length === 0}
             onClick={() => {
-              onApply(draft.length === all.length ? null : ART_KINDS.map((k) => k.key).filter((k) => draft.includes(k)));
+              onApply(all.every((k) => draft.includes(k)) ? null : all.filter((k) => draft.includes(k)));
               setOpened(false);
             }}>
             Anwenden
