@@ -30,6 +30,8 @@
 .file-page .muted { font-size: 13px; color: var(--d-muted); }
 
 /* Left card: search in the file */
+.not-searchable { font-size: 13px; line-height: 1.5; color: var(--d-muted); background: var(--f-line-soft); border-radius: 10px; padding: 12px 14px; }
+.not-searchable b { color: #27272a; font-weight: 600; }
 .file-search { flex: 0 1 280px; min-width: 240px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .file-search form { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--d-planblau); border-radius: 8px; padding: 7px 10px; color: var(--d-planblau); }
 .file-search input { flex: 1; min-width: 0; border: 0; padding: 0; font: inherit; font-size: 15px; font-weight: 600; background: transparent; color: var(--d-ink); }

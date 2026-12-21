@@ -21,6 +21,8 @@ export interface FileDetails {
   status: string;
   /** Why a file could not be read (German), or null. */
   note: string | null;
+  /** True once Dossra has read text from the file; otherwise the search in the file is hidden. */
+  searchable: boolean;
   /** The text came from OCR (a scan). */
   ocr: boolean;
   page_count: number;

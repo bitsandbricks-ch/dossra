@@ -172,35 +172,43 @@ export function FilePage() {
         {!isMedia && (
           <aside className="file-search" aria-label="In der Datei suchen">
             <div className="file-label">In der Datei suchen</div>
-            <form role="search" onSubmit={submit}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-4-4" />
-              </svg>
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Wort in der Datei" aria-label="Wort in der Datei" />
-            </form>
-            {result && (
-              <div className="find-count">
-                <span aria-live="polite">{counter}</span>
-                <span className="arrows">
-                  <button type="button" aria-label="Vorherige Stelle" onClick={() => step(-1)} disabled={!hits.length && !usePdfFind}>↑</button>
-                  <button type="button" aria-label="Nächste Stelle" onClick={() => step(1)} disabled={!hits.length && !usePdfFind}>↓</button>
-                </span>
-              </div>
-            )}
-            {result && hits.length === 0 && <div className="empty">In dieser Datei nicht gefunden.</div>}
-            {hits.length > 0 && (
-              <div className="hit-list">
-                {hits.map((h, i) => (
-                  <button key={h.no} type="button" className={h.no === currentHitPage ? 'on' : undefined} onClick={() => openHit(i)}
-                    aria-current={h.no === currentHitPage ? 'true' : undefined}>
-                    <span className="pg">{/^\d+$/.test(h.label) ? `S. ${h.label}` : h.label}</span>
-                    <span className="tx">
-                      {snippetParts(h.snippet).map((p, j) => (p.hit ? <b key={j}>{p.text}</b> : <span key={j}>{p.text}</span>))}
-                      {h.count > 1 && <span style={{ color: 'var(--d-faint)' }}> ({h.count}×)</span>}
-                    </span>
-                  </button>
-                ))}
+            {file.searchable ? (
+              <>
+              <form role="search" onSubmit={submit}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-4-4" />
+                </svg>
+                <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Wort in der Datei" aria-label="Wort in der Datei" />
+              </form>
+              {result && (
+                <div className="find-count">
+                  <span aria-live="polite">{counter}</span>
+                  <span className="arrows">
+                    <button type="button" aria-label="Vorherige Stelle" onClick={() => step(-1)} disabled={!hits.length && !usePdfFind}>↑</button>
+                    <button type="button" aria-label="Nächste Stelle" onClick={() => step(1)} disabled={!hits.length && !usePdfFind}>↓</button>
+                  </span>
+                </div>
+              )}
+              {result && hits.length === 0 && <div className="empty">In dieser Datei nicht gefunden.</div>}
+              {hits.length > 0 && (
+                <div className="hit-list">
+                  {hits.map((h, i) => (
+                    <button key={h.no} type="button" className={h.no === currentHitPage ? 'on' : undefined} onClick={() => openHit(i)}
+                      aria-current={h.no === currentHitPage ? 'true' : undefined}>
+                      <span className="pg">{/^\d+$/.test(h.label) ? `S. ${h.label}` : h.label}</span>
+                      <span className="tx">
+                        {snippetParts(h.snippet).map((p, j) => (p.hit ? <b key={j}>{p.text}</b> : <span key={j}>{p.text}</span>))}
+                        {h.count > 1 && <span style={{ color: 'var(--d-faint)' }}> ({h.count}×)</span>}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              </>
+            ) : (
+              <div className="not-searchable" role="status">
+                <b>{notSearchable(file).title}</b> {notSearchable(file).text}
               </div>
             )}
             {outline.length > 0 && (
@@ -361,6 +369,14 @@ function ElementInfo({ info }: { info: IfcElementInfo }) {
       {info.sets.length === 0 && <div className="muted">Keine Eigenschaften hinterlegt.</div>}
     </div>
   );
+}
+
+/** Why the search in the file is not offered yet, by reading status (German, for the office). */
+export function notSearchable(f: FileDetails): { title: string; text: string } {
+  if (f.status === 'error') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dossra konnte die Datei nicht lesen.' };
+  if (f.status === 'skipped') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dossra liest diesen Dateityp nicht.' };
+  if (f.status !== 'indexed') return { title: 'Im Text noch nicht durchsucht.', text: 'Dossra liest die Datei noch. Die Suche in der Datei kommt, sobald der Text gelesen ist.' };
+  return { title: 'Kein Text gefunden.', text: 'Die Datei hat keine Textebene, und die Texterkennung hat darin nichts gelesen.' };
 }
 
 function viewLabel(f: FileDetails, showText: boolean): string {

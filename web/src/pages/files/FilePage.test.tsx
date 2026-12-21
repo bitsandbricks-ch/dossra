@@ -60,7 +60,7 @@ const DETAILS = {
   path: 'Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf', folder: 'Projekte/2401_Muster/04_Ausfuehrung',
   source: { id: 's1', name: 'NAS', provider: 'smb.share' }, open_url: 'smb://nas/Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf',
   project: { id: 'p1', number: '2401', name: 'Wohnhaus Muster', phase: 'Ausführung' },
-  status: 'indexed', note: null, ocr: true, page_count: 18, indexed_at: '2026-12-21T10:00:00Z',
+  status: 'indexed', note: null, ocr: true, page_count: 18, searchable: true, indexed_at: '2026-12-21T10:00:00Z',
   preview: { kind: 'pdf', source: 'original', ready: true },
 };
 const SEARCH = {
@@ -261,6 +261,23 @@ test('images and videos get a viewer, not the search in the file', async () => {
   expect(video).toHaveAttribute('controls');
   expect(screen.queryByRole('search')).not.toBeInTheDocument();
   expect(screen.getByText('Video')).toBeInTheDocument();
+});
+
+test('a PDF without read text shows why instead of a search that finds nothing', async () => {
+  mockFetch({
+    '/api/files/p1': { ...DETAILS, id: 'p1', status: 'pending', ocr: false, page_count: null, searchable: false },
+    '/api/files/p2': { ...DETAILS, id: 'p2', status: 'indexed', ocr: false, searchable: false },
+  });
+  renderAt('/dateien/p1?q=holz');
+  expect(await screen.findByText('Im Text noch nicht durchsucht.')).toBeInTheDocument();
+  expect(screen.queryByRole('search')).not.toBeInTheDocument();
+  expect(screen.queryByText('In dieser Datei nicht gefunden.')).not.toBeInTheDocument();
+  expect(screen.getByTestId('pdf')).toBeInTheDocument(); // the viewer stays
+  cleanup();
+
+  renderAt('/dateien/p2');
+  expect(await screen.findByText('Kein Text gefunden.')).toBeInTheDocument();
+  expect(screen.queryByRole('search')).not.toBeInTheDocument();
 });
 
 test('markTerms and fileHref', () => {

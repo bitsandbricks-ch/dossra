@@ -219,3 +219,19 @@ def test_video_plays_with_range_requests(env):
     assert part.status_code == 206
     assert part.content == whole.content[100:200]
     assert env["as"]("admin_ohne").get(f"/api/files/{env['video']}/preview").status_code == 404
+
+
+def test_searchable_only_once_text_was_read(env):
+    from sqlalchemy import update
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document, DocumentPage
+
+    c = env["as"]("mit")
+    assert c.get(f"/api/files/{env['konzept']}").json()["searchable"] is True
+    with session_scope() as s:  # a scan whose OCR read nothing
+        s.execute(update(DocumentPage).where(DocumentPage.document_id == env["konzept"]).values(text="  "))
+    assert c.get(f"/api/files/{env['konzept']}").json()["searchable"] is False
+    with session_scope() as s:  # not read yet
+        s.execute(update(Document).where(Document.id == env["bericht"]).values(status="pending"))
+    assert c.get(f"/api/files/{env['bericht']}").json()["searchable"] is False

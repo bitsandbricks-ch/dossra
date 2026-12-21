@@ -14,6 +14,10 @@ Design: board "Dateiansicht mit Viewer" on the Dossra mock canvas.
 | Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images in a viewer (fitted, click or + to zoom). Videos (mp4, m4v, mov, webm) in the browser's player. Images and videos have no search card: the viewer gets the room. IFC models in 3D (see below), with a switch to the text Dossra read. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
 | Right | type and pages, size, the element clicked in the 3D view with its property sets, changed, read on, project phase, text layer (original or OCR), the full path, download, the project link |
 
+The search card only shows once Dossra has read text from the file (`searchable` in the details). Before that, or
+when a scan had no text for OCR to read, the card says why ("Im Text noch nicht durchsucht.", "Kein Text gefunden.",
+"Nicht durchsuchbar.") instead of a search that can only find nothing.
+
 Search inside the file runs on the server over the text Dossra read (`document_page`), so it also finds words in scans
 that only have OCR text and no text layer in the PDF. pdf.js then marks the same words in the pages. When pdf.js finds
 nothing (a scan), the up and down buttons step through the pages from the server's list instead.
