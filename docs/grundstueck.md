@@ -5,6 +5,10 @@ public sources say about the project's parcel: a map, parcel and zone, an ÖREB 
 PDF, building and surroundings, and links to building data. It is a research aid, not a compliance check: every
 section names its source and date, and anything nobody found says **"nicht gefunden"**.
 
+Only project types with the Grundstück part (Architektur, Ingenieur, Immobilien) have this tab, fetch data and
+are found by the search fields below. An ended module keeps the stored data readable and fetches nothing new. See
+[project-types.md](project-types.md).
+
 ## How it works
 
 ```

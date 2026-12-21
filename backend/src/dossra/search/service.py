@@ -40,6 +40,8 @@ class Hit:
     places: int = 1
     words_found: int = 0
     words: int = 0
+    # `score` is the relevance 0-1000 (see TIERS); `bm25` is the search engine's own score, used to break ties.
+    bm25: float = 0.0
 
 
 @dataclass
@@ -66,14 +68,51 @@ def word_keys(terms: list[Term]) -> list[str]:
     keys = []
     for t in terms:
         w = fold(t.text).lower().replace("*", "").strip()
-        if w:
-            keys.append(w[: max(4, len(w) - 3)])
+        if w:  # a phrase ("TEST 901") stays whole
+            keys.append(w if " " in w else w[: max(4, len(w) - 3)])
     return list(dict.fromkeys(keys))
 
 
-def _words_in(doc: tantivy.Document, keys: list[str]) -> set[int]:
-    text_ = fold(" ".join(str(_first(doc, f, "")) for f in ("title", "name", "path", "content"))).lower()
-    return {i for i, k in enumerate(keys) if k in text_}
+# Relevance 0-1000 (Mike): where a search word is found counts most, then how often. Per word: in the text
+# 500 + up to 150 for more places, in the file name or title 200 + up to 50, in the folder path 80 + up to 20.
+# A file's score is the average over the search words. So a word in the text always beats one only in the name,
+# and one in the name always beats one only in the path; finding all words beats finding some.
+TIERS = (("content", 500, 150), ("name", 200, 50), ("path", 80, 20))
+OFTEN = 10  # this many places earn the full extra points
+
+
+def _counts(doc: tantivy.Document, keys: list[str]) -> dict[str, list[int]]:
+    """How often each search word occurs in this index entry's text, file name (and title) and folder path."""
+    texts = {
+        "content": _plain(str(_first(doc, "content", ""))),
+        "name": _plain(f"{_first(doc, 'title', '')} {_first(doc, 'name', '')}"),
+        "path": _plain(str(_first(doc, "path", ""))),
+    }
+    return {f: [t.count(k) for k in keys] for f, t in texts.items()}
+
+
+def _plain(text_: str) -> str:
+    """Folded, lowercase, with _ - . / as spaces, so "TEST 901" is found in TEST_901_Brandschutz.pdf."""
+    return re.sub(r"[_\-./\\\s]+", " ", fold(text_).lower())
+
+
+def _add(total: dict[str, list[int]], more: dict[str, list[int]]) -> None:
+    """Another page of the same file: text places add up; name and path are the same on every page."""
+    total["content"] = [a + b for a, b in zip(total["content"], more["content"], strict=True)]
+
+
+def relevance(counts: dict[str, list[int]]) -> int:
+    """0-1000 from the counts of _counts() (see TIERS)."""
+    words = len(counts["content"])
+    if not words:
+        return 0
+    total = 0.0
+    for i in range(words):
+        for f, base, extra in TIERS:
+            n = counts[f][i]
+            if n:
+                total += base + extra * min(n, OFTEN) / OFTEN
+    return round(total / words)
 
 
 def _first(doc: tantivy.Document, f: str, default=None):
@@ -192,7 +231,7 @@ class Searcher:
         else:
             res = searcher.search(file_q, MAX_PAGE_HITS, count=True)
         grouped: dict[str, Hit] = {}
-        found: dict[str, set[int]] = {}
+        found: dict[str, dict[str, list[int]]] = {}
         order: list[str] = []
         keys = [] if star_only else word_keys(terms)
         for score, addr in res.hits:
@@ -203,26 +242,28 @@ class Searcher:
                 grouped[did].places += 1
                 if label and len(grouped[did].pages) < 8:
                     grouped[did].pages.append(label)
-                if len(found[did]) < len(keys):
-                    found[did] |= _words_in(d, keys)
+                _add(found[did], _counts(d, keys))
                 continue
             order.append(did)
             grouped[did] = self._hit(d, score, snip, terms, label)
-            found[did] = _words_in(d, keys)
+            found[did] = _counts(d, keys)
         ext_counts: dict[str, int] = {}
         project_counts: dict[str, int] = {}
         for did in order:
             h = grouped[did]
-            h.words, h.words_found = len(keys), len(found[did])
+            c = found[did]
+            h.words = len(keys)
+            h.words_found = sum(1 for i in range(len(keys)) if any(c[f][i] for f in c))
+            h.bm25, h.score = h.score, relevance(c)
             ext_counts[h.ext] = ext_counts.get(h.ext, 0) + 1
             for n in h.projects:
                 project_counts[n] = project_counts.get(n, 0) + 1
         if ext_filter:
             # The Art menu shows what each kind would add, so count without the type filter.
             ext_counts = self._ext_counts(searcher, tantivy.Query.boolean_query(filters + [is_file]))
-        # Files whose text was searched come first; files found only by name or folder follow, each by score.
+        # Best relevance first (text, then name, then path; more places count); the search engine's own score breaks ties.
         if not newest_first:
-            order.sort(key=lambda i: not grouped[i].has_text)
+            order.sort(key=lambda i: (-grouped[i].score, -grouped[i].bm25))
         page_ids = order[offset:offset + limit]
 
         norms: list[Hit] = []
@@ -234,7 +275,10 @@ class Searcher:
                 (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "norm"))])
             for score, addr in searcher.search(norm_q, 4).hits:
                 d = searcher.doc(addr)
-                norms.append(self._hit(d, score, None, terms, ""))
+                n = self._hit(d, score, None, terms, "")
+                n.bm25, n.score = n.score, relevance(_counts(d, word_keys(terms)))
+                norms.append(n)
+            norms.sort(key=lambda n: (-n.score, -n.bm25))
         return SearchResult(q, len(order), res.count or 0, [grouped[i] for i in page_ids], norms,
                             int((time.monotonic() - t0) * 1000), ext_counts=ext_counts,
                             project_counts=project_counts, hidden=hidden, hidden_by=hidden_by)

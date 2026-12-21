@@ -94,7 +94,7 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
             "folder": d.rel_path.rsplit("/", 1)[0] if "/" in d.rel_path else "", "source": sources.get(d.source_id),
             "open_url": d.open_url, "snippet": h.snippet, "page": h.page_label or None, "pages": h.pages,
             "modified": d.mtime.isoformat(), "size": d.size, "ocr": d.ocr_used,
-            "text_searched": h.has_text, "text_note": None if h.has_text else _text_note(d), "score": round(h.score, 4),
+            "text_searched": h.has_text, "text_note": None if h.has_text else _text_note(d), "score": h.score,
             "places": h.places, "words_found": h.words_found, "words": h.words,
             "project": {"id": str(pr.id), "number": pr.number, "name": pr.name, "phase": pr.phase} if pr else None,
         })
@@ -104,7 +104,7 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
     if norm_ids:
         by_id = {n.id: n for n in s.scalars(select(Norm).where(Norm.id.in_(norm_ids)))}
         scores = {uuid.UUID(n.doc_id): n.score for n in r.norms}
-        norms = [{**_norm_card(by_id[i]), "score": round(scores[i], 4)} for i in norm_ids if i in by_id]
+        norms = [{**_norm_card(by_id[i]), "score": scores[i]} for i in norm_ids if i in by_id]
     return {"query": q, "documents": r.total_documents, "pages": r.total_pages, "took_ms": r.took_ms, "error": r.error,
             "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit, "ext_counts": r.ext_counts,
             "projects": _project_cards(projects, r.project_counts), "hidden": r.hidden, "hidden_by": r.hidden_by}
