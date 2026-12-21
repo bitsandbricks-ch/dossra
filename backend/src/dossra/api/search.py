@@ -37,7 +37,7 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
 @router.get("/search")
 def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
            quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
-           offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=100),
+           offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
            s: Session = DB, p: Principal = Depends(principal)) -> dict:
     numbers = None
     scope = None

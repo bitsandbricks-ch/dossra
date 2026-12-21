@@ -37,6 +37,8 @@ a:hover { color: var(--d-planblau-hover); }
 .op { font-family: var(--bnb-font-mono); color: var(--d-planblau); font-weight: 500; }
 mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; padding: 0 2px; }
 :focus-visible { outline: 2px solid var(--d-planblau); outline-offset: 2px; }
+.link-reset { all: unset; cursor: pointer; }
+.link-reset:focus-visible { outline: 2px solid var(--d-planblau); outline-offset: 2px; border-radius: 4px; }
 @media (prefers-reduced-motion: no-preference) { .fade { animation: d-fade 0.18s ease-out; } }
 @keyframes d-fade { from { opacity: 0; } to { opacity: 1; } }
 
@@ -108,7 +110,7 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .planliste td { padding: 15px 10px; vertical-align: top; }
 .planliste tbody tr { border-bottom: 1px solid var(--d-line-soft); cursor: pointer; transition: background 0.15s; }
 .planliste tbody tr:last-child { border-bottom: 0; }
-.planliste tbody tr:hover { background: #fafafb; }
+.planliste tbody tr:hover, .planliste tbody tr:focus-within { background: #fafafb; }
 .planliste tbody tr.selected { background: var(--d-waldgruen-tint); box-shadow: inset 3px 0 0 var(--d-waldgruen); }
 .planliste .doc-name { font-weight: 600; }
 .planliste tbody tr.norm-row, .planliste tbody tr.norm-row:hover { cursor: default; background: #fafbfd; }

@@ -7,7 +7,7 @@
  * The search field is a normal 16 px input in a card; results come as one list with matching norms
  * first; the opened document sits on the right.
  */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
 import { ApiError, overview, search, searchOptions, type Overview, type SearchHit, type SearchOptions, type SearchResult } from '../../api';
@@ -19,6 +19,15 @@ import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { ResultsTable } from './ResultsTable';
 
 export const PAGE_SIZE = 20;
+/** The most results the address can ask for at once ("anzahl"); the server allows up to 1000. */
+export const MAX_SHOWN = 1000;
+
+/** How many results the address asks to show: whole pages of 20, at least one page. */
+function shownFrom(params: URLSearchParams): number {
+  const n = Number(params.get('anzahl'));
+  if (!Number.isFinite(n) || n <= PAGE_SIZE) return PAGE_SIZE;
+  return Math.min(MAX_SHOWN, Math.ceil(n / PAGE_SIZE) * PAGE_SIZE);
+}
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -27,6 +36,10 @@ export function SearchPage() {
   const { projekt, typ: types, quelle, jahr, normen } = filters;
   const docId = params.get('doc');
   const pageNo = params.get('seite') ? Number(params.get('seite')) : null;
+  // "anzahl" keeps how many results were loaded, so going back to the list keeps your place.
+  const shown = shownFrom(params);
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
 
   const [draft, setDraft] = useState(q);
   const [result, setResult] = useState<SearchResult | null>(null);
@@ -49,7 +62,10 @@ export function SearchPage() {
   // Keep the field in step when the address changes (back button, ⌘K).
   useEffect(() => setDraft(q), [q]);
 
-  /** Change some address values; null removes one. Every new search starts at the first result. */
+  /**
+   * Change some address values; null removes one. A new search or filter starts at the first
+   * results again; opening a file (doc, seite) keeps what was loaded.
+   */
   function update(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
@@ -57,6 +73,7 @@ export function SearchPage() {
       else next.set(k, v);
     }
     next.delete('offset'); // older addresses had pages; results now grow in place
+    if (Object.keys(changes).some((k) => k !== 'doc' && k !== 'seite')) next.delete('anzahl');
     setParams(next);
   }
 
@@ -73,12 +90,12 @@ export function SearchPage() {
     setFailure(null);
     search({
       q, typ: extensionsFor(typesKey ? typesKey.split(',') : []), projekt, quelle: quelleKey ? quelleKey.split(',') : [],
-      jahr, offset: 0, limit: PAGE_SIZE,
+      jahr, offset: 0, limit: shownRef.current,
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
         setMore([]);
-        setNextOffset(PAGE_SIZE);
+        setNextOffset(shownRef.current);
       })
       .catch((e) => {
         if (ctrl.signal.aborted) return;
@@ -99,7 +116,11 @@ export function SearchPage() {
           const seen = new Set([...(result?.hits ?? []), ...m].map((h) => h.id));
           return [...m, ...r.hits.filter((h) => !seen.has(h.id))];
         });
-        setNextOffset((o) => o + PAGE_SIZE);
+        setNextOffset(nextOffset + PAGE_SIZE);
+        // Remember the new count without a new history entry, so Back still leaves the search.
+        const next = new URLSearchParams(params);
+        next.set('anzahl', String(nextOffset + PAGE_SIZE));
+        setParams(next, { replace: true });
       })
       .catch((e) => setFailure(e instanceof ApiError ? e.message : 'Der Server ist nicht erreichbar.'))
       .finally(() => setLoadingMore(false));
@@ -256,7 +277,7 @@ function StartView({ onProject, onExample }: { onProject: (id: string) => void; 
               <tr key={p.id} onClick={() => onProject(p.id)}>
                 <td className="pnr">{p.number}</td>
                 <td>
-                  <button type="button" onClick={(e) => { e.stopPropagation(); onProject(p.id); }} style={{ all: 'unset', cursor: 'pointer' }}>
+                  <button type="button" onClick={(e) => { e.stopPropagation(); onProject(p.id); }} className="link-reset">
                     {p.name}
                   </button>
                 </td>
