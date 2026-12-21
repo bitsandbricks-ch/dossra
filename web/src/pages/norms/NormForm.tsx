@@ -1,6 +1,6 @@
 /**
  * Create or edit a register entry (admins). Sections hold only the section number, a short title and the office's
- * own words: never copy norm text in here (SIA licence).
+ * own words: never copy norm text in here. Full text comes only through "Volltext im Index" (docs/grundlagen.md).
  */
 import { Checkbox, Modal, Select, Textarea, TextInput } from '@mantine/core';
 import { useState, type FormEvent } from 'react';
@@ -40,6 +40,8 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
   const [fullTextUrl, setFullTextUrl] = useState(norm?.full_text_url ?? '');
   const [filePath, setFilePath] = useState(norm?.file_path ?? '');
   const [deadline, setDeadline] = useState(norm?.deadline ?? '');
+  const [textIndexed, setTextIndexed] = useState(norm?.text_indexed ?? false);
+  const [licenceNote, setLicenceNote] = useState(norm?.licence_note ?? '');
   const [sections, setSections] = useState<NormSection[]>(norm?.sections ?? []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -65,6 +67,8 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
       full_text_url: fullTextUrl.trim() || null,
       file_path: filePath.trim() || null,
       deadline: deadline || null,
+      text_indexed: textIndexed,
+      licence_note: licenceNote.trim() || null,
     };
     try {
       const saved = norm
@@ -105,10 +109,17 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
         onChange={(e) => setKeywords(e.currentTarget.value)} />
       <TextInput label="Link zum Viewer" placeholder="https://…" type="url" value={viewerUrl}
         onChange={(e) => setViewerUrl(e.currentTarget.value)} />
-      <TextInput label="Link zum Volltext" description="Nur frei zugängliche Texte (Fedlex, EUR-Lex, VKF). Bezahlte Normen bleiben Register."
+      <TextInput label="Link zum Volltext" description="Frei zugängliche Texte (Fedlex, EUR-Lex, VKF). Bleibt auch ohne Volltext im Index gespeichert."
         placeholder="https://www.fedlex.admin.ch/…" type="url" value={fullTextUrl} onChange={(e) => setFullTextUrl(e.currentTarget.value)} />
-      <TextInput label="Datei im Büroarchiv" description="Eigene Vorgaben und Verträge: Pfad wie in der Suche" placeholder="_Office/Vorlagen/…"
-        value={filePath} onChange={(e) => setFilePath(e.currentTarget.value)} />
+      <TextInput label="Datei im Büroarchiv" description="Eigene Vorgaben, Verträge und eigene Kopien bezahlter Normen: Pfad wie in der Suche"
+        placeholder="_Office/Vorlagen/…" value={filePath} onChange={(e) => setFilePath(e.currentTarget.value)} />
+      <Checkbox label="Volltext im Index: Text laden und mit Seitenzahl durchsuchbar machen" checked={textIndexed}
+        description="Aus der Datei im Büroarchiv, sonst vom Link. Ausschalten löscht den Text, Link und Datei bleiben."
+        onChange={(e) => setTextIndexed(e.currentTarget.checked)} />
+      {textIndexed && (
+        <Textarea label="Lizenz und Quelle" autosize minRows={2} placeholder="Leer lassen: Dossra schreibt Quelle und Bedingungen selbst"
+          value={licenceNote} onChange={(e) => setLicenceNote(e.currentTarget.value)} />
+      )}
       <Textarea label="Notiz des Büros" autosize minRows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
 
       <div>

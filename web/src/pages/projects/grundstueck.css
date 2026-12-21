@@ -1,0 +1,56 @@
+/*
+ * Grundstück tab (board "Idee 15"). Measurements from the mock: cards radius 12 with #e0e0e4 border,
+ * label/value grid 130px + 1fr at 13.5px, right column 440px, 14px gaps, theme rows divided by #ececef.
+ */
+.gs { display: flex; flex-direction: column; gap: 14px; }
+.gs-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.gs-head h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.gs-nr { font-family: 'Geist Mono', ui-monospace, monospace; color: var(--d-waldgruen); font-size: 18px; }
+.gs-addr { font-size: 13px; color: var(--d-muted); }
+
+.pj-tabs { display: inline-flex; border: 1px solid var(--d-line); border-radius: 8px; overflow: hidden; font-size: 13px; background: #fff; }
+.pj-tabs a { padding: 5px 14px; color: var(--d-muted); text-decoration: none; }
+.pj-tabs a + a { border-left: 1px solid var(--d-line); }
+.pj-tabs a:hover { color: var(--d-ink); }
+.pj-tabs a.active { background: #e8edf4; color: var(--d-planblau); font-weight: 500; }
+
+.gs-cols { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.gs-left { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.gs-right { flex: 0 1 440px; min-width: 300px; display: flex; flex-direction: column; gap: 12px; }
+
+.gs-card { padding: 14px 16px; }
+.gs-title { font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+.gs-grid { display: grid; grid-template-columns: 130px 1fr; gap: 5px 12px; font-size: 13.5px; }
+.gs-key { color: var(--d-faint); }
+.gs-muted { color: var(--d-faint); }
+.gs-source { font-size: 11.5px; color: var(--d-faint); margin-top: 8px; }
+.gs-source .mono, .gs-foot .mono { font-family: 'Geist Mono', ui-monospace, monospace; }
+
+.gs-map-card { padding: 10px; }
+.gs-map { height: 260px; border-radius: 8px; background: #eef1ec; position: relative; overflow: hidden; }
+.gs-map img, .gs-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gs-map img { object-fit: cover; }
+.gs-map-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--d-faint); }
+.gs-map-nr { font-size: 5px; /* map units: metres, about 11px on screen */ font-weight: 600; fill: #234a31; font-family: Geist, system-ui, sans-serif; }
+.gs-map-layers { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
+.gs-map-layers button { font: inherit; font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #fff; border: 1px solid var(--d-line); color: var(--d-muted); cursor: pointer; }
+.gs-map-layers button[aria-pressed='true'] { color: var(--d-planblau); font-weight: 500; }
+.gs-map-credit { position: absolute; left: 8px; bottom: 6px; font-size: 10.5px; color: var(--d-faint); background: rgba(255,255,255,.75); border-radius: 4px; padding: 0 4px; }
+
+.gs-theme { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--d-line-soft); font-size: 13.5px; }
+.gs-theme-name { flex: 1; min-width: 0; }
+.gs-theme-val { font-size: 12.5px; color: var(--d-muted); text-align: right; }
+.gs-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #c8c8cf; }
+.gs-dot.on { background: var(--d-planblau); }
+.gs-pdf { display: flex; gap: 8px; margin-top: 10px; }
+.gs-pdf > :first-child { flex: 1; justify-content: center; }
+
+.gs-bau { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--d-line-soft); font-size: 14px; }
+.gs-bau-icon { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; background: #f3f3f5; display: flex; align-items: center; justify-content: center; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 10px; color: var(--d-muted); }
+.gs-bau-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--d-ink); text-decoration: none; }
+.gs-bau-title:hover { color: var(--d-planblau); text-decoration: underline; }
+.gs-bau-detail { font-size: 12px; color: var(--d-faint); white-space: nowrap; }
+
+.gs-foot { font-size: 12.5px; color: var(--d-muted); }
+.gs-link { border: 0; background: none; padding: 0; font: inherit; color: var(--d-planblau); text-decoration: underline; cursor: pointer; }
+.gs-link:disabled { color: var(--d-faint); cursor: default; text-decoration: none; }

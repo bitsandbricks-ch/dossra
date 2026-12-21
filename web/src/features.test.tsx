@@ -22,7 +22,7 @@ function me(features: Partial<Features>, role = 'admin') {
 const TREUHAND: Features = {
   preset: 'treuhand',
   content: { text: true, ocr: true, photos: false, videos: false, plans: false, music: false },
-  areas: { projects: true, norms: false, questions: true, duplicates: true, notes: true, feed: true },
+  areas: { projects: true, norms: false, parcels: false, questions: true, duplicates: true, notes: true, feed: true },
   labels: { project: 'Mandant', projects: 'Mandanten', new_project: 'Neuer Mandant' },
   setup_done: true,
 };
@@ -108,7 +108,7 @@ describe('System › Funktionen', () => {
     mockFetch({ '/api/auth/me': me({}), '/api/overview': OVERVIEW, '/api/admin/features': { ...TREUHAND, presets: STATE.presets } });
     renderAt(<App />, '/admin/funktionen');
     const preview = await screen.findByRole('region', { name: 'So sieht es dann aus' });
-    expect(preview).toHaveTextContent('Seitenleiste mit Suche, Merkliste und Mandanten.');
+    expect(preview).toHaveTextContent('Seitenleiste mit Suche, Dateien, Merkliste und Mandanten.');
     expect(preview).toHaveTextContent('Normen in der Suche fällt weg.');
     expect(screen.getByRole('radio', { name: /Treuhand und Verwaltung/ })).toHaveAttribute('aria-checked', 'true');
   });

@@ -11,8 +11,10 @@ from datetime import UTC, datetime
 
 import tantivy
 
-from .index import SearchIndex, fold
+from ..modules import exclusions
+from .index import SearchIndex, clean, fold
 from .query import Builder, Node, QueryError, Term, parse, positive_terms
+from .question import any_of
 
 MAX_PAGE_HITS = 1000  # page hits considered per search; grouped into documents
 
@@ -39,6 +41,8 @@ class Hit:
     places: int = 1
     words_found: int = 0
     words: int = 0
+    # `score` is the relevance 0-1000 (see TIERS); `bm25` is the search engine's own score, used to break ties.
+    bm25: float = 0.0
 
 
 @dataclass
@@ -54,6 +58,20 @@ class SearchResult:
     ext_counts: dict[str, int] = field(default_factory=dict)
     # Matching files per project number, over all matches: the project cards among the results.
     project_counts: dict[str, int] = field(default_factory=dict)
+    # Files that match but were hidden by search exclusion rules (System › Ausschlüsse), and the rules that hid them.
+    hidden: int = 0
+    hidden_by: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PageHit:
+    """One page with some of the words, from Searcher.pages()."""
+
+    doc_id: str
+    page: int
+    words_found: int
+    score: float
+    projects: list[str]
 
 
 def word_keys(terms: list[Term]) -> list[str]:
@@ -62,14 +80,51 @@ def word_keys(terms: list[Term]) -> list[str]:
     keys = []
     for t in terms:
         w = fold(t.text).lower().replace("*", "").strip()
-        if w:
-            keys.append(w[: max(4, len(w) - 3)])
+        if w:  # a phrase ("TEST 901") stays whole
+            keys.append(w if " " in w else w[: max(4, len(w) - 3)])
     return list(dict.fromkeys(keys))
 
 
-def _words_in(doc: tantivy.Document, keys: list[str]) -> set[int]:
-    text_ = fold(" ".join(str(_first(doc, f, "")) for f in ("title", "name", "path", "content"))).lower()
-    return {i for i, k in enumerate(keys) if k in text_}
+# Relevance 0-1000 (Mike): where a search word is found counts most, then how often. Per word: in the text
+# 500 + up to 150 for more places, in the file name or title 200 + up to 50, in the folder path 80 + up to 20.
+# A file's score is the average over the search words. So a word in the text always beats one only in the name,
+# and one in the name always beats one only in the path; finding all words beats finding some.
+TIERS = (("content", 500, 150), ("name", 200, 50), ("path", 80, 20))
+OFTEN = 10  # this many places earn the full extra points
+
+
+def _counts(doc: tantivy.Document, keys: list[str]) -> dict[str, list[int]]:
+    """How often each search word occurs in this index entry's text, file name (and title) and folder path."""
+    texts = {
+        "content": _plain(str(_first(doc, "content", ""))),
+        "name": _plain(f"{_first(doc, 'title', '')} {_first(doc, 'name', '')}"),
+        "path": _plain(str(_first(doc, "path", ""))),
+    }
+    return {f: [t.count(k) for k in keys] for f, t in texts.items()}
+
+
+def _plain(text_: str) -> str:
+    """Folded, lowercase, with _ - . / as spaces, so "TEST 901" is found in TEST_901_Brandschutz.pdf."""
+    return re.sub(r"[_\-./\\\s]+", " ", fold(text_).lower())
+
+
+def _add(total: dict[str, list[int]], more: dict[str, list[int]]) -> None:
+    """Another page of the same file: text places add up; name and path are the same on every page."""
+    total["content"] = [a + b for a, b in zip(total["content"], more["content"], strict=True)]
+
+
+def relevance(counts: dict[str, list[int]]) -> int:
+    """0-1000 from the counts of _counts() (see TIERS)."""
+    words = len(counts["content"])
+    if not words:
+        return 0
+    total = 0.0
+    for i in range(words):
+        for f, base, extra in TIERS:
+            n = counts[f][i]
+            if n:
+                total += base + extra * min(n, OFTEN) / OFTEN
+    return round(total / words)
 
 
 def _first(doc: tantivy.Document, f: str, default=None):
@@ -108,9 +163,10 @@ def _fallback_snippet(text_: str, terms: list[Term], n: int = 220) -> str:
 
 
 class Searcher:
-    def __init__(self, index: SearchIndex, project_resolver: Callable[[str], list[str]] | None = None) -> None:
+    def __init__(self, index: SearchIndex, project_resolver: Callable[[str], list[str]] | None = None,
+                 site_resolver: Callable[[str, str], list[str]] | None = None) -> None:
         self.index = index
-        self.builder = Builder(index.index, index.stem, index.exact, project_resolver)
+        self.builder = Builder(index.index, index.stem, index.exact, project_resolver, site_resolver)
 
     def _highlight_query(self, node: Node | None) -> tantivy.Query | None:
         subs = []
@@ -122,20 +178,11 @@ class Searcher:
                 subs.append((tantivy.Occur.Should, tantivy.Query.term_query(self.index.schema, "content", tok)))
         return tantivy.Query.boolean_query(subs) if subs else None
 
-    def search(self, q: str, *, groups: list[str], project_numbers: list[str] | None = None,
-               hidden_projects: list[str] | None = None, ext: list[str] | None = None,
-               sources: list[str] | None = None, year: str | None = None, offset: int = 0,
-               limit: int = 20, with_norms: bool = True, newest_first: bool = False) -> SearchResult:
-        """`sources` (source ids) and `year` ("2023" or "2020-2023", file date) narrow the file hits like `ext`;
-        they do not apply to norms."""
-        t0 = time.monotonic()
-        node = parse(q)
-        if node is None:
-            return SearchResult(q, 0, 0, [], [], 0)
-        try:
-            text_query = self.builder.build(node)
-        except (QueryError, ValueError) as exc:
-            return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
+    def _filters(self, text_query: tantivy.Query, groups: list[str], project_numbers: list[str] | None,
+                 hidden_projects: list[str] | None, sources: list[str] | None, year: str | None, folder: str | None,
+                 subfolders: bool) -> list[tuple[tantivy.Occur, tantivy.Query]]:
+        """What every file hit must fulfil: the words, the person's NAS groups and projects, and the page's filters
+        (without the file type, see _ext_filter). Raises QueryError for a bad year."""
         filters: list[tuple[tantivy.Occur, tantivy.Query]] = [
             (tantivy.Occur.Must, text_query),
             (tantivy.Occur.Must, self.index.visibility_filter(groups)),
@@ -146,16 +193,82 @@ class Searcher:
         if hidden_projects:
             filters.append((tantivy.Occur.MustNot, tantivy.Query.term_set_query(
                 self.index.schema, "project", hidden_projects)))
-        ext_filter = (tantivy.Occur.Must, tantivy.Query.term_set_query(
-            self.index.schema, "ext", [e.lower() for e in ext])) if ext else None
         if sources:
             filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
                 self.index.schema, "source", [x.lower() for x in sources])))
+        if folder and folder.strip("/"):  # the source root needs no filter
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_query(
+                self.index.schema, "folders" if subfolders else "folder", clean(folder).strip("/"))))
         if year:
+            filters.append((tantivy.Occur.Must, self.builder.year_range(year)))
+        return filters
+
+    def _ext_filter(self, ext: list[str] | None) -> tuple[tantivy.Occur, tantivy.Query] | None:
+        if not ext:
+            return None
+        return tantivy.Occur.Must, tantivy.Query.term_set_query(self.index.schema, "ext", [e.lower() for e in ext])
+
+    def pages(self, words: list[str], *, kind: str, groups: list[str], project_numbers: list[str] | None = None,
+              hidden_projects: list[str] | None = None, ext: list[str] | None = None, sources: list[str] | None = None,
+              year: str | None = None, folder: str | None = None, subfolders: bool = True,
+              exclude: list[dict] | None = None, limit: int = 60) -> list[PageHit]:
+        """Single pages that contain any of the words in their text, best first: pages with more of the words, then
+        the search engine's score. For AI answers (modules/ai_answers.py). Same filters as search(); for ``kind``
+        "norm" only the groups apply, as there."""
+        if not words:
+            return []
+        text_query = self.builder.build(any_of(words))
+        is_kind = (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", kind))
+        if kind == "norm":
+            parts = [(tantivy.Occur.Must, text_query), (tantivy.Occur.Must, self.index.visibility_filter(groups))]
+        else:
             try:
-                filters.append((tantivy.Occur.Must, self.builder.year_range(year)))
-            except QueryError as exc:
-                return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
+                parts = self._filters(text_query, groups, project_numbers, hidden_projects, sources, year, folder, subfolders)
+            except QueryError:
+                return []
+            if (ext_filter := self._ext_filter(ext)) is not None:
+                parts.append(ext_filter)
+            parts += [(tantivy.Occur.MustNot, exclusions.query(self.index, r))
+                      for r in exclusions.applying(self.index, exclude or [], words)]
+        searcher = self.index.searcher()
+        keys = word_keys([Term(w, phrase=" " in w) for w in words])
+        out = []
+        for score, addr in searcher.search(tantivy.Query.boolean_query([*parts, is_kind]), limit * 5).hits:
+            d = searcher.doc(addr)
+            counts = _counts(d, keys)
+            if int(_first(d, "page", 0) or 0) <= 0 or not any(counts["content"]):
+                continue  # found by name or folder only: nothing on the page to answer from
+            found = sum(1 for i in range(len(keys)) if any(counts[f][i] for f in counts))
+            out.append(PageHit(_first(d, "doc_id", ""), int(_first(d, "page", 0)), found, float(score),
+                               d.to_dict().get("project", [])))
+        out.sort(key=lambda h: (-h.words_found, -h.score))
+        return out[:limit]
+
+    def search(self, q: str, *, groups: list[str], project_numbers: list[str] | None = None,
+               hidden_projects: list[str] | None = None, ext: list[str] | None = None,
+               sources: list[str] | None = None, year: str | None = None, offset: int = 0,
+               limit: int = 20, with_norms: bool = True, newest_first: bool = False,
+               exclude: list[dict] | None = None, folder: str | None = None, subfolders: bool = True) -> SearchResult:
+        """`sources` (source ids) and `year` ("2023" or "2020-2023", file date) narrow the file hits like `ext`;
+        they do not apply to norms. `exclude` are the search exclusion rules (modules/exclusions.py): those that
+        apply to this search's words are left out of the file hits, and counted in `hidden`. `folder` (a path below
+        the source root, used with one source) keeps only files in that folder, and in its subfolders unless
+        `subfolders` is False; with a folder there are no norms."""
+        t0 = time.monotonic()
+        node = parse(q)
+        if node is None:
+            return SearchResult(q, 0, 0, [], [], 0)
+        try:
+            text_query = self.builder.build(node)
+        except (QueryError, ValueError) as exc:
+            return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
+        try:
+            filters = self._filters(text_query, groups, project_numbers, hidden_projects, sources, year, folder, subfolders)
+        except QueryError as exc:
+            return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
+        if folder and folder.strip("/"):
+            with_norms = False
+        ext_filter = self._ext_filter(ext)
         searcher = self.index.searcher()
         hl = self._highlight_query(node)
         snip = tantivy.SnippetGenerator.create(searcher, hl, self.index.schema, "content") if hl else None
@@ -164,6 +277,20 @@ class Searcher:
         terms = positive_terms(node)
 
         is_file = (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "file"))
+        rules = exclusions.applying(self.index, exclude or [], [t.text for t in terms])
+        hidden, hidden_by = 0, []
+        if rules:
+            # Count what the rules hide (files that match everything else), then leave it out.
+            base = filters + [is_file] + ([ext_filter] if ext_filter else [])
+            seen: set[str] = set()
+            for r in rules:
+                ids = self._doc_ids(searcher, tantivy.Query.boolean_query(
+                    base + [(tantivy.Occur.Must, exclusions.query(self.index, r))]))
+                if ids:
+                    hidden_by.append(exclusions.label(r))
+                    seen |= ids
+            hidden = len(seen)
+            filters += [(tantivy.Occur.MustNot, exclusions.query(self.index, r)) for r in rules]
         file_q = tantivy.Query.boolean_query(filters + [is_file] + ([ext_filter] if ext_filter else []))
         star_only = not q.strip().strip("*").strip()
         if star_only or newest_first:  # "*" alone has nothing to rank by: newest first
@@ -171,7 +298,7 @@ class Searcher:
         else:
             res = searcher.search(file_q, MAX_PAGE_HITS, count=True)
         grouped: dict[str, Hit] = {}
-        found: dict[str, set[int]] = {}
+        found: dict[str, dict[str, list[int]]] = {}
         order: list[str] = []
         keys = [] if star_only else word_keys(terms)
         for score, addr in res.hits:
@@ -182,26 +309,28 @@ class Searcher:
                 grouped[did].places += 1
                 if label and len(grouped[did].pages) < 8:
                     grouped[did].pages.append(label)
-                if len(found[did]) < len(keys):
-                    found[did] |= _words_in(d, keys)
+                _add(found[did], _counts(d, keys))
                 continue
             order.append(did)
             grouped[did] = self._hit(d, score, snip, terms, label)
-            found[did] = _words_in(d, keys)
+            found[did] = _counts(d, keys)
         ext_counts: dict[str, int] = {}
         project_counts: dict[str, int] = {}
         for did in order:
             h = grouped[did]
-            h.words, h.words_found = len(keys), len(found[did])
+            c = found[did]
+            h.words = len(keys)
+            h.words_found = sum(1 for i in range(len(keys)) if any(c[f][i] for f in c))
+            h.bm25, h.score = h.score, relevance(c)
             ext_counts[h.ext] = ext_counts.get(h.ext, 0) + 1
             for n in h.projects:
                 project_counts[n] = project_counts.get(n, 0) + 1
         if ext_filter:
             # The Art menu shows what each kind would add, so count without the type filter.
             ext_counts = self._ext_counts(searcher, tantivy.Query.boolean_query(filters + [is_file]))
-        # Files whose text was searched come first; files found only by name or folder follow, each by score.
+        # Best relevance first (text, then name, then path; more places count); the search engine's own score breaks ties.
         if not newest_first:
-            order.sort(key=lambda i: not grouped[i].has_text)
+            order.sort(key=lambda i: (-grouped[i].score, -grouped[i].bm25))
         page_ids = order[offset:offset + limit]
 
         norms: list[Hit] = []
@@ -211,12 +340,32 @@ class Searcher:
                 (tantivy.Occur.Must, text_query),
                 (tantivy.Occur.Must, self.index.visibility_filter(groups)),
                 (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "norm"))])
-            for score, addr in searcher.search(norm_q, 4).hits:
+            # An entry with its full text in the index has one entry per page: show the entry once, at its best
+            # matching page if any page matches (so the answer can cite "VKF-BSR 16-15, S. 7"), ranked by the best
+            # relevance of all its entries.
+            best: dict[str, Hit] = {}
+            page_hit: dict[str, Hit] = {}
+            for score, addr in searcher.search(norm_q, 40).hits:
                 d = searcher.doc(addr)
-                norms.append(self._hit(d, score, None, terms, ""))
+                n = self._hit(d, score, snip, terms, _first(d, "page_label", ""))
+                n.bm25, n.score = n.score, relevance(_counts(d, word_keys(terms)))
+                key = (n.score, n.bm25)
+                if n.doc_id not in best or key > (best[n.doc_id].score, best[n.doc_id].bm25):
+                    best[n.doc_id] = n
+                if n.page > 0 and (n.doc_id not in page_hit or key > (page_hit[n.doc_id].score, page_hit[n.doc_id].bm25)):
+                    page_hit[n.doc_id] = n
+            for did, top in best.items():
+                n = page_hit.get(did, top)
+                n.score, n.bm25 = top.score, top.bm25
+                norms.append(n)
+            norms.sort(key=lambda n: (-n.score, -n.bm25))
+            norms = norms[:4]
         return SearchResult(q, len(order), res.count or 0, [grouped[i] for i in page_ids], norms,
                             int((time.monotonic() - t0) * 1000), ext_counts=ext_counts,
-                            project_counts=project_counts)
+                            project_counts=project_counts, hidden=hidden, hidden_by=hidden_by)
+
+    def _doc_ids(self, searcher, query) -> set[str]:
+        return {_first(searcher.doc(addr), "doc_id", "") for _s, addr in searcher.search(query, MAX_PAGE_HITS).hits}
 
     def _ext_counts(self, searcher, query) -> dict[str, int]:
         """Matching files per extension (each file once)."""

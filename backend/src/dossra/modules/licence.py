@@ -11,7 +11,7 @@ from functools import lru_cache
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..core import audit
+from ..core import audit, module_registry
 from ..core.config import get_settings
 from ..core.licence import LicenceError, LicenceStatus, TrustedKey, VerifiedLicence, evaluate, load_trust, verify
 from ..core.models import Licence, Source, User
@@ -64,6 +64,21 @@ def status(s: Session, now: datetime | None = None) -> LicenceStatus:
     lic, problem = effective(s, now)
     return evaluate(lic.payload if lic else None, now, env=get_settings().env, invalid_reason=problem,
                     dev_key=bool(lic and lic.dev_key))
+
+
+def modules(s: Session, now: datetime | None = None) -> list[module_registry.ModuleStatus]:
+    """Each module's state under the licence that applies now (ADR-0001). Without a key, a lab or development
+    install runs every module; production runs none."""
+    now = now or datetime.now(UTC)
+    lic, problem = effective(s, now)
+    everything_on = lic is None and problem is None and get_settings().env in ("lab", "development")
+    return module_registry.module_states(lic.payload if lic else None, now, everything_on=everything_on)
+
+
+def module_allowed(s: Session, module_id: str) -> bool:
+    """The gate for new work in a module (imports, edits, module jobs). Never ask it for reading or search: an
+    ended module stays readable. Unknown ids are refused."""
+    return any(m.manifest.id == module_id and m.writable for m in modules(s))
 
 
 def indexing_allowed(s: Session) -> bool:

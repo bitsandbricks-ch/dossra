@@ -66,7 +66,8 @@ export function SearchBar() {
   useEffect(() => {
     if (!onSearchPage) return;
     const text = draft.trim();
-    if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS)) return;
+    // A lone * (all files, newest first, board "Stern") is one character but a whole search.
+    if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS && text !== '*')) return;
     const timer = setTimeout(() => {
       pushed.current = text;
       go({ q: text || null, doc: null, seite: null }, q.trim() !== '');
@@ -89,6 +90,12 @@ export function SearchBar() {
   /** Go to the search page with these changes to the address (null removes a value). */
   function go(changes: Record<string, string | null>, replace = false) {
     const next = new URLSearchParams(onSearchPage ? params : undefined);
+    // In the folder browser a search stays in that folder ("Nur in", Idee 7); the chip on the search page removes it.
+    const inFolder = /^\/dateien\/ordner\/([^/]+)/.exec(pathname);
+    if (inFolder) {
+      next.set('quelle', decodeURIComponent(inFolder[1]));
+      if (params.get('pfad')) next.set('ordner', params.get('pfad')!);
+    }
     for (const [k, v] of Object.entries(changes)) {
       if (v === null || v === '') next.delete(k);
       else next.set(k, v);
@@ -158,7 +165,7 @@ export function SearchBar() {
             role="combobox" aria-expanded={showPanel} aria-controls={showPanel ? 'ta-list' : undefined}
             aria-autocomplete="list"
             aria-activedescendant={showPanel && choices[active] ? choiceId(choices[active]) : undefined}
-            placeholder={mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse oder Stichwort'}
+            placeholder={mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse, Stichwort oder Frage'}
             aria-label={mode === 'privat' ? 'Suche' : 'Suche im Büroarchiv'} autoComplete="off"
             spellCheck={false} autoFocus={onSearchPage && !q} />
           <SyntaxHelp />

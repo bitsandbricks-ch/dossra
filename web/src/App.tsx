@@ -18,6 +18,7 @@ import AdminRoutes from './pages/admin/routes';
 import AlertsRoutes from './pages/alerts/routes';
 import { GrundlagenPage } from './pages/norms/GrundlagenPage';
 import NormsRoutes from './pages/norms/routes';
+import ParcelsRoutes from './pages/parcels/routes';
 import ProjectsRoutes from './pages/projects/routes';
 import SavedRoutes from './pages/saved/routes';
 import { privatRoutes } from './pages/home/routes';
@@ -63,6 +64,7 @@ function AppRoutes() {
             <Route path="/grundlagen" element={area('norms', <GrundlagenPage />)} />
             <Route path="/normen/*" element={area('norms', <NormsRoutes />)} />
             <Route path="/meldungen/*" element={area('norms', <AlertsRoutes />)} />
+            <Route path="/grundstuecke/*" element={area('parcels', <ParcelsRoutes />)} />
             <Route path="/suche" element={<Navigate to="/" replace />} />
           </>
         )}

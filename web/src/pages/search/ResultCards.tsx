@@ -11,6 +11,7 @@ import { Link } from 'react-router-dom';
 import type { NormCard, ProjectHitCard, SearchHit } from '../../api';
 import { snippetParts, trimToHit } from '../../format';
 import { previewUrl } from '../files/api';
+import { PathCrumbs } from '../files/PathCrumbs';
 import { Parts } from './Parts';
 import { mixRows, titleAfterCode } from './ResultsTable';
 import { fileHref, stop, useResultNav } from './useResultNav';
@@ -95,7 +96,7 @@ function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; que
           <span className="ext">{h.ext.toUpperCase()}</span>
           {h.text_searched === false && <span className="tag" title={h.text_note ?? undefined}>Nur Name durchsucht</span>}
           <span style={{ flex: 1 }} />
-          <span className="meter" title="Relevanz">
+          <span className="meter" title={h.score === undefined ? 'Relevanz' : `Relevanz ${Math.round(h.score)} von 1000`}>
             <span className="meter-bars" aria-hidden>
               {[6, 9, 12].map((height, i) => <span key={height} style={{ height }} className={i < meter.bars ? 'on' : undefined} />)}
             </span>
@@ -110,7 +111,7 @@ function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; que
         {h.project && (
           <div className="card-project"><span className="pnr">{h.project.number}</span>· {h.project.phase || h.project.name}</div>
         )}
-        <div className="card-path">{h.source ? `${h.source}/` : ''}{h.path}</div>
+        <div className="card-path"><PathCrumbs sourceId={h.source_id} sourceName={h.source} path={h.path} fileId={h.id} q={query} tabbable={false} /></div>
         {pills.length > 0 && (
           <div className="card-pills">
             {pills.map((p) => <span key={p} className="page-pill">{p}</span>)}
@@ -170,10 +171,20 @@ function NormResult({ norm, ...props }: { norm: NormCard } & CardProps) {
             {norm.status && norm.status !== 'gültig' ? ` · ${norm.status}` : ''}
           </span>
         </div>
-        <div className="card-sub">
-          Aus dem Normenregister, ohne Normtext.{norm.office_note ? ` ${norm.office_note}` : ''}
-          {!norm.verified && ' Ausgabe ungeprüft.'}
-        </div>
+        {norm.snippet ? (
+          <>
+            <div className="card-snippet"><Parts parts={trimToHit(snippetParts(norm.snippet))} /></div>
+            <div className="card-sub">
+              {norm.code}{norm.edition ? `:${norm.edition}` : ''}{norm.page ? `, ${norm.page}` : ''} · Volltext im Index
+              {!norm.verified && ' · Ausgabe ungeprüft.'}
+            </div>
+          </>
+        ) : (
+          <div className="card-sub">
+            Aus dem Normenregister, ohne Normtext.{norm.office_note ? ` ${norm.office_note}` : ''}
+            {!norm.verified && ' Ausgabe ungeprüft.'}
+          </div>
+        )}
       </div>
       {norm.viewer_url && (
         <a href={norm.viewer_url} target="_blank" rel="noreferrer" className="card-link" tabIndex={-1} {...stop}>
