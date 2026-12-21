@@ -57,23 +57,43 @@ Schweiz base data). Projekte stays in Basis; modules add their own fields and pa
 
 | Module state | Chip | New work in the module | Reading and search | Button |
 | --- | --- | --- | --- | --- |
-| `active` | Aktiv | on | on | Einstellungen (details) |
-| `trial` | Test, noch N Tage | on | on | Lizenz eingeben |
-| `grace` | Abgelaufen, noch N Tage nutzbar | on | on | Lizenz eingeben |
-| `expired` | Abgelaufen, nur lesen | **off** | **on** | Lizenz eingeben |
+| `active` | Aktiv | on | on | Einstellungen |
+| `trial` | Test, noch N Tage | on | on | Einstellungen, Lizenz eingeben |
+| `grace` | Abgelaufen, noch N Tage nutzbar | on | on | Einstellungen, Lizenz eingeben |
+| `expired` | Abgelaufen, nur lesen | **off** | **on** | Einstellungen (locked), Lizenz eingeben |
 | `not_licensed` | Nicht lizenziert | off | Basis search as usual | 30 Tage testen (explains how to get a trial key) |
 
 - A module is licensed until its `until` day (Swiss time), or to the end of the licence. After that it gets the
   licence's `grace_days`; a trial gets none. When the whole licence ends, its modules end with it.
 - A version 1 key means Basis only: every module is "Nicht lizenziert".
-- `DOSSRA_ENV=lab` or `development` without a key runs every module (`active`), like indexing.
+- `DOSSRA_ENV=lab` or `development` without a key runs every module (`active`) with all add-ons and cantons, like
+  indexing.
 - **An ended module stays readable and search keeps working.** Gate only the step that starts new work:
   `licence.module_allowed(s, "architektur")` in a job, or `require_module(s, "architektur")` (402 with a German
   message) in a route. Never gate reading.
 - Add-ons show as ticked when the licence's `content` has them (until their `until` plus grace). Content packs are not
   downloaded yet.
+- **Einstellungen** opens the module's page `/admin/lizenz/<id>` (see below).
 - To add a module: add a `ModuleManifest` to `MODULES` (and its add-ons), then a test in `tests/test_licence.py`.
   The id is what the licence's `modules` uses; an id this version does not know is accepted in a key and ignored.
+
+## Settings page of a module
+
+`/admin/lizenz/<id>` (`ModuleSettingsPage.tsx`, `api/module_settings.py`) has a switch for what the module uses. It
+stores nothing itself; each switch exists elsewhere and applies to the whole office:
+
+| Card | Switches | Saved with |
+| --- | --- | --- |
+| Funktionen | content and areas the module uses (`switches` in its manifest) | `PUT /api/admin/features` ([features.md](features.md)) |
+| Kantone | all 26 cantons | `PUT /api/admin/daten/<kt>` ([data-modules.md](data-modules.md)) |
+| Daten vom Bund | the parts of the module "Schweiz" | `PUT /api/admin/daten/ch.<part>` |
+
+The last two show for modules with `parcels=True` (Architektur, Ingenieur, Immobilien).
+
+**The licence decides first.** A canton is queried only when the licence covers it (scope of `kantone` or
+`kantone_weitere`, grace days included; a pack without a scope covers all) **and** its switch is on. `geodata.is_enabled`
+checks both, so a switch can only narrow the licence. Switching on an unlicensed canton answers 402. Off or unlicensed
+stops new lookups in that canton (parcel search, ÖREB); stored parcels stay readable.
 
 ## API
 
@@ -81,6 +101,7 @@ Schweiz base data). Projekte stays in Basis; modules add their own fields and pa
 | --- | --- | --- |
 | `GET /api/licence` | anyone signed in | state, `indexing`, `days_left`, `lab`, warnings; admins also get the licence, limits and usage |
 | `GET /api/modules` | anyone signed in | Basis and each module: state, German `label`, `writable`, `until`, `days_left`, add-ons |
+| `GET /api/admin/modules/<id>` | admin | the module's settings page: state, switches, cantons, federal data parts |
 | `PUT /api/admin/licence {"text": …}` | admin | 422 with a German message if the key is refused; installing the same key again changes nothing; audited as `licence.install` |
 
 Command line: `dossra licence` shows the state and each module's state, `dossra licence --install FILE` installs a

@@ -37,7 +37,7 @@ def env(monkeypatch):
     from dossra.modules import parcels as pc
     from dossra.modules import parcels_online as online
 
-    monkeypatch.setattr(online, "lookup", lambda query, client=None: None)  # never reach geo.admin.ch in tests
+    monkeypatch.setattr(online, "lookup", lambda query, client=None, enabled=None: None)  # never reach geo.admin.ch in tests
     get_settings.cache_clear()
     reset_engine()
     reset_database(get_engine())
@@ -163,7 +163,7 @@ def test_online_fallback_stores_the_parcel(env, monkeypatch):
 
     seen = []
 
-    def fake(query, client=None):
+    def fake(query, client=None, enabled=None):
         seen.append(query.kind)
         return _parcel("CH900000000099", "Unterägeri", "ZG", "877", "Seestrasse 3", "W3", 1105, [1984])
 

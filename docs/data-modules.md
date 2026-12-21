@@ -24,6 +24,10 @@ Other cantons are listed as "folgt" until someone builds their module.
 - `later` parts are used per parcel on the Grundstück tab and the maps; `pending` parts are not queried at all until
   access is cleared.
 - Other code asks `geodata.is_enabled(session, "ch.gwr")` before it queries the source of a part.
+  For several keys, or in a job, take `on = geodata.checker(session)` once and ask `on("ch.gwr")`.
+- Every canton has a switch, also one without a module yet (key `zh`): it stops parcel and ÖREB lookups there. The
+  licence decides first: an unlicensed canton is off whatever its switch says ([licensing.md](licensing.md)). The
+  canton switches are on the module's settings page, `/admin/lizenz/architektur`.
 - `DOSSRA_OUTBOUND_ENABLED=false` stops every fetch; the part shows why.
 
 ## Jobs

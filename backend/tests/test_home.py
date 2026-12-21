@@ -286,8 +286,10 @@ def test_bills_open_then_paid(family):
 
 @needs_db
 def test_deadlines_crud(family):
+    from dossra.api.home import today
+
     c = client(family, "lea")
-    due = date.today() + timedelta(days=69)
+    due = today() + timedelta(days=69)  # Swiss date, like the server: differs from UTC around midnight
     r = c.post("/api/home/fristen", json={"kind": "vertrag", "title": "Handyabo", "due": due.isoformat()})
     assert r.status_code == 200, r.text
     x = r.json()

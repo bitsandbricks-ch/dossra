@@ -15,6 +15,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from .. import geodata
 from ..core import audit
 from ..core.auth import Principal
 from ..core.config import get_settings
@@ -51,14 +52,14 @@ def start(s: Session = DB, p: Principal = Depends(principal)) -> dict:
 
 
 @router.get("/zuhause")
-def mein_zuhause(p: Principal = Depends(principal)) -> dict:
+def mein_zuhause(s: Session = DB, p: Principal = Depends(principal)) -> dict:
     st = get_settings()
     if not st.home_address:
         return {"address": None, "found": False, "facts": [], "note": "Keine Adresse eingetragen (DOSSRA_HOME_ADDRESS)."}
     if not st.outbound_enabled:
         return {"address": st.home_address, "found": False, "facts": [], "note": "Externe Abfragen sind ausgeschaltet."}
     try:
-        return {**zuhause.home_facts(st.home_address), "note": None}
+        return {**zuhause.home_facts(st.home_address, enabled=geodata.checker(s)), "note": None}
     except httpx.HTTPError as exc:
         raise HTTPException(502, f"geo.admin.ch nicht erreichbar ({type(exc).__name__}).") from exc
 

@@ -152,3 +152,12 @@ def test_grundbuch_links_have_no_owner_data():
     links = pc.grundbuch_links()
     assert "ZG" in links and links["ZG"]["url"].startswith("https://")
     assert all(set(v) <= {"label", "url", "note"} for v in links.values())
+
+
+def test_lookup_stops_at_a_canton_that_is_off():
+    calls: list[str] = []
+    with (httpx.Client(transport=_transport(ROUTES, calls)) as c,
+          pytest.raises(online.LookupError_, match="Kanton ZG sind ausgeschaltet oder nicht lizenziert")):
+        online.lookup(pc.parse_query("Lindenstrasse 12 Oberägeri"), client=c,
+                      enabled=lambda key: key != "zg.grundstuecke")
+    assert not any("oereb.example.ch" in x for x in calls)

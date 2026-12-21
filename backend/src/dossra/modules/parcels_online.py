@@ -15,6 +15,7 @@ owner data is asked for. Off when DOSSRA_OUTBOUND_ENABLED=false.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -174,8 +175,10 @@ def oereb_fields(summary: dict) -> dict:
     return out
 
 
-def lookup(query: Query, client: httpx.Client | None = None) -> dict | None:
-    """Everything public about the parcel the query points at, or None when nothing is found."""
+def lookup(query: Query, client: httpx.Client | None = None, enabled: Callable[[str], bool] = lambda key: True
+           ) -> dict | None:
+    """Everything public about the parcel the query points at, or None when nothing is found. ``enabled`` is
+    ``geodata.checker(s)``: a parcel in a canton that is off or not licensed is not looked up further."""
     c = client or geoadmin.client()
     try:
         point = locate(c, query)
@@ -184,6 +187,10 @@ def lookup(query: Query, client: httpx.Client | None = None) -> dict | None:
         data = parcel_at(c, *point)
         if not data:
             return None
+        canton = data["canton"]
+        if canton and not enabled(f"{canton.lower()}.grundstuecke"):
+            raise LookupError_(f"Grundstücke im Kanton {canton} sind ausgeschaltet oder nicht lizenziert "
+                               "(System › Module und Lizenz).")
         service = oereb.service_for(c, *point)
         if service:
             try:

@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from .. import geodata
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Parcel
@@ -42,14 +43,11 @@ def _filters(kanton: str | None = None, gemeinde: str | None = None, zone: str |
 
 
 def _online_allowed(s: Session, canton: str | None = None) -> bool:
-    """Outbound lookups on, and the data parts switched on in System › Funktionen (once that module exists)."""
+    """Outbound lookups on, the data parts switched on, and the canton (if known) licensed and switched on."""
     if not get_settings().outbound_enabled:
         return False
-    try:
-        from ..geodata import is_enabled  # Idee 17; until it is merged, everything is on
-    except ImportError:
-        return True
-    return is_enabled(s, "ch.gwr") and (canton is None or is_enabled(s, f"{canton.lower()}.grundstuecke"))
+    on = geodata.checker(s)
+    return on("ch.gwr") and (canton is None or on(f"{canton.lower()}.grundstuecke"))
 
 
 def fetch_online(s: Session, query: pc.Query) -> tuple[Parcel | None, str | None]:
@@ -57,7 +55,7 @@ def fetch_online(s: Session, query: pc.Query) -> tuple[Parcel | None, str | None
     if not _online_allowed(s):
         return None, "Online-Abfragen sind ausgeschaltet."
     try:
-        data = online.lookup(query)
+        data = online.lookup(query, enabled=geodata.checker(s))
     except online.LookupError_ as exc:
         return None, str(exc)
     if not data:
@@ -116,7 +114,7 @@ def refresh(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) 
     if not _online_allowed(s, x.canton):
         raise HTTPException(503, "Online-Abfragen sind ausgeschaltet.")
     try:
-        data = online.lookup(pc.Query("coord", e=x.e, n=x.n))
+        data = online.lookup(pc.Query("coord", e=x.e, n=x.n), enabled=geodata.checker(s))
     except online.LookupError_ as exc:
         raise HTTPException(502, str(exc)) from exc
     if not data or data["egrid"] != x.egrid:
