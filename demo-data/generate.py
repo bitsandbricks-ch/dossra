@@ -1028,6 +1028,65 @@ def build_edge_cases() -> None:
 # ---------------------------------------------------------------- seed, register, manifest
 
 
+# ---------------------------------------------------------------- Grundstücke (parcel register, Idee 16)
+
+DEMO_STREETS = ["Seestrasse", "Hauptstrasse", "Dorfstrasse", "Bahnhofstrasse", "Kirchweg", "Schulweg", "Mattenweg",
+                "Gartenstrasse", "Sonnenrain", "Bergstrasse", "Feldweg", "Rosenweg", "Bachstrasse", "Lindenstrasse"]
+DEMO_PLACES = [("Oberägeri", "ZG", 1706, 47.1364, 8.6178), ("Unterägeri", "ZG", 1709, 47.1373, 8.5858),
+               ("Ingenbohl", "SZ", 1367, 46.9962, 8.6074), ("Schwyz", "SZ", 1372, 47.0207, 8.6541),
+               ("Steinen", "SZ", 1373, 47.0497, 8.6116), ("Arth", "SZ", 1362, 47.0557, 8.5327),
+               ("Gersau", "SZ", 1311, 46.9934, 8.5249), ("Muotathal", "SZ", 1371, 46.975, 8.78)]
+DEMO_ZONES = [("W2", "Wohnzone 2 · AZ 0.45"), ("W3", "Wohnzone 3 · AZ 0.60"), ("WG3", "Wohn- und Gewerbezone 3 · AZ 0.70"),
+              ("K", "Kernzone"), ("OeB", "Zone für öffentliche Bauten")]
+
+
+def lv95(lat: float, lon: float) -> tuple[float, float]:
+    p, lam = (lat * 3600 - 169028.66) / 10000, (lon * 3600 - 26782.5) / 10000
+    e = 2600072.37 + 211455.93 * lam - 10938.51 * lam * p - 0.36 * lam * p**2 - 44.54 * lam**3
+    n = 1200147.07 + 308807.95 * p + 3745.25 * lam**2 + 76.63 * p**2 - 194.56 * lam**2 * p + 119.79 * p**3
+    return round(e, 1), round(n, 1)
+
+
+def demo_parcels(projects: list[dict]) -> list[dict]:
+    """Invented parcels in real municipalities: numbers, E-GRIDs (CH9...), EGIDs (9...) and figures are made up.
+    One parcel per project (the project gets its E-GRID), plus neighbours to filter. Never owner data."""
+    r = random.Random(16)
+    out: list[dict] = []
+    places = {name: (kt, bfs, lat, lon) for name, kt, bfs, lat, lon in DEMO_PLACES}
+
+    def parcel(place: str, address: str, zone: tuple[str, str], year: int, lat: float | None = None,
+               lon: float | None = None) -> dict:
+        kt, bfs, plat, plon = places[place]
+        i = len(out) + 1
+        e, n = lv95(lat if lat is not None else plat + r.uniform(-0.004, 0.004),
+                    lon if lon is not None else plon + r.uniform(-0.006, 0.006))
+        buildings = [{"egid": 900000000 + i * 10, "address": address, "year": year, "dwellings": r.choice([1, 1, 2, 4, 6, 8, 12]),
+                      "category": "Gebäude mit Wohnnutzung", "heating": r.choice(["Wärmepumpe", "Heizöl", "Gas", "Holz", "Fernwärme"])}]
+        if r.random() < 0.25:
+            buildings.append({"egid": 900000000 + i * 10 + 1, "address": address, "year": year + r.randint(5, 40),
+                              "dwellings": 0, "category": "Nebengebäude", "heating": None})
+        item = {"egrid": f"CH9{bfs:04d}{i:07d}", "canton": kt, "municipality": place, "bfs_nr": bfs,
+                "number": str(r.randint(300, 4800)), "address": address, "area_m2": r.choice(range(420, 2600, 7)),
+                "zone": zone[0], "zone_text": zone[1], "noise_level": "ES III" if zone[0] in ("WG3", "K") else "ES II",
+                "oereb_note": r.choice(["keine weitere Einschränkung", "keine weitere Einschränkung", "Gewässerraum",
+                                        "Gefahrenzone gering (blau)", "Ortsbildschutz (ISOS)"]),
+                "e": e, "n": n, "source": "Demodaten (erfunden)", "buildings": buildings}
+        out.append(item)
+        return item
+
+    for p in C.PROJECTS:
+        if p["municipality"] not in places:
+            continue
+        it = parcel(p["municipality"], p["address"], r.choice(DEMO_ZONES[:3]), r.randint(1950, 2015), p["lat"], p["lon"])
+        for proj in projects:
+            if proj["number"] == p["number"]:
+                proj["egrid"] = it["egrid"]
+    for place in places:
+        for _ in range(r.randint(4, 8)):
+            parcel(place, f"{r.choice(DEMO_STREETS)} {r.randint(1, 60)}", r.choice(DEMO_ZONES), r.randint(1890, 2023))
+    return out
+
+
 def write_seed() -> None:
     projects = []
     for p in C.PROJECTS:
@@ -1051,6 +1110,7 @@ def write_seed() -> None:
     seed = {
         "_comment": C.DEMO_NOTICE + " Folder paths are relative to the Dossra-Demo share root.",
         "projects": projects,
+        "parcels": demo_parcels(projects),
         "users": users,
         "access_rules": [
             {"path": "_Office/Personal", "groups": ["buero-leitung"]},

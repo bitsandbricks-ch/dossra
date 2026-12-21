@@ -17,7 +17,7 @@ from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
 from ..extract import SUPPORTED
-from ..modules import features, site
+from ..modules import exclusions, features, site
 from ..modules import projects as proj
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
@@ -42,7 +42,9 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
 def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
            quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
-           sort: str = Query("relevanz", pattern="^(relevanz|neu)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
+           sort: str = Query("relevanz", pattern="^(relevanz|neu)$"),
+           ausschluss: str = Query("an", pattern="^(an|aus)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    """`ausschluss=aus` shows the files that search exclusion rules (System › Ausschlüsse) would hide."""
     numbers = None
     scope = None
     if projekt is not None:
@@ -52,10 +54,13 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         numbers, scope = [pr.number.lower()], {"id": str(pr.id), "number": pr.number, "name": pr.name}
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t),
                         lambda f, v: site.resolve_field(s, p, f, v))
+    rules = exclusions.rules(s) if ausschluss == "an" else []
+
     def run(off: int, lim: int):
         return searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers,
                                hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
-                               year=jahr, offset=off, limit=lim, newest_first=sort == "neu")
+                               year=jahr, offset=off, limit=lim, newest_first=sort == "neu",
+                               exclude=rules)
 
     def in_db(hit_ids: list[str]) -> dict[uuid.UUID, Document]:
         ids = [uuid.UUID(i) for i in hit_ids]
@@ -102,7 +107,7 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         norms = [{**_norm_card(by_id[i]), "score": round(scores[i], 4)} for i in norm_ids if i in by_id]
     return {"query": q, "documents": r.total_documents, "pages": r.total_pages, "took_ms": r.took_ms, "error": r.error,
             "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit, "ext_counts": r.ext_counts,
-            "projects": _project_cards(projects, r.project_counts)}
+            "projects": _project_cards(projects, r.project_counts), "hidden": r.hidden, "hidden_by": r.hidden_by}
 
 
 def _project_cards(projects: dict, counts: dict[str, int]) -> list[dict]:

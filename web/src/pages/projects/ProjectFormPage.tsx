@@ -8,7 +8,7 @@
  */
 import { Radio, Select, Stack, TagsInput, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
 import { NotFoundPage } from '../NotFoundPage';
@@ -33,7 +33,12 @@ export function ProjectFormPage() {
   const { id } = useParams();
   const me = useMe();
   const navigate = useNavigate();
-  const [form, setForm] = useState<ProjectInput>(EMPTY);
+  const [params] = useSearchParams();
+  // "Neues Projekt hier" on Grundstücke passes the parcel along: ?adresse=&gemeinde=&kanton=&egrid=
+  const [form, setForm] = useState<ProjectInput>(() => (id ? EMPTY : {
+    ...EMPTY, address: params.get('adresse'), municipality: params.get('gemeinde'), canton: params.get('kanton'),
+    egrid: params.get('egrid'),
+  }));
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>(id ? 'loading' : 'ready');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

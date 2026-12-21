@@ -30,7 +30,7 @@ Planned parts (Grundlagen per project, Verträge for Tech, Liegenschaft for Immo
 - **Grundstück** belongs to types with the `grundstueck` part: only they show the tab and the address, Gemeinde and
   E-GRID fields, run `site.fetch`, and are found by the search fields `zone:`, `es:`, `egrid:`, `parzelle:`,
   `baugrundklasse:`.
-- **Upgrade:** migration 0008 gives every existing project the type of the saved preset (none saved: `architektur`),
+- **Upgrade:** migration 0009 gives every existing project the type of the saved preset (none saved: `architektur`),
   so the pilot office sees no change. `dossra seed` does the same unless seed.json names a `type`.
 
 ## Code
@@ -38,7 +38,7 @@ Planned parts (Grundlagen per project, Verträge for Tech, Liegenschaft for Immo
 | What | File |
 |---|---|
 | Types, parts, licence checks | `backend/src/dossra/modules/project_types.py` |
-| Column `project.type` | `core/models.py`, migration `0008_project_type.py` |
+| Column `project.type` | `core/models.py`, migration `0009_project_type.py` |
 | `GET /api/projects/types`, `type` on create/patch, `typ=` filter, `type_info` on the detail | `api/projects.py` |
 | Grundstück gate (tab 404, fetch skip, 402 for ended modules, search fields) | `api/site.py`, `modules/site.py` |
 | Picker, tabs, list filter, read-only note | `web/src/pages/projects/` (`ProjectFormPage`, `ProjectTabs`, `ProjectListPage`, `ProjectDetailPage`, `GrundstueckPage`) |

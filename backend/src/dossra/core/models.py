@@ -12,6 +12,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -528,3 +529,46 @@ class Deadline(Base):
         CheckConstraint("kind IN ('ausweis', 'vertrag', 'versicherung', 'garantie')", name="ck_deadline_kind"),
         Index("ix_deadline_due", "due"),
     )
+
+
+# --- Grundstücke (parcel and building search, Idee 16) --------------------------------------------------------------
+
+class Parcel(Base):
+    """A parcel the office looked up or worked on: public data only (cadastral survey, GWR, zoning, ÖREB). Never owner
+    names: those are personal data and stay with the canton's land register (modules/parcels.py)."""
+
+    __tablename__ = "parcel"
+    id: Mapped[uuid.UUID] = pk()
+    egrid: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    canton: Mapped[str] = mapped_column(String(2), nullable=False)
+    municipality: Mapped[str] = mapped_column(String(100), nullable=False)
+    bfs_nr: Mapped[int | None] = mapped_column(Integer, comment="BFS municipality number")
+    number: Mapped[str] = mapped_column(String(40), nullable=False, comment="parcel number in the municipality")
+    address: Mapped[str | None] = mapped_column(String(300), comment="main address, e.g. 'Lindenstrasse 12'")
+    area_m2: Mapped[int | None] = mapped_column(Integer)
+    zone: Mapped[str | None] = mapped_column(String(40), comment="zone code, e.g. W3")
+    zone_text: Mapped[str | None] = mapped_column(String(300), comment="zone name and figures, e.g. 'W3 · AZ 0.60'")
+    noise_level: Mapped[str | None] = mapped_column(String(20), comment="Lärmempfindlichkeitsstufe, e.g. 'ES II'")
+    oereb_note: Mapped[str | None] = mapped_column(String(500), comment="other public-law restrictions, short")
+    e: Mapped[float | None] = mapped_column(Float, comment="LV95 east")
+    n: Mapped[float | None] = mapped_column(Float, comment="LV95 north")
+    source: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created()
+    __table_args__ = (Index("ix_parcel_place", "canton", "municipality"),)
+
+
+class ParcelBuilding(Base):
+    """A building on a parcel, from the public part of the federal building register (GWR, level A)."""
+
+    __tablename__ = "parcel_building"
+    id: Mapped[uuid.UUID] = pk()
+    parcel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("parcel.id", ondelete="CASCADE"),
+                                                 nullable=False, index=True)
+    egid: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    address: Mapped[str | None] = mapped_column(String(300))
+    year: Mapped[int | None] = mapped_column(SmallInteger, comment="construction year")
+    dwellings: Mapped[int | None] = mapped_column(SmallInteger)
+    category: Mapped[str | None] = mapped_column(String(100))
+    heating: Mapped[str | None] = mapped_column(String(100))
+    __table_args__ = (UniqueConstraint("parcel_id", "egid", name="uq_parcel_building"),)
