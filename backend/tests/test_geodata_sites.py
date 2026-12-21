@@ -235,6 +235,17 @@ def test_gefahren_skips_cantons_whose_terms_restrict_use_but_still_reads_the_gro
     assert hits[0].summary == "Seismische Baugrundklasse · SIA261 2003" and hits[0].kind == "Erdbeben"
 
 
+def test_ow_and_nw_are_not_queried_on_geodienste_until_gis_daten_agrees():
+    # GIS Daten AG terms (6.1.2025): commercial use and scripted extraction only with permission.
+    sarnen = sites.Place("p", "2026-04", "Sarnen", 2661500.0, 1194300.0, "OW")
+    for check in (sites.check_gefahren, sites.check_altlasten, sites.check_nutzungsplanung):
+        calls: list[httpx.Request] = []
+        with httpx.Client(transport=transport({"identify": b"{\"results\": []}"}, calls)) as c:
+            check(c, sarnen, no_pause)
+        assert all("geodienste" not in str(r.url) for r in calls), check.__name__
+    assert {"OW", "NW"} <= sites.HAZARD_SKIP & sites.KBS_SKIP & sites.ZONING_SKIP
+
+
 def test_parse_gml_reads_layers_and_fields_and_rejects_garbage():
     rows = sites.parse_gml(recorded("geodienste_gefahrenkarten_brunnen.gml"))
     assert [layer for layer, _ in rows] == ["synoptisches_gefahrengebiet", "gefahrengebiet_wasser",

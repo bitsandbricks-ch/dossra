@@ -111,19 +111,21 @@ SCHWEIZ = Module(
              "Gefahrenkarte des Kantons und seismische Baugrundklasse an der Projektadresse",
              "Kantone (geodienste.ch), BAFU", FAIR_USE,
              "Gefahrenkarten über geodienste.ch: in fast allen Kantonen frei, Quellenangabe Pflicht; höchstens "
-             "10 Abfragen pro Minute. Uri und Liechtenstein erlauben gewerbliche Nutzung nur mit Bewilligung: dort "
-             "nicht abgefragt. Baugrundklassen: geo.admin.ch, Fair use, Quelle BAFU.",
+             "10 Abfragen pro Minute. Uri, Obwalden, Nidwalden und Liechtenstein erlauben gewerbliche Nutzung nur mit "
+             "Bewilligung: dort nicht abgefragt. Baugrundklassen: geo.admin.ch, Fair use, Quelle BAFU.",
              GEODIENSTE_TERMS, mode="site", own_search=True),
         Part("ch.altlasten", "Belastete Standorte", "Kataster der belasteten Standorte an der Projektadresse",
              "Kantone (geodienste.ch), BAV, VBS, BAZL", FAIR_USE,
-             "Kataster der Kantone über geodienste.ch: in allen Kantonen frei, Quellenangabe Pflicht; höchstens "
-             "10 Abfragen pro Minute. Kataster des Bundes (öV, Militär, Flugplätze) auf geo.admin.ch, Fair use.",
+             "Kataster der Kantone über geodienste.ch: frei, Quellenangabe Pflicht; höchstens 10 Abfragen pro "
+             "Minute. Obwalden und Nidwalden nur mit Bewilligung (GIS Daten AG): dort nicht abgefragt. Kataster "
+             "des Bundes (öV, Militär, Flugplätze) auf geo.admin.ch, Fair use.",
              GEODIENSTE_TERMS, mode="site", own_search=True),
         Part("ch.nutzungsplanung", "Zonen und Überlagerungen",
              "Grundnutzung, Gestaltungspläne, Gefahrenzonen und weitere Festlegungen an der Projektadresse",
              "Kantone (geodienste.ch)", FAIR_USE,
              "Nutzungsplanung der Kantone über geodienste.ch: frei, Quellenangabe Pflicht; höchstens 10 Abfragen pro "
-             "Minute. Zürich, Glarus und Tessin sind noch im Aufbau. Massgebend ist der ÖREB-Auszug.",
+             "Minute. Zürich, Glarus und Tessin sind noch im Aufbau; Obwalden und Nidwalden nur mit Bewilligung. "
+             "Massgebend ist der ÖREB-Auszug.",
              GEODIENSTE_TERMS, mode="site", own_search=True),
         Part("ch.laerm", "Bahnlärm", "Lärmbelastung durch die Eisenbahn an Fassaden nahe der Projektadresse",
              "BAV", FAIR_USE,

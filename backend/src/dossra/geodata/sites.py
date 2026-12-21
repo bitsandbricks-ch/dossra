@@ -214,8 +214,12 @@ def check_inventare(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
 
 # Cantons whose data on geodienste.ch we may not use or that have none yet (terms checked 21.12.2026,
 # docs/data-modules.md). UR and FL: commercial use of hazard maps only with permission. "Im Aufbau": no data.
-HAZARD_SKIP = {"UR", "FL", "BS"}
-ZONING_SKIP = {"ZH", "GL", "TI", "FL"}
+# OW and NW: GIS Daten AG terms (6.1.2025) need permission for commercial use and forbid scripts that extract data
+# continuously, for every layer. Skipped until GIS Daten AG agrees (issue 205).
+GIS_DATEN_SKIP = {"OW", "NW"}
+HAZARD_SKIP = {"UR", "FL", "BS"} | GIS_DATEN_SKIP
+KBS_SKIP = GIS_DATEN_SKIP
+ZONING_SKIP = {"ZH", "GL", "TI", "FL"} | GIS_DATEN_SKIP
 LEVEL = {"nicht_gefaehrdet": "nicht gefährdet", "gering": "geringe Gefährdung", "mittel": "mittlere Gefährdung",
          "erheblich": "erhebliche Gefährdung", "restgefaehrdung": "Restgefährdung"}
 LEVEL_ORDER = ["nicht_gefaehrdet", "restgefaehrdung", "gering", "mittel", "erheblich"]
@@ -272,7 +276,7 @@ def check_altlasten(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
     """Contaminated sites at the address: the canton's register (geodienste.ch) and the federal registers of public
     transport, army and civil airfields (geo.admin.ch). Number, type, status and the official extract only."""
     out: list[Entry] = []
-    if _canton_ok(place, set(), "Kataster der belasteten Standorte"):
+    if _canton_ok(place, KBS_SKIP, "Kataster der belasteten Standorte"):
         layers = ["belastete_standorte_flaechen", "belastete_standorte_punkte"]
         for _layer, a in feature_info(c, "kataster_belasteter_standorte_v1_5_0", layers, place, pause):
             nr = a.get("Katasternummer") or "?"

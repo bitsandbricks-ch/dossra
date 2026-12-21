@@ -96,11 +96,18 @@ Every part shows its access type and, when clicked, what the terms say and a lin
 | Source | Licence / terms | Citation | Fair use / limits | Used? |
 | --- | --- | --- | --- | --- |
 | geo.admin.ch layers: ISOS (BAK), KGS inventory (BABS), IVS (ASTRA), BLN (BAFU), UNESCO (BAK), seismic ground classes (BAFU), rail noise (BAV), contaminated sites of transport, army and airfields (BAV, VBS, BAZL) | [FSDI terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi): free, no key; `layersConfig` marks all of them `chargeable: false` | "Quelle: <office>, geo.admin.ch" (attribution per layer) | fair use; an app with ~20'000 users a day is fair use; no high-intensity automated querying | yes |
-| geodienste.ch Gefahrenkarten (MGDM 166.1) | per canton: "Frei erhältlich", "Freie Nutzung. Quellenangabe ist Pflicht" (most cantons), no contract | "Kanton XX, geodienste.ch" | [Betriebsbestimmungen](https://www.geodienste.ch/terms-of-use): WMS/WFS 10 requests a minute; no bots with high intensity; desktop apps are fair use | yes, except UR and FL (commercial use only with permission), BS (Im Aufbau) |
-| geodienste.ch Kataster der belasteten Standorte (MGDM 116.1) | "Frei erhältlich" in all 26 cantons, "Freie Nutzung" (NW, OW, SG, VD: "keine Angabe") | "Kanton XX, geodienste.ch" | as above | yes |
-| geodienste.ch Nutzungsplanung (MGDM 73.1) | "Frei erhältlich", "Freie Nutzung. Quellenangabe ist Pflicht" | "Kanton XX, geodienste.ch" | as above | yes, except ZH, GL, TI ("Im Aufbau") |
+| geodienste.ch Gefahrenkarten (MGDM 166.1) | per canton: "Frei erhältlich", "Freie Nutzung. Quellenangabe ist Pflicht" (most cantons), no contract | "Kanton XX, geodienste.ch" | [Betriebsbestimmungen](https://www.geodienste.ch/terms-of-use): WMS/WFS 10 requests a minute; no bots with high intensity; desktop apps are fair use | yes, except UR, OW, NW and FL (commercial use only with permission), BS (Im Aufbau) |
+| geodienste.ch Kataster der belasteten Standorte (MGDM 116.1) | "Frei erhältlich" in all 26 cantons, "Freie Nutzung" (NW, OW, SG, VD: "keine Angabe") | "Kanton XX, geodienste.ch" | as above | yes, except OW and NW (GIS Daten AG, see below) |
+| geodienste.ch Nutzungsplanung (MGDM 73.1) | "Frei erhältlich", "Freie Nutzung. Quellenangabe ist Pflicht" | "Kanton XX, geodienste.ch" | as above | yes, except ZH, GL, TI ("Im Aufbau") and OW, NW (GIS Daten AG, see below) |
 | Amtsblattportal (SECO), building applications of cantons on the portal (SZ: rubric BA-SZ05) | [AGB 07.06.2024](https://www.amtsblattportal.ch/static/agb_de.pdf) 3.1–3.3: API offered for data transfer; personal and commercial use allowed; cite the source; must not look like an official publication ("Dies ist keine amtliche Veröffentlichung …"); personal data per Art. 11 Abs. 3 VSHAB | "Quelle: Amtsblattportal / Amtsblatt des Kantons XX" | no fixed limit stated; daily fetch of one canton's rubric | yes, without names of applicants or owners |
 | Road noise (BAFU), Erdbebenzonen SIA 261, surface runoff | free, but not queryable per point | – | – | no: map only (Grundstück tab) |
+
+**Obwalden and Nidwalden.** Their geodata on geodienste.ch comes from GIS Daten AG, whose
+[Nutzungsbestimmungen vom 6.1.2025](https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf)
+say: commercial use needs an extra permission of the data owner (2.6), no automated scripts that extract data
+continuously, and use beyond own use needs permission (3.1), commercial use of hazard data needs consent (3.2).
+So the site checks skip OW and NW on geodienste.ch (`GIS_DATEN_SKIP` in `geodata/sites.py`) until GIS Daten AG
+agrees. Federal layers on geo.admin.ch are still checked there.
 
 Per-canton terms links are listed on each geodienste.ch topic page (Gefahrenkarten, KbS, Nutzungsplanung) under
 "Informationen pro Kanton". The Schwyz hazard map is under the AWN open-data licence, its contaminated sites under the
