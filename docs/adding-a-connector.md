@@ -26,6 +26,8 @@ class MyProvider(Provider, FileSource):
     async def list_files(self, cursor: str | None = None, since: datetime | None = None) -> Page[FileRecord]: ...
     async def list_refs(self) -> AsyncIterator[list[str]]: ...
     async def read_file(self, ref: str, max_bytes: int) -> bytes: ...
+    # Optional, for video metadata: first and last n bytes. Without it, videos over 32 MB stay name-only.
+    async def read_ends(self, ref: str, size: int, n: int) -> tuple[bytes, bytes]: ...
 ```
 
 2. Add the class to `BUILTIN` in `providers/builtin/__init__.py`.
@@ -44,4 +46,6 @@ runtime with no container change.
 - Blocking client libraries run in `asyncio.to_thread`.
 - If the service knows who may see a file, set `FileRecord.groups` and `source_permissions=True` in the manifest.
   Otherwise leave `groups=None` and the folder rules decide.
+- If the service can read a byte range (SMB seek, HTTP `Range`), implement `read_ends` so that large videos get their
+  metadata indexed. See `local_folder.py` and `smb.py`.
 - Skip OS clutter with `DEFAULT_EXCLUDES` from `local_folder.py`.

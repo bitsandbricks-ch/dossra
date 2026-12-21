@@ -38,7 +38,7 @@ from ..core.models import (
     ProjectFolder,
     Source,
 )
-from ..extract import SUPPORTED, ExtractError, extract
+from ..extract import SUPPORTED, VIDEO_EXT, VIDEO_READ_BYTES, ExtractError, extract
 from ..providers.runtime import instance
 from ..providers.sdk import NotFound, ProviderError
 from ..search.index import IndexDoc, get_index
@@ -216,11 +216,16 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
     ocr_used = False
     error = None
     status = DOC_INDEXED
-    if ext in SUPPORTED and size <= settings.extract_max_mb * 1024 * 1024:
+    # Videos are read at both ends only (metadata), so they have no size limit.
+    if ext in SUPPORTED and (ext in VIDEO_EXT or size <= settings.extract_max_mb * 1024 * 1024):
         try:
-            data = asyncio.run(provider.read_file(ref, settings.extract_max_mb * 1024 * 1024))
-            ex = extract(data, ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
-                         languages=settings.ocr_languages, max_chars=settings.max_text_chars)
+            if ext in VIDEO_EXT:
+                head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
+                ex = extract(head, ext, path=rel_path, tail=tail, size=size)
+            else:
+                data = asyncio.run(provider.read_file(ref, settings.extract_max_mb * 1024 * 1024))
+                ex = extract(data, ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
+                             languages=settings.ocr_languages, max_chars=settings.max_text_chars)
             pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
         except NotFound:
             return  # deleted meanwhile; the next sync removes it

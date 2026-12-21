@@ -140,3 +140,19 @@ class LocalFolderProvider(Provider, FileSource):
                 raise NotFound(ref) from None
 
         return await asyncio.to_thread(read)
+
+    async def read_ends(self, ref: str, size: int, n: int) -> tuple[bytes, bytes]:
+        p = self._safe(ref)
+
+        def read() -> tuple[bytes, bytes]:
+            try:
+                with p.open("rb") as fh:
+                    if size <= 2 * n:
+                        return fh.read(2 * n), b""
+                    head = fh.read(n)
+                    fh.seek(-n, 2)  # from the end
+                    return head, fh.read(n)
+            except FileNotFoundError:
+                raise NotFound(ref) from None
+
+        return await asyncio.to_thread(read)

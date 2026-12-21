@@ -1,4 +1,5 @@
-"""Images: photo metadata (EXIF date, camera, author, description, GPS position) and OCR for text in the image.
+"""Images: photo metadata (EXIF date, camera, lens, author, description, GPS position, pixel size; IPTC title,
+caption, keywords and place as written by Lightroom or Photo Mechanic) and OCR for text in the image.
 
 No face recognition and no image content analysis.
 """
@@ -23,6 +24,10 @@ MAX_PIXELS = 200_000_000
 _TAGS = {0x010E: "Beschreibung", 0x013B: "Autor", 0x8298: "Copyright", 0x010F: "Kamera", 0x0110: "Modell",
          0x9C9B: "Titel", 0x9C9F: "Betreff", 0x9C9C: "Kommentar", 0x9C9E: "Stichwörter", 0x9C9D: "Autor"}
 
+# IPTC datasets (record 2) that photographers and photo tools fill in.
+_IPTC = {(2, 5): "Titel", (2, 120): "Beschreibung", (2, 25): "Stichwörter", (2, 80): "Autor", (2, 90): "Ort",
+         (2, 92): "Ort", (2, 95): "Kanton", (2, 101): "Land", (2, 116): "Copyright"}
+
 
 def _exif_text(img) -> list[str]:  # noqa: ANN001 - PIL image
     try:
@@ -38,6 +43,9 @@ def _exif_text(img) -> list[str]:  # noqa: ANN001 - PIL image
             lines.append(f"{label}: {clean(str(v))}")
     try:
         sub = exif.get_ifd(0x8769)
+        lens = str(sub.get(0xA434) or "").strip(" \x00")
+        if lens:
+            lines.append(f"Objektiv: {clean(lens)}")
         taken = sub.get(0x9003) or exif.get(0x0132)
         if taken:
             d, _, t = str(taken).partition(" ")
@@ -51,6 +59,33 @@ def _exif_text(img) -> list[str]:  # noqa: ANN001 - PIL image
     except Exception:  # noqa: BLE001 - date and GPS are a bonus; the other tags are kept
         log.debug("EXIF date/GPS not readable", exc_info=True)
     return lines
+
+
+def _iptc_text(img) -> list[str]:  # noqa: ANN001 - PIL image
+    from PIL import IptcImagePlugin
+
+    try:
+        info = IptcImagePlugin.getiptcinfo(img) or {}
+    except Exception:  # noqa: BLE001 - broken IPTC blocks are common
+        return []
+    lines: list[str] = []
+    for key, label in _IPTC.items():
+        values = info.get(key)
+        if values is None:
+            continue
+        values = values if isinstance(values, list) else [values]
+        text = ", ".join(_decode(v) for v in values if v.strip())
+        if text:
+            lines.append(f"{label}: {clean(text)}")
+    return lines
+
+
+def _decode(v: bytes) -> str:
+    """IPTC text is UTF-8 in current tools, Latin-1 in old ones."""
+    try:
+        return v.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return v.decode("latin-1").strip()
 
 
 def gps_position(data: bytes) -> tuple[float, float] | None:
@@ -91,6 +126,8 @@ def extract_image(data: bytes, *, ocr: bool, languages: str) -> Extracted:
     try:
         img = Image.open(io.BytesIO(data))
         meta = _exif_text(img)
+        meta += [line for line in _iptc_text(img) if line not in meta]
+        meta.append(f"Grösse: {img.width} x {img.height} Pixel")
         n_frames = getattr(img, "n_frames", 1)
     except Image.DecompressionBombError:
         return Extracted(note="Bild zu gross: nur Name und Ordner durchsuchbar")

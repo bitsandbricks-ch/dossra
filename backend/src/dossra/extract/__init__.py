@@ -1,12 +1,13 @@
 """Text from the files on the NAS: PDF (with OCR for scanned pages), Word, Excel, PowerPoint, plain text, images
-(EXIF metadata and OCR), IFC models (names of project, site, building, storeys, spaces, property values) and DXF
-drawings (text, title block, layers). Other files (ArchiCAD .pln, DWG, old .doc) are found by name and path only.
+(EXIF/IPTC metadata and OCR), videos (duration, resolution, codecs, recording date, GPS), IFC models (names of
+project, site, building, storeys, spaces, property values) and DXF drawings (text, title block, layers). Other files
+(ArchiCAD .pln, DWG, old .doc) are found by name and path only.
 
 Each result is a list of pages so that hits can be cited as "S. 4", "Folie 3" or "Blatt Kosten".
 
 ``extract()`` never raises anything but ``ExtractError``, whose message is German and shown to admins as is
 ("PDF ist passwortgeschützt: ..."). One file per format lives next to this one: ``pdf.py``, ``office.py``,
-``image.py``, ``ifc.py``, ``text.py``; OCR is in ``ocr.py``. See docs/extraction.md.
+``image.py``, ``video.py``, ``ifc.py``, ``text.py``; OCR is in ``ocr.py``. See docs/extraction.md.
 """
 
 from __future__ import annotations
@@ -21,15 +22,18 @@ from .ocr import ocr_available
 from .office import extract_docx, extract_pptx, extract_xlsx
 from .pdf import MIN_CHARS_PER_PAGE, extract_pdf
 from .text import extract_text
+from .video import VIDEO_READ_BYTES, extract_video, ffprobe_available
 
-__all__ = ["IMAGE_EXT", "MIN_CHARS_PER_PAGE", "NAME_ONLY", "SUPPORTED", "TEXT_EXT", "ExtractError", "Extracted", "Page",
-           "clean", "extract", "gps_position", "is_junk_file", "ocr_available"]
+__all__ = ["IMAGE_EXT", "MIN_CHARS_PER_PAGE", "NAME_ONLY", "SUPPORTED", "TEXT_EXT", "VIDEO_EXT", "VIDEO_READ_BYTES",
+           "ExtractError", "Extracted", "Page", "clean", "extract", "ffprobe_available", "gps_position", "is_junk_file",
+           "ocr_available"]
 
 log = logging.getLogger("dossra.extract")
 
 TEXT_EXT = {"txt", "md", "csv", "tsv", "log", "xml", "json", "html", "htm"}
 IMAGE_EXT = {"jpg", "jpeg", "png", "tif", "tiff"}
-SUPPORTED = {"pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "ifc", "dxf"} | TEXT_EXT | IMAGE_EXT
+VIDEO_EXT = {"mp4", "m4v", "mov", "mkv", "avi"}
+SUPPORTED = {"pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "ifc", "dxf"} | TEXT_EXT | IMAGE_EXT | VIDEO_EXT
 NAME_ONLY = {"pln", "pla", "dwg", "doc", "xls", "ppt", "skp", "3dm", "rvt", "msg", "eml", "zip", "heic", "ifczip"}
 
 # macOS writes "._name" files (AppleDouble) next to every file it copies to a NAS. They hold Finder data, no text.
@@ -43,9 +47,12 @@ def is_junk_file(name: str) -> bool:
 
 
 def extract(data: bytes, ext: str, *, path: str | None = None, ocr: bool = True, languages: str = "deu+eng",
-            max_chars: int = 2_000_000) -> Extracted:
+            max_chars: int = 2_000_000, tail: bytes = b"", size: int | None = None) -> Extracted:
     """Text of one file, page by page. ``ext`` is the file extension without dot; ``path`` is only used to spot
-    junk files and in log messages."""
+    junk files and in log messages.
+
+    Videos only: for a large video ``data`` is the start of the file, ``tail`` its end and ``size`` the real file size
+    (see ``FileSource.read_ends``). Without them ``data`` is the whole file."""
     ext = ext.lower().lstrip(".")
     if path and is_junk_file(path):
         return Extracted(note="Systemdatei (Sperrdatei oder Finder-Datei): nicht durchsuchbar")
@@ -54,7 +61,10 @@ def extract(data: bytes, ext: str, *, path: str | None = None, ocr: bool = True,
     if data.startswith(_APPLEDOUBLE):
         return Extracted(note="macOS-Zusatzdatei: nicht durchsuchbar")
     try:
-        out = _dispatch(data, ext, ocr=ocr, languages=languages, max_chars=max_chars)
+        if ext in VIDEO_EXT:
+            out = extract_video(data, tail, size or len(data))
+        else:
+            out = _dispatch(data, ext, ocr=ocr, languages=languages, max_chars=max_chars)
     except ExtractError:
         raise
     except MemoryError as exc:

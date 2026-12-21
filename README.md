@@ -23,8 +23,8 @@ Synology steps, updates and backups: [docs/install.md](docs/install.md).
 
 ## Develop
 
-Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Postgres 19, and for OCR `tesseract` (deu, fra, ita, eng),
-`ghostscript` and `ocrmypdf`.
+Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Postgres 19, for OCR `tesseract` (deu, fra, ita, eng),
+`ghostscript` and `ocrmypdf`, and for video metadata `ffprobe` (`ffmpeg` package).
 
 ```sh
 cd backend

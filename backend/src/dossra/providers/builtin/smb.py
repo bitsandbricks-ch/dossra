@@ -209,3 +209,23 @@ class SmbShareProvider(Provider, FileSource):
             return data
 
         return await asyncio.to_thread(read)
+
+    async def read_ends(self, ref: str, size: int, n: int) -> tuple[bytes, bytes]:
+        if not ref or ".." in ref.split("/") or "\\" in ref:
+            raise NotFound("invalid path")
+
+        def read() -> tuple[bytes, bytes]:
+            with self._connection() as kw:
+                try:
+                    with smbclient.open_file(self._unc(ref), mode="rb", share_access="rwd", **kw) as fh:
+                        if size <= 2 * n:
+                            return fh.read(2 * n), b""
+                        head = fh.read(n)
+                        fh.seek(-n, 2)  # from the end
+                        return head, fh.read(n)
+                except SMBOSError as exc:
+                    if exc.ntstatus not in SKIP_STATUSES:
+                        raise
+                    raise NotFound(ref) from exc
+
+        return await asyncio.to_thread(read)
