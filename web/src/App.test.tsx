@@ -4,8 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
 import { mockFetch } from './test/render';
 
-const ME = { id: 'u1', email: 'lea@arde.ch', name: 'Lea Muster', role: 'member', nas_groups: ['projekte'], office: 'ARDE Architektur AG' };
-const OVERVIEW = { office: 'ARDE Architektur AG', files: 31204, indexed: 31000, pending: 204, errors: 0, last_sync: null, sources: 1, alerts: [], projects: [] };
+const ME = { id: 'u1', email: 'lea@muster-architektur.ch', name: 'Lea Muster', role: 'member', nas_groups: ['projekte'], office: 'Muster Architektur AG' };
+const OVERVIEW = { office: 'Muster Architektur AG', files: 31204, indexed: 31000, pending: 204, errors: 0, last_sync: null, sources: 1, alerts: [], projects: [] };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -20,15 +20,15 @@ describe('sign-in', () => {
       '/api/overview': OVERVIEW,
     });
     renderApp();
-    await userEvent.type(await screen.findByLabelText(/E-Mail/), 'lea@arde.ch');
+    await userEvent.type(await screen.findByLabelText(/E-Mail/), 'lea@muster-architektur.ch');
     await userEvent.type(screen.getByLabelText(/Passwort/), 'geheim-genug');
     await userEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
 
     expect(await screen.findByRole('navigation', { name: 'Bereiche' })).toBeInTheDocument();
-    expect(screen.getByText('ARDE Architektur AG')).toBeInTheDocument();
+    expect(screen.getByText('Muster Architektur AG')).toBeInTheDocument();
     expect(await screen.findByText(/Index 31'000 Dateien/)).toBeInTheDocument();
     const login = calls.find((c) => c.url.pathname === '/api/auth/login')!;
-    expect(JSON.parse(String(login.init?.body))).toEqual({ email: 'lea@arde.ch', password: 'geheim-genug' });
+    expect(JSON.parse(String(login.init?.body))).toEqual({ email: 'lea@muster-architektur.ch', password: 'geheim-genug' });
   });
 
   it('shows the server message when the password is wrong', async () => {
@@ -37,7 +37,7 @@ describe('sign-in', () => {
       '/api/auth/login': () => new Response('{"detail":"E-Mail oder Passwort stimmt nicht."}', { status: 401 }),
     });
     renderApp();
-    await userEvent.type(await screen.findByLabelText(/E-Mail/), 'lea@arde.ch');
+    await userEvent.type(await screen.findByLabelText(/E-Mail/), 'lea@muster-architektur.ch');
     await userEvent.type(screen.getByLabelText(/Passwort/), 'falsch');
     await userEvent.click(screen.getByRole('button', { name: 'Anmelden' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('E-Mail oder Passwort stimmt nicht.');

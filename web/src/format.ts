@@ -114,3 +114,14 @@ export function markWords(text: string, words: string[]): SnippetPart[] {
   // split() with a capturing group puts the matches at the odd positions.
   return text.split(re).map((t, i) => ({ text: t, hit: i % 2 === 1 })).filter((p) => p.text !== '');
 }
+
+/** Shortens the text before the first match to about `lead` characters, so the match shows in a two-line snippet. */
+export function trimToHit(parts: SnippetPart[], lead = 30): SnippetPart[] {
+  const first = parts.findIndex((p) => p.hit);
+  if (first <= 0) return parts;
+  const before = parts.slice(0, first).map((p) => p.text).join('');
+  if (before.length <= lead) return parts;
+  const cut = before.slice(before.length - lead);
+  const start = cut.indexOf(' ') >= 0 ? cut.slice(cut.indexOf(' ') + 1) : cut;
+  return [{ text: '… ' + start, hit: false }, ...parts.slice(first)];
+}
