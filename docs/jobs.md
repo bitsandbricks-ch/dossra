@@ -7,7 +7,7 @@ and steer it on **System → Aufgaben** (`/admin/aufgaben`).
 
 Code: `backend/src/dossra/core/jobs.py` (queue, worker), `core/joblog.py` (log, steps, progress),
 `core/scheduler.py` (schedules), `api/admin_jobs.py` (the page's API), `web/src/pages/admin/TasksPage.tsx`,
-`JobPanel.tsx`, `ScheduleTab.tsx`, `tasks.ts`.
+`JobPanel.tsx` (side panel and the pieces shared with the job page), `JobPage.tsx`, `ScheduleTab.tsx`, `tasks.ts`.
 
 ## Life of a job
 
@@ -137,7 +137,11 @@ scheduled job gets `dedupe_key="all"`, so a slow job never piles up runs.
 States: Läuft, Wartet, Wartet auf gleichen Auftrag, Wartet auf Neuaufbau, Neuer Versuch in N Min., Fertig, Fertig
 mit Hinweisen, Fehlgeschlagen, Abgebrochen, Zusammengelegt. Clicking a job opens the side panel: steps with
 progress, Gestartet, Dauer, Versuch N von M, Danach, the log (filter Alles / Hinweise / Fehler), Abbrechen,
-Erneut versuchen and Protokoll herunterladen. "Aufgabe starten" runs any schedule's task now, or rebuilds the index.
+Erneut versuchen and Protokoll herunterladen. **Ganze Seite** in the panel opens the job on its own page,
+`/admin/aufgaben/<id>` (board "Idee 4c"): status, progress and actions on top, the steps and every fact (Erstellt,
+Gestartet, Beendet, Dauer, Versuch, Zusammengelegt, Hinweise, Danach) on the left, the error in red if it failed, and
+the log in full height on the right with a search field, line counts per filter and the attempt of each line.
+"← Aufgaben" goes back to the list with the panel open. "Aufgabe starten" runs any schedule's task now, or rebuilds the index.
 
 API (admins only): `GET /api/admin/jobs?view=now|history&status=`, `GET /api/admin/jobs/{id}` (with log),
 `GET /api/admin/jobs/{id}/log.txt`, `POST /api/admin/jobs/{id}/cancel`, `POST /api/admin/jobs/{id}/retry`,
