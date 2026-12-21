@@ -102,7 +102,7 @@ jobs:
           docker compose up -d
       - name: Wait for the server to be healthy
         run: |
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl -fsS http://localhost:8000/api/health; then echo; exit 0; fi
             sleep 2
           done
@@ -120,7 +120,7 @@ jobs:
           echo
           # Restart: bootstrap must be idempotent and data must survive.
           docker compose restart dossra
-          for i in $(seq 1 60); do curl -fsS http://localhost:8000/api/health && exit 0; sleep 2; done
+          for _ in $(seq 1 60); do curl -fsS http://localhost:8000/api/health && exit 0; sleep 2; done
           exit 1
       - name: Logs
         if: always()
