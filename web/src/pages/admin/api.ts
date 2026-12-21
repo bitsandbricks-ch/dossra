@@ -312,8 +312,6 @@ export interface NasOverview {
   formats: { ext: string; files: number; bytes: number }[];
   /** Last 15 years, oldest first; the first bar also holds older files (older = true). */
   years: { year: number; files: number; bytes: number; older: boolean }[];
-  /** source is set only when the files are on more than one source. */
-  folders: { source: string | null; path: string; files: number; bytes: number }[];
   facts: {
     oldest: { id: string; name: string; modified: string } | null;
     photos: number;
@@ -328,6 +326,22 @@ export interface NasOverview {
   };
   sources: { id: string; name: string }[];
 }
+
+/** One level of the "Grösste Ordner und Dateien" tree. With several sources and none chosen, the folders are the sources. */
+export interface TreeLevel {
+  source: string | null;
+  path: string;
+  files: number;
+  bytes: number;
+  folders: { source: string; path: string; name: string; files: number; bytes: number }[];
+  files_list: { id: string; name: string; ext: string; bytes: number; modified: string }[];
+  /** Files on this level not in files_list (only the biggest are listed). */
+  more_files: number;
+  more_bytes: number;
+}
+
+export const overviewTree = (source: string | null, path = '') =>
+  get<TreeLevel>('/api/admin/overview/tree', { quelle: source ?? undefined, pfad: path || undefined });
 
 export const nasOverview = (source: string | null) => get<NasOverview>('/api/admin/overview', { quelle: source ?? undefined });
 
@@ -348,3 +362,32 @@ export interface FeaturesInput {
 
 export const getFeatures = () => get<FeaturesState>('/api/admin/features');
 export const saveFeatures = (f: FeaturesInput) => put<FeaturesState>('/api/admin/features', f);
+
+// ── Search exclusions (System › Ausschlüsse) ────────────────────────────────
+
+export type ExclusionKind = 'ordner' | 'name' | 'typ' | 'datei';
+
+export interface ExclusionInput {
+  kind: ExclusionKind;
+  /** Folder or file path in the source, a name pattern with * and ?, or file endings ("bak tmp"). */
+  pattern: string;
+  /** One source id, or null for all sources. */
+  source: string | null;
+  /** Empty: never in search. Otherwise hidden only when the search contains one of these words. */
+  words: string[];
+  enabled: boolean;
+}
+
+export interface Exclusion extends ExclusionInput {
+  id: string;
+  /** Files the rule covers (all files, whoever may see them). */
+  files: number;
+  /** A few of them, only ones you may see. */
+  examples: string[];
+}
+
+export const listExclusions = () => get<{ rules: Exclusion[] }>('/api/admin/exclusions');
+export const previewExclusion = (r: ExclusionInput) => post<Exclusion>('/api/admin/exclusions/preview', r);
+export const createExclusion = (r: ExclusionInput) => post<Exclusion>('/api/admin/exclusions', r);
+export const updateExclusion = (id: string, r: Partial<ExclusionInput>) => patch<Exclusion>(`/api/admin/exclusions/${id}`, r);
+export const deleteExclusion = (id: string) => del<void>(`/api/admin/exclusions/${id}`);

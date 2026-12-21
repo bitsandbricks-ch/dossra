@@ -5,14 +5,15 @@ The System section is for admins only. `App.tsx` shows it to admins, and every `
 
 | Page | Path | What it does |
 |---|---|---|
-| Übersicht | `/admin` | "Was liegt auf meinem NAS?": size, files, share indexed, growth, space by type, formats, data per year, biggest folders, facts; "Index neu aufbauen" at the bottom. Details: [overview.md](overview.md) |
+| Übersicht | `/admin` | "Was liegt auf meinem NAS?": size, files, share indexed, growth, space by type, formats, data per year, facts, biggest folders and files as a tree; "Index neu aufbauen" at the bottom. Details: [overview.md](overview.md) |
 | Datenquellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
 | Quelle hinzufügen | `/admin/quellen/neu` | Pick a connector, fill in its form, "Verbindung testen", save |
 | Quelle | `/admin/quellen/:id` | Test, "Jetzt lesen", folder rules, edit connection, unreadable files, remove |
+| Ausschlüsse | `/admin/ausschluesse` | Rules that keep files out of search: a folder, a name pattern, file types or one file, always or only for some search words. Only hide, never widen rights. Details: [search.md](search.md#ausschlüsse-dateien-von-der-suche-ausnehmen) |
 | Doppelte Dateien | `/admin/doppelte` | Files with identical content (SHA-256): original, copies, space taken twice; filters, list for Excel. Never deletes. Details: [duplicates.md](duplicates.md) |
 | Personen und Rechte | `/admin/personen` | People, role (Admin / Mitglied), NAS groups, password, active |
 | Aufgaben | `/admin/aufgaben` | Jobs now (live), history and schedules (weekdays + time, Swiss time); side panel with steps and log, and a full page per job (`/admin/aufgaben/<id>`); start a task. Details: [jobs.md](jobs.md) |
-| Lizenz | `/admin/lizenz` | Licence key: state, licensee, dates, limits; paste a new key. Without a valid key indexing pauses ([licensing.md](licensing.md)) |
+| Module und Lizenz | `/admin/lizenz` | Dossra Basis and the six modules with their state and add-ons (board "Idee 20"); licence key: state, licensee, dates, limits; paste a new key. Without a valid key indexing pauses; an ended module stays readable ([licensing.md](licensing.md)) |
 
 ## Adding a source on the fly
 
@@ -44,6 +45,9 @@ subfolders from `GET /api/admin/sources/{id}/folders?parent=…`, which reads th
 empty before the first sync). Saving or deleting a rule queues a background job that updates the rights in the index.
 
 ## API added for these pages
+
+- `GET /api/admin/exclusions`: `{rules: [{id, kind, pattern, source, words, enabled, files, examples}]}`;
+  `POST /api/admin/exclusions/preview` (count and examples for an unsaved rule), `POST`, `PATCH /{id}`, `DELETE /{id}`.
 
 - `POST /api/admin/sources/check`: body `{provider_id, settings, secrets, source_id?}`, answer `{ok, detail}`.
   With `source_id`, empty secrets use the stored ones (edit form).

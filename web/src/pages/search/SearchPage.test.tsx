@@ -60,12 +60,13 @@ describe('search page', () => {
   });
 
   it('shows a result as a card: type, relevance, match marked, project, path, pages (board "Karten")', async () => {
-    mockFetch({ '/api/search': result({ hits: [{ ...HIT, words: 2, words_found: 2, places: 12 }] }) });
+    mockFetch({ '/api/search': result({ hits: [{ ...HIT, words: 2, words_found: 2, places: 12, score: 742.4 }] }) });
     page('/?q=Holzelementbau Brandschutz');
     const card = await screen.findByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ });
     const c = within(card);
     expect(c.getByText('PDF')).toBeInTheDocument();
     expect(c.getByText('beide Begriffe · 12 Stellen')).toBeInTheDocument();
+    expect(c.getByTitle('Relevanz 742 von 1000')).toBeInTheDocument();
     expect(c.getByText('Holzelementbau').tagName).toBe('MARK');
     expect(c.getByText('2417')).toBeInTheDocument();
     expect(c.getByText(HIT.path, { exact: false })).toBeInTheDocument();
@@ -89,8 +90,9 @@ describe('search page', () => {
     page('/?q=Holzelementbau');
     await screen.findByRole('listitem', { name: /Brandschutzkonzept/ });
     await userEvent.click(screen.getByRole('button', { name: /Sortieren: Relevanz/ }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Neueste zuerst' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('sort=neu');
+    // The menu can take over a second to open when the whole suite runs in parallel.
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Neueste zuerst' }, { timeout: 3000 }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('sort=neu'));
     expect(await screen.findByRole('button', { name: /Sortieren: Neueste/ })).toBeInTheDocument();
     expect(calls.some((x) => x.url.pathname === '/api/search' && x.url.searchParams.get('sort') === 'neu')).toBe(true);
   });

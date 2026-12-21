@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DuplicateList, Job, JobDetail, NasOverview, Provider, Schedule, Source } from './api';
+import type { DuplicateList, Job, JobDetail, NasOverview, Provider, Schedule, Source, TreeLevel } from './api';
 import { formatPercent, formatSize, typeQuery } from './AdminHome';
 import { formatShare } from './DuplicatesPage';
 import AdminRoutes from './routes';
@@ -317,15 +317,34 @@ describe('Übersicht (Was liegt auf meinem NAS?)', () => {
     ],
     formats: [{ ext: 'jpg', files: 71830, bytes: 1204 * GB }],
     years: [{ year: 2025, files: 10, bytes: 512 * GB, older: false }, { year: 2026, files: 9, bytes: 440 * GB, older: false }],
-    folders: [{ source: null, path: 'Fotos/2019', files: 100, bytes: 1410 * GB }],
     facts: { oldest: { id: 'd1', name: 'scan_1998_03.tif', modified: '1998-03-02T12:00:00Z' }, photos: 84210,
       photos_located: 61204, pages: 212480, ocr_pages: 18902, duplicate_bytes: 186 * GB, unreadable: 41,
       unchanged_bytes: 2.1 * 1024 * GB, unchanged_files: 9000, unchanged_years: 3 },
     sources: [{ id: 's1', name: 'NAS Projekte' }, { id: 's2', name: 'NAS Fotos' }],
   };
 
+  const TREE: TreeLevel = {
+    source: 's1', path: '', files: 30, bytes: 100 * GB, more_files: 3, more_bytes: 1 * GB,
+    folders: [{ source: 's1', path: 'Fotos', name: 'Fotos', files: 20, bytes: 80 * GB }],
+    files_list: [{ id: 'f1', name: 'Backup.zip', ext: 'zip', bytes: 19 * GB, modified: '2024-01-01T00:00:00Z' }],
+  };
+
+  it('opens a folder in the tree of biggest folders and files', async () => {
+    mockServer({ 'GET /api/admin/overview': OVERVIEW, 'GET /api/admin/status': { jobs: {}, index_docs: 5, handlers: [] },
+      'GET /api/admin/overview/tree': TREE });
+    show('/admin');
+    const folder = await screen.findByRole('button', { name: /Fotos/, expanded: false });
+    expect(screen.getByRole('link', { name: 'Backup.zip' })).toHaveAttribute('href', '/dateien/f1');
+    expect(screen.getByText('3 weitere Dateien')).toBeInTheDocument();
+    expect(screen.getByText('80 %')).toBeInTheDocument();
+    await userEvent.setup().click(folder);
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/api/admin/overview/tree?quelle=s1&pfad=Fotos'))).toBe(true));
+    expect(await screen.findAllByRole('link', { name: 'Backup.zip' })).toHaveLength(2);
+  });
+
   it('shows totals, types largest first with "Andere" last, and links a type to its search', async () => {
-    mockServer({ 'GET /api/admin/overview': OVERVIEW, 'GET /api/admin/status': { jobs: {}, index_docs: 5, handlers: [] } });
+    mockServer({ 'GET /api/admin/overview': OVERVIEW, 'GET /api/admin/status': { jobs: {}, index_docs: 5, handlers: [] },
+      'GET /api/admin/overview/tree': TREE });
     show('/admin');
     expect(await screen.findByRole('heading', { name: 'Was liegt auf meinem NAS?' })).toBeInTheDocument();
     expect(screen.getByText('3,44 TB')).toBeInTheDocument();
@@ -342,7 +361,8 @@ describe('Übersicht (Was liegt auf meinem NAS?)', () => {
   });
 
   it('switches the bars to file counts and filters by source', async () => {
-    mockServer({ 'GET /api/admin/overview': OVERVIEW, 'GET /api/admin/status': { jobs: {}, index_docs: 5, handlers: [] } });
+    mockServer({ 'GET /api/admin/overview': OVERVIEW, 'GET /api/admin/status': { jobs: {}, index_docs: 5, handlers: [] },
+      'GET /api/admin/overview/tree': TREE });
     show('/admin');
     await screen.findByText('3,44 TB');
     const user = userEvent.setup();

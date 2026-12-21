@@ -70,6 +70,9 @@ file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABL
 - [docs/web.md](docs/web.md): the web UI, its look and how to add a page
 - [docs/saved-searches.md](docs/saved-searches.md): saved searches, their scopes and who may see or change them
 - [docs/files.md](docs/files.md): the file details page, the in-app viewer and the Office preview
+- [docs/project-types.md](docs/project-types.md): project types (Architektur, Tech, …) decide which module tabs a project shows
+- [docs/grundstueck.md](docs/grundstueck.md): the Grundstück tab on projects, its free sources and their terms
+- [docs/grundstuecke.md](docs/grundstuecke.md): parcel and building search, data sources and their terms, no owner data
 
 ## Licence
 

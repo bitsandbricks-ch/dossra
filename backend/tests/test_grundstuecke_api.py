@@ -1,0 +1,189 @@
+"""Grundstücke API against a real Postgres: search kinds, filters, "Mit Projekt von uns" with project visibility,
+Excel export, the Grundbuch card (links only, extracts only when the NAS lets the person see them), the online
+fallback, and that owner data is never stored. Needs ``DOSSRA_TEST_DATABASE_URL`` (all tables are dropped)."""
+
+from __future__ import annotations
+
+import io
+import os
+from datetime import UTC, datetime
+
+import pytest
+from conftest import reset_database
+
+URL = os.environ.get("DOSSRA_TEST_DATABASE_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="DOSSRA_TEST_DATABASE_URL not set")
+
+
+def _parcel(egrid, place, kt, number, address, zone, area, years, e=2687000.0, n=1220000.0):
+    return {"egrid": egrid, "canton": kt, "municipality": place, "number": number, "address": address, "zone": zone,
+            "area_m2": area, "e": e, "n": n, "source": "Test",
+            "buildings": [{"egid": int(egrid[-6:]) * 10 + i, "address": address, "year": y, "dwellings": 2}
+                          for i, y in enumerate(years)]}
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("DOSSRA_DATABASE_URL", URL)
+    from fastapi.testclient import TestClient
+
+    from dossra.api.deps import principal
+    from dossra.app import create_app
+    from dossra.core.auth import principal_of
+    from dossra.core.config import get_settings
+    from dossra.core.db import get_engine, reset_engine, session_scope
+    from dossra.core.models import Document, Project, ProjectFolder, ProjectMember, Source, User
+    from dossra.core.schema import migrate
+    from dossra.modules import parcels as pc
+    from dossra.modules import parcels_online as online
+
+    monkeypatch.setattr(online, "lookup", lambda query, client=None: None)  # never reach geo.admin.ch in tests
+    get_settings.cache_clear()
+    reset_engine()
+    reset_database(get_engine())
+    migrate()
+    with session_scope() as s:
+        lead = User(email="lead@example.ch", name="Lead", role="member", nas_groups=["projekte"])
+        other = User(email="other@example.ch", name="Other", role="member", nas_groups=["projekte"])
+        s.add_all([lead, other])
+        for item in [
+            _parcel("CH900000000001", "Oberägeri", "ZG", "1234", "Lindenstrasse 12", "W3", 1240, [1962], 2687420, 1220315),
+            _parcel("CH900000000002", "Oberägeri", "ZG", "1240", "Lindenstrasse 16", "W3", 980, [1971]),
+            _parcel("CH900000000003", "Oberägeri", "ZG", "2210", "Hauptstrasse 41", "W2", 1560, [1958, 1990]),
+            _parcel("CH900000000004", "Ingenbohl", "SZ", "3120", "Axenstrasse 8", "W3", 1870, [1949]),
+            _parcel("CH900000000005", "Schwyz", "SZ", "4410", "Bahnhofstrasse 5", "K", 600, [2001]),
+        ]:
+            pc.upsert(s, item)
+        src = Source(name="NAS")
+        s.add(src)
+        s.flush()
+        pr = Project(number="2205", name="MFH Lindenhof", visibility="buero", egrid="CH900000000001")
+        secret = Project(number="1701", name="Geheim", visibility="mitglieder", egrid="CH900000000004")
+        s.add_all([pr, secret])
+        s.flush()
+        s.add(ProjectMember(project_id=secret.id, user_id=lead.id, role="leitung"))
+        s.add(ProjectFolder(project_id=pr.id, source_id=src.id, path_prefix="Projekte/2205_Lindenhof"))
+        now = datetime.now(UTC)
+        for path, groups in [("Projekte/2205_Lindenhof/01_Grundlagen/Grundbuchauszug 1234.pdf", ["projekte"]),
+                             ("Projekte/2205_Lindenhof/_Intern/Grundbuchauszug Kaufvertrag.pdf", ["leitung"]),
+                             ("Projekte/2205_Lindenhof/01_Grundlagen/Situationsplan.pdf", ["projekte"])]:
+            s.add(Document(source_id=src.id, ref=path, rel_path=path, name=path.rsplit("/", 1)[-1], ext="pdf",
+                           mtime=now, groups=groups))
+        principals = {"lead": principal_of(lead), "other": principal_of(other)}
+
+    app = create_app()
+    current = {"who": "lead"}
+    app.dependency_overrides[principal] = lambda: principals[current["who"]]
+    client = TestClient(app)
+
+    def as_(who: str) -> TestClient:
+        current["who"] = who
+        return client
+
+    yield {"as": as_}
+    reset_engine()
+    get_settings.cache_clear()
+
+
+def _labels(r) -> list[str]:
+    return [x["label"] for x in r.json()["items"]]
+
+
+def test_search_by_address_number_egrid_egid_and_point(env):
+    c = env["as"]("lead")
+    assert _labels(c.get("/api/grundstuecke", params={"q": "Lindenstrasse Oberaegeri"})) == ["Oberägeri 1234", "Oberägeri 1240"]
+    assert _labels(c.get("/api/grundstuecke", params={"q": "Oberägeri 2210"})) == ["Oberägeri 2210"]
+    assert _labels(c.get("/api/grundstuecke", params={"q": "CH900000000004"})) == ["Ingenbohl 3120"]
+    assert _labels(c.get("/api/grundstuecke", params={"q": "EGID 40"})) == []  # too short for an EGID, text
+    assert _labels(c.get("/api/grundstuecke", params={"q": "EGID 000005 0"})) == ["Schwyz 4410"]
+    assert _labels(c.get("/api/grundstuecke", params={"q": "2'687'450, 1'220'310"})) == ["Oberägeri 1234"]
+
+
+def test_filters(env):
+    c = env["as"]("lead")
+    r = c.get("/api/grundstuecke", params={"kanton": "ZG,SZ", "zone": "W2,W3", "flaeche": "800-2000"})
+    assert r.json()["total"] == 4
+    assert _labels(r) == ["Ingenbohl 3120", "Oberägeri 1234", "Oberägeri 1240", "Oberägeri 2210"]
+    assert _labels(c.get("/api/grundstuecke", params={"baujahr": "1985-1995"})) == ["Oberägeri 2210"]
+    assert _labels(c.get("/api/grundstuecke", params={"gemeinde": "Schwyz"})) == ["Schwyz 4410"]
+    row = c.get("/api/grundstuecke", params={"q": "Hauptstrasse"}).json()["items"][0]
+    assert row["year"] == 1958  # the oldest building
+    opts = c.get("/api/grundstuecke/optionen").json()
+    assert [x["value"] for x in opts["cantons"]] == ["SZ", "ZG"]
+    assert {"value": "W3", "count": 3} in opts["zones"]
+
+
+def test_mit_projekt_respects_project_visibility(env):
+    lead = env["as"]("lead").get("/api/grundstuecke", params={"projekt": "mit"})
+    assert _labels(lead) == ["Ingenbohl 3120", "Oberägeri 1234"]
+    assert lead.json()["items"][0]["project"]["number"] == "1701"
+    other = env["as"]("other")
+    assert _labels(other.get("/api/grundstuecke", params={"projekt": "mit"})) == ["Oberägeri 1234"]
+    rows = other.get("/api/grundstuecke", params={"q": "Axenstrasse"}).json()["items"]
+    assert rows[0]["project"] is None  # a member-only project stays hidden
+    assert "Ingenbohl 3120" in _labels(other.get("/api/grundstuecke", params={"projekt": "ohne"}))
+
+
+def test_detail_grundbuch_card(env):
+    c = env["as"]("other")
+    pid = c.get("/api/grundstuecke", params={"q": "CH900000000001"}).json()["items"][0]["id"]
+    d = c.get(f"/api/grundstuecke/{pid}").json()
+    assert d["grundbuch"]["blatt"] == "Oberägeri GB 1234"
+    assert d["grundbuch"]["owner_lookup"]["url"].startswith("https://")
+    # Only the extract the NAS lets this person open, never the one in _Intern.
+    assert [x["name"] for x in d["grundbuch"]["extracts"]] == ["Grundbuchauszug 1234.pdf"]
+    assert d["projects"][0]["number"] == "2205"
+    assert d["buildings"][0]["egid"] == 10
+    assert not any("owner" in k or "eigent" in k for k in d)
+
+
+def test_excel_export(env):
+    from openpyxl import load_workbook
+
+    r = env["as"]("lead").get("/api/grundstuecke/export.xlsx", params={"kanton": "ZG"})
+    assert r.status_code == 200 and "spreadsheetml" in r.headers["content-type"]
+    wb = load_workbook(io.BytesIO(r.content))
+    ws = wb["Grundstücke"]
+    rows = list(ws.iter_rows(values_only=True))
+    assert rows[0][:4] == ("Parzelle", "Gemeinde", "Kanton", "E-GRID")
+    assert [x[0] for x in rows[1:]] == ["1234", "1240", "2210"]
+    assert rows[1][9] == "2205 MFH Lindenhof"
+    assert "Quellen" in wb.sheetnames
+
+
+def test_owner_data_is_refused():
+    from dossra.modules import parcels as pc
+
+    with pytest.raises(ValueError, match="Eigentümer"):
+        pc.upsert(None, {"egrid": "CH1", "owner": "X"})
+
+
+def test_online_fallback_stores_the_parcel(env, monkeypatch):
+    from dossra.modules import parcels_online as online
+
+    seen = []
+
+    def fake(query, client=None):
+        seen.append(query.kind)
+        return _parcel("CH900000000099", "Unterägeri", "ZG", "877", "Seestrasse 3", "W3", 1105, [1984])
+
+    monkeypatch.setattr(online, "lookup", fake)
+    c = env["as"]("lead")
+    r = c.get("/api/grundstuecke", params={"q": "Seestrasse 3 Unterägeri"}).json()
+    assert r["online"] == {"found": True, "note": None} and _labels_json(r) == ["Unterägeri 877"]
+    # Now it is in the register: the next search does not go online again.
+    r = c.get("/api/grundstuecke", params={"q": "Seestrasse 3 Unterägeri"}).json()
+    assert r["online"] is None and seen == ["text"]
+
+
+def test_online_off(env, monkeypatch):
+    from dossra.core.config import get_settings
+
+    monkeypatch.setenv("DOSSRA_OUTBOUND_ENABLED", "false")
+    get_settings.cache_clear()
+    r = env["as"]("lead").get("/api/grundstuecke", params={"q": "CH123456789012"}).json()
+    assert r["total"] == 0 and r["online"] == {"found": False, "note": "Online-Abfragen sind ausgeschaltet."}
+
+
+def _labels_json(r: dict) -> list[str]:
+    return [x["label"] for x in r["items"]]

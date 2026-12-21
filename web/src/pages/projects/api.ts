@@ -30,10 +30,50 @@ export const VISIBILITY_LABEL: Record<Visibility, string> = {
   mitglieder: 'Nur Mitglieder',
 };
 
+/**
+ * Project types (board "Idee 22"). The type decides which module parts (tabs) a project shows. "allgemein" is Basis
+ * and always there; every other type needs its module in the licence. Server: backend/src/dossra/modules/project_types.py.
+ */
+export type ProjectTypeId = 'allgemein' | 'architektur' | 'ingenieur' | 'immobilien' | 'tech' | 'treuhand' | 'privat';
+/** Module parts a type can add to a project. Only the Grundstück tab is built so far. */
+export type ProjectPart = 'grundstueck';
+
+export interface ProjectTypeOption {
+  id: ProjectTypeId;
+  label: string;
+  hint: string;
+  module: string | null;
+  parts: ProjectPart[];
+  /** Module state: active, trial, grace, expired, not_licensed ("active" for Allgemein). */
+  state: string;
+  /** "Test, noch 23 Tage" and the like; null for Allgemein. */
+  state_label: string | null;
+  /** May be picked for a new project. */
+  selectable: boolean;
+  /** Is or was in the licence. Types that never were stay out of the picker. */
+  licensed: boolean;
+}
+
+export interface ProjectTypes {
+  types: ProjectTypeOption[];
+  /** The type a new project starts with (from the office's preset). */
+  default: ProjectTypeId;
+}
+
+/** What a project of its type shows. writable false = the module ended: tabs stay, read-only. */
+export interface ProjectTypeInfo {
+  id: ProjectTypeId;
+  label: string;
+  parts: ProjectPart[];
+  writable: boolean;
+}
+
 export interface ProjectSummary {
   id: string;
   number: string;
   name: string;
+  type: ProjectTypeId;
+  type_label: string;
   phase: string | null;
   status: ProjectStatus;
   municipality: string | null;
@@ -86,12 +126,14 @@ export interface ProjectDetail extends ProjectSummary {
   alerts: ProjectAlert[];
   my_role: MemberRole | null;
   can_edit: boolean;
+  type_info: ProjectTypeInfo;
 }
 
 /** The fields of the create and edit form. */
 export interface ProjectInput {
   number: string;
   name: string;
+  type: ProjectTypeId | null;
   phase: string | null;
   status: ProjectStatus;
   address: string | null;
@@ -127,7 +169,8 @@ export interface NormOption {
 
 const base = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
-export const listProjects = (params: { q?: string; status?: string }) => get<ProjectSummary[]>('/api/projects', params);
+export const listProjects = (params: { q?: string; status?: string; typ?: string }) => get<ProjectSummary[]>('/api/projects', params);
+export const projectTypes = () => get<ProjectTypes>('/api/projects/types');
 export const getProject = (id: string) => get<ProjectDetail>(base(id));
 export const createProject = (body: ProjectInput) => post<ProjectSummary>('/api/projects', body);
 export const updateProject = (id: string, body: Partial<ProjectInput>) => patch<ProjectSummary>(base(id), body);
@@ -147,3 +190,62 @@ export const removeMember = (id: string, userId: string) => del<void>(`${base(id
 export const listNorms = (q?: string) => get<NormOption[]>('/api/norms', { q });
 export const linkNorm = (id: string, normId: string, note: string | null) => put<{ ok: boolean }>(`${base(id)}/norms`, { norm_id: normId, note });
 export const unlinkNorm = (id: string, normId: string) => del<void>(`${base(id)}/norms/${encodeURIComponent(normId)}`);
+
+// --- Grundstück tab (/api/projects/{id}/grundstueck) ---------------------------------------------------------------
+
+/** laeuft: being fetched; fertig: data there; fehler; keine_adresse: project has no address or EGRID; aus: outbound off;
+ * modul_aus: the project type's module ended before anything was fetched. */
+export type SiteStatus = 'laeuft' | 'fertig' | 'fehler' | 'keine_adresse' | 'aus' | 'modul_aus';
+
+export interface SiteTheme {
+  code: string;
+  name: string;
+  affected: boolean;
+  summary?: string;
+}
+
+export interface SiteBuilding {
+  egid: string;
+  address: string;
+  year: number | null;
+  flats: number | null;
+  floors: number | null;
+  category: string | null;
+  heating: string | null;
+}
+
+export interface SiteData {
+  location: { label: string; e: number; n: number };
+  parcel: { number: string | null; egrid: string | null; municipality: string | null; canton: string | null; area: number | null; polygon: number[][] | null };
+  zone: { code: string | null; label: string | null; documents: { title: string; url: string }[]; source: string | null };
+  oereb: { service: string | null; created: string | null; es: string | null; themes: SiteTheme[] } | null;
+  buildings: SiteBuilding[];
+  height: number | null;
+  solar: { class: number; label: string; mwh: number | null } | null;
+  /** Seismic ground class A to F (SIA 261). */
+  ground_class: string | null;
+  map?: { bbox: number[]; credits: Record<string, string>; layers: string[] };
+  notes: string[];
+}
+
+export interface SiteInfo {
+  status: SiteStatus;
+  query: string | null;
+  error: string | null;
+  fetched_at: string | null;
+  data: SiteData | null;
+  search: { zone: string | null; es: string | null; egrid: string | null; parzelle: string | null; baugrundklasse: string | null } | null;
+  oereb_pdf: { name: string; at: string } | null;
+  baudaten: { icon: string; title: string; detail: string; url: string }[];
+  outbound: boolean;
+  /** false: the type's module ended. Stored data stays readable; no new fetch, no new ÖREB PDF. */
+  writable: boolean;
+}
+
+const siteUrl = (id: string) => `/api/projects/${encodeURIComponent(id)}/grundstueck`;
+export const getSite = (id: string) => get<SiteInfo>(siteUrl(id));
+export const refreshSite = (id: string) => post<SiteInfo>(`${siteUrl(id)}/aktualisieren`);
+export const fetchOerebPdf = (id: string) => post<SiteInfo>(`${siteUrl(id)}/oereb-pdf`);
+export const oerebPdfUrl = (id: string) => `${siteUrl(id)}/oereb-pdf`;
+export const siteMapUrl = (id: string, layer: string, stamp: string | null) =>
+  `${siteUrl(id)}/karte/${layer}${stamp ? `?v=${encodeURIComponent(stamp)}` : ''}`;

@@ -95,7 +95,7 @@ function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; que
           <span className="ext">{h.ext.toUpperCase()}</span>
           {h.text_searched === false && <span className="tag" title={h.text_note ?? undefined}>Nur Name durchsucht</span>}
           <span style={{ flex: 1 }} />
-          <span className="meter" title="Relevanz">
+          <span className="meter" title={h.score === undefined ? 'Relevanz' : `Relevanz ${Math.round(h.score)} von 1000`}>
             <span className="meter-bars" aria-hidden>
               {[6, 9, 12].map((height, i) => <span key={height} style={{ height }} className={i < meter.bars ? 'on' : undefined} />)}
             </span>

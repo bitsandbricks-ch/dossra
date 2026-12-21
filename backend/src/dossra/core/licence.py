@@ -13,10 +13,12 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -26,7 +28,10 @@ BEGIN = "-----BEGIN DOSSRA LICENCE-----"
 END = "-----END DOSSRA LICENCE-----"
 MAX_TEXT = 64 * 1024
 PURPOSE = "licence"
-FORMAT = "dossra-licence/1"
+FORMAT = "dossra-licence/2"  # what the issuing tool writes; "dossra-licence/1" keys are still read (Basis only)
+FORMAT_V1 = "dossra-licence/1"
+OFFICE_TZ = ZoneInfo("Europe/Zurich")  # module and content dates are calendar days in Swiss time
+ID_PATTERN = r"^[a-z][a-z0-9_]{1,39}$"
 TRUST_FILE = Path(__file__).resolve().parent.parent / "data" / "licence_trust.json"
 DEFAULT_GRACE_DAYS = 30
 WARN_DAYS = 30
@@ -53,11 +58,50 @@ class Limits(BaseModel):
     sources: int | None = Field(default=None, ge=1)
 
 
-class LicencePayload(BaseModel):
-    """Unknown fields are refused, so an old Dossra never silently ignores a new restriction."""
+class ModuleClaim(BaseModel):
+    """One licensed module (ADR-0001). ``until`` is the last day it may be used (Swiss time); none = to the end of
+    the licence. A trial (``trial``) has no grace period after ``until``."""
 
     model_config = ConfigDict(extra="forbid")
-    format: Literal["dossra-licence/1"]
+    until: date | None = None
+    trial: bool = False
+
+
+class ContentClaim(BaseModel):
+    """One content pack (norm register, canton data, ...). ``scope`` narrows it, e.g. canton codes."""
+
+    model_config = ConfigDict(extra="forbid")
+    until: date | None = None
+    scope: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("scope")
+    @classmethod
+    def _scope(cls, v: list[str]) -> list[str]:
+        if any(not (1 <= len(x) <= 40) for x in v):
+            raise ValueError("scope entries must be 1 to 40 characters")
+        return v
+
+
+class Download(BaseModel):
+    """For fetching module packages later (ADR-0001 step 8). Never shown in the API."""
+
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=16, max_length=200)
+
+
+def local_day(dt: datetime) -> date:
+    return dt.astimezone(OFFICE_TZ).date()
+
+
+class LicencePayload(BaseModel):
+    """Unknown fields are refused, so an old Dossra never silently ignores a new restriction.
+
+    Version 1 keys (``dossra-licence/1``) have no ``modules``, ``content`` or ``download`` and mean Dossra Basis only.
+    Version 2 adds them (ADR-0001). Older Dossra releases refuse version 2 keys, so a key never means less than it
+    says."""
+
+    model_config = ConfigDict(extra="forbid")
+    format: Literal["dossra-licence/1", "dossra-licence/2"]
     licence_id: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
     issued_at: datetime
     not_before: datetime
@@ -66,6 +110,9 @@ class LicencePayload(BaseModel):
     licensee: Licensee
     limits: Limits = Field(default_factory=Limits)
     evaluation: bool = False
+    modules: dict[str, ModuleClaim] = Field(default_factory=dict)
+    content: dict[str, ContentClaim] = Field(default_factory=dict)
+    download: Download | None = None
 
     @field_validator("issued_at", "not_before", "expires_at")
     @classmethod
@@ -78,6 +125,15 @@ class LicencePayload(BaseModel):
     def _window(self) -> LicencePayload:
         if not self.not_before < self.expires_at:
             raise ValueError("not_before must be before expires_at")
+        if self.format == FORMAT_V1 and (self.modules or self.content or self.download):
+            raise ValueError("modules, content and download need dossra-licence/2")
+        last_day = local_day(self.expires_at)
+        for name, claims in (("modules", self.modules), ("content", self.content)):
+            for k, c in claims.items():
+                if not re.match(ID_PATTERN, k):
+                    raise ValueError(f"{name}: bad id {k!r}")
+                if c.until is not None and c.until > last_day:
+                    raise ValueError(f"{name}.{k}.until is after the licence ends")
         return self
 
     @property
@@ -222,6 +278,7 @@ class LicenceStatus:
                 "grace_days": lic.grace_days,
                 "grace_ends_at": lic.grace_ends_at.isoformat(),
                 "evaluation": lic.evaluation,
+                "format": lic.format,
             },
         }
         return out

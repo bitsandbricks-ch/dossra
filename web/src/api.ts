@@ -172,6 +172,9 @@ export interface SearchResult {
   ext_counts?: Record<string, number>;
   /** Visible projects with matching files, most matches first: the project cards among the results. */
   projects?: ProjectHitCard[];
+  /** Matching files hidden by search exclusion rules (System › Ausschlüsse), and those rules' patterns. */
+  hidden?: number;
+  hidden_by?: string[];
 }
 
 export interface ProjectHitCard {
@@ -193,6 +196,8 @@ export interface SearchParams {
   jahr?: string | null;
   /** "neu": newest first instead of by relevance. */
   sort?: 'neu' | null;
+  /** "aus": show the files that search exclusion rules would hide. */
+  ausschluss?: 'aus' | null;
   offset?: number;
   limit?: number;
 }
@@ -200,7 +205,7 @@ export interface SearchParams {
 export const search = (p: SearchParams, signal?: AbortSignal) =>
   get<SearchResult>('/api/search', {
     q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, sort: p.sort ?? undefined, offset: p.offset,
-    limit: p.limit,
+    limit: p.limit, ausschluss: p.ausschluss ?? undefined,
   }, signal);
 
 /** Choices for the filter dropdowns: only projects, sources and years this person can see. */

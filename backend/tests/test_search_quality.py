@@ -362,3 +362,64 @@ def test_index_without_version_file_is_rebuilt(tmp_path):
     (tmp_path / "schema_version").unlink()
     assert SearchIndex(tmp_path).needs_rebuild
     assert not SearchIndex(tmp_path).needs_rebuild  # once rebuilt, the version is recorded
+
+
+def test_content_ranks_above_file_name_above_folder(tmp_path):
+    """Mike: a match in the text counts more than one in the file name, and that more than one in the folder path.
+    The text match is in a long file on purpose: a short name must not win only because it is short."""
+    index = SearchIndex(tmp_path)
+    filler = "Allgemeine Angaben zum Bauvorhaben und zur Ausführung. " * 60
+    docs = [
+        _doc("im_ordner", "Notiz.pdf", "Projekte/2201_Sichtbeton_Pavillon/03_Bauprojekt", "Termine und Kosten."),
+        _doc("im_namen", "Sichtbeton_Muster.pdf", "Projekte/2201_Pavillon/03_Bauprojekt", "Termine und Kosten."),
+        _doc("im_text", "Baubeschrieb.pdf", "Projekte/2201_Pavillon/03_Bauprojekt",
+             filler + "Die Wände werden in Sichtbeton ausgeführt. " + filler),
+    ]
+    index.replace_many({d.doc_id: [d] for d in docs})
+    s = Searcher(index)
+    assert ids(s, "Sichtbeton") == ["im_text", "im_namen", "im_ordner"]
+    assert ids(s, "sichtbeton*") == ["im_text", "im_namen", "im_ordner"]  # prefix search too
+    assert ids(s, "Sichtbetons") == ["im_text", "im_namen", "im_ordner"]  # another word form
+
+
+def test_relevance_is_0_to_1000_and_grows_with_places():
+    from dossra.search.service import relevance
+
+    one = {"content": [1], "name": [0], "path": [0]}
+    many = {"content": [12], "name": [0], "path": [0]}
+    name_many = {"content": [0], "name": [5], "path": [3]}
+    everywhere = {"content": [50], "name": [10], "path": [10]}
+    assert relevance(one) == 515
+    assert relevance(many) == 650
+    assert relevance(name_many) < relevance(one)  # name and path together still below one place in the text
+    assert relevance(everywhere) == 1000
+    assert relevance({"content": [3, 0], "name": [0, 0], "path": [0, 0]}) < relevance(one)  # half the words
+    assert relevance({"content": [], "name": [], "path": []}) == 0  # "*"
+
+
+def test_more_places_in_the_text_rank_higher(tmp_path):
+    index = SearchIndex(tmp_path)
+    docs = [
+        _doc("einmal", "Bericht_A.pdf", "Projekte/X", "Sichtbeton an der Nordfassade."),
+        _doc("oft", "Bericht_B.pdf", "Projekte/X", "Sichtbeton innen, Sichtbeton aussen, Sichtbeton Typ 2, Sichtbeton."),
+    ]
+    index.replace_many({d.doc_id: [d] for d in docs})
+    r = Searcher(index).search("Sichtbeton", groups=ALL)
+    assert [h.doc_id for h in r.hits] == ["oft", "einmal"]
+    assert all(500 <= h.score <= 1000 for h in r.hits)
+
+
+def test_grundstueck_fields_find_files_of_matching_projects(tmp_path):
+    """zone:W3, es:II … (modules/site.py): files of projects whose parcel matches; unknown values find nothing."""
+    index = SearchIndex(tmp_path / "index")
+    by_doc: dict[str, list[IndexDoc]] = {}
+    for d in CORPUS:
+        by_doc.setdefault(d.doc_id, []).append(d)
+    index.replace_many(by_doc)
+    site = {("zone", "w3"): ["2503"], ("es", "ii"): ["2104", "2503"]}
+    s = Searcher(index, site_resolver=lambda f, v: site.get((f, v.lower()), []))
+    assert set(ids(s, "zone:W3")) == {"brandschutz", "protokoll", "ausfuehrung"}
+    assert ids(s, "zone:W3 Brandschutz") == ["brandschutz"]
+    assert "gelaender" in ids(s, "es:II") and "haeuser" not in ids(s, "es:II")
+    assert ids(s, "zone:K") == []
+    assert ids(Searcher(index), "zone:W3") == []  # without a resolver: nothing, never everything
