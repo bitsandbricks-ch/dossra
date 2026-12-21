@@ -3,21 +3,28 @@
     GET  /api/grundstuecke?q=&kanton=ZG,SZ&gemeinde=&zone=W2,W3&flaeche=800-2000&baujahr=1950-1980&projekt=mit|ohne
     GET  /api/grundstuecke/optionen          choices for the filter menus
     GET  /api/grundstuecke/export.xlsx       the same filters, as Excel
+    GET  /api/grundstuecke/karte?bbox=w,s,e,n  every parcel on the visible part of the map (WGS84), not stored
+    POST /api/grundstuecke/holen             add the parcel clicked on the map to the register
     GET  /api/grundstuecke/{id}              summary, buildings, our projects, Grundbuch card
     POST /api/grundstuecke/{id}/aktualisieren  fetch the public data again
 
 A search for one specific thing (an E-GRID, an EGID, a coordinate, an address or "Gemeinde 1234") that is not in the
-register yet is looked up online once and added (modules/parcels_online.py). Never owner data.
+register yet is looked up online once and added (modules/parcels_online.py). A parcel number that fits several
+municipalities ("877") returns them as ``online.candidates`` to choose from; only the chosen one is stored. Never owner
+data.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
+from dataclasses import replace
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.auth import Principal
@@ -65,6 +72,27 @@ def fetch_online(s: Session, query: pc.Query) -> tuple[Parcel | None, str | None
     return pc.upsert(s, data), None
 
 
+def search_number(s: Session, query: pc.Query, f: pc.Filters, stored: set[str]) -> tuple[Parcel | None, dict]:
+    """A parcel number that the register does not settle. Returns the parcel that was fetched and stored (when the
+    municipality makes it unique, or it is a street address), and what to tell the person."""
+    if not _online_allowed(s):
+        return None, {"found": False, "note": "Online-Abfragen sind ausgeschaltet."}
+    if not query.place and len(f.gemeinde) == 1:
+        query = replace(query, place=pc.split_canton(f.gemeinde[0])[0])
+    try:
+        found, more = online.find_parcels(query, [k.upper() for k in f.kanton])
+    except online.LookupError_ as exc:
+        return None, {"found": False, "note": str(exc)}
+    hit = online.exact(query, found)
+    if hit or not found:
+        if not hit and not query.place:
+            return None, {"found": False, "note": "Online nichts gefunden."}
+        x, note = fetch_online(s, pc.Query("egrid", hit["egrid"], egrid=hit["egrid"]) if hit else query)
+        return x, {"found": x is not None, "note": note}
+    return None, {"found": False, "note": None, "more": more,
+                  "candidates": [h for h in found if h["egrid"] not in stored]}
+
+
 @router.get("")
 def search(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters),
            limit: int = Query(50, ge=1, le=pc.PAGE_MAX), offset: int = Query(0, ge=0),
@@ -73,12 +101,15 @@ def search(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters)
     out = pc.search(s, p, query, f, limit, offset)
     out["query"] = {"kind": query.kind, "text": query.text}
     out["online"] = None
-    specific = query.kind != "text" or bool(query.number) or len(query.text) >= 6
-    if q.strip() and out["total"] == 0 and offset == 0 and specific:
+    x = None
+    if offset == 0 and query.number:
+        if not pc.is_stored(query, out["items"]):
+            x, out["online"] = search_number(s, query, f, {i["egrid"] for i in out["items"]})
+    elif offset == 0 and out["total"] == 0 and (query.kind != "text" or len(query.text) >= 6):
         x, note = fetch_online(s, query)
         out["online"] = {"found": x is not None, "note": note}
-        if x is not None:
-            out.update(pc.search(s, p, pc.Query("egrid", x.egrid, egrid=x.egrid), f, limit, 0))
+    if x is not None:
+        out.update(pc.search(s, p, pc.Query("egrid", x.egrid, egrid=x.egrid), f, limit, 0))
     return out
 
 
@@ -94,6 +125,51 @@ def export(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters)
     name = f"Grundstuecke {date.today().isoformat()}.xlsx"
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/karte")
+def on_map(bbox: str = Query(max_length=100), s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    try:
+        west, south, east, north = (float(v) for v in bbox.split(","))
+    except ValueError as exc:
+        raise HTTPException(422, "Kartenausschnitt nicht lesbar.") from exc
+    if not (45 < south < north < 48.5 and 5 < west < east < 11.5):
+        raise HTTPException(422, "Der Kartenausschnitt liegt ausserhalb der Schweiz.")
+    x1, y1 = pc.wgs84_to_lv95(south, west)
+    x2, y2 = pc.wgs84_to_lv95(north, east)
+    if max(x2 - x1, y2 - y1) > online.VIEW_MAX_M:
+        raise HTTPException(422, "Der Kartenausschnitt ist zu gross.")
+    if not _online_allowed(s):
+        raise HTTPException(503, "Online-Abfragen sind ausgeschaltet.")
+    try:
+        found = online.parcels_in((x1, y1, x2, y2))
+    except online.LookupError_ as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return {"items": pc.add_register(s, p, found["items"]), "truncated": found["truncated"]}
+
+
+class Clicked(BaseModel):
+    egrid: str = Field(max_length=20)
+    lat: float = Field(gt=45, lt=48.5)
+    lon: float = Field(gt=5, lt=11.5)
+
+
+@router.post("/holen")
+def add_clicked(body: Clicked, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    """The parcel under a click on the map: from the register, or looked up once and stored."""
+    x = s.scalar(select(Parcel).where(Parcel.egrid == body.egrid.upper()))
+    if x is None:
+        if not _online_allowed(s):
+            raise HTTPException(503, "Online-Abfragen sind ausgeschaltet.")
+        e, n = pc.wgs84_to_lv95(body.lat, body.lon)
+        try:
+            data = online.lookup(pc.Query("coord", e=e, n=n))
+        except online.LookupError_ as exc:
+            raise HTTPException(502, str(exc)) from exc
+        if not data or data["egrid"] != body.egrid.upper():
+            raise HTTPException(404, "Parzelle nicht gefunden. Klick weiter in ihre Mitte.")
+        x = pc.upsert(s, data)
+    return pc.detail(s, p, x)
 
 
 def _get(s: Session, pid: uuid.UUID) -> Parcel:

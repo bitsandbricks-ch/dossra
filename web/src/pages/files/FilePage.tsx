@@ -1,11 +1,14 @@
 /**
- * The file details page, /dateien/<id>?q=<words>&seite=<page>. Built to the mock "Dateiansicht mit Viewer".
+ * The file details page, /dateien/<id>?q=<words>&wort=<words>&seite=<page>. Built to the mock "Dateiansicht mit Viewer".
  *
  * Left: search inside the file. The server searches the text Dossra read (OCR for scans), so the list of pages
  * with hits also works for scans; pdf.js marks the same words in the page and steps through them.
  * Middle: the viewer. PDFs and converted Word/Excel/PowerPoint files in pdf.js, images as they are, everything else
  * as the extracted text page by page. IFC models in 3D (IfcViewer), DXF drawings as an SVG made on the server.
  * Right: the title block with type, size, dates, project, text layer and path.
+ *
+ * `q` is the office search you came from: it leads back to the results and into the folders. `wort` is the search
+ * inside this file. It starts with the words of `q`, and changing or clearing it never changes `q`.
  *
  * The search page opens this page with the search words and the page of the best hit (fileHref in api.ts).
  */
@@ -20,6 +23,7 @@ import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewe
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
 import { PathCrumbs } from './PathCrumbs';
 import { TextPages } from './TextPages';
+import { lastSearch } from '../search/lastSearch';
 import { useSearchPath } from '../../shell/nav';
 import './files.css';
 
@@ -27,12 +31,14 @@ export function FilePage() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  // Empty but present (wort=) means the search in the file was cleared, so it does not fall back to q.
+  const word = params.get('wort') ?? q;
   const searchPath = useSearchPath();
   const startPage = Number(params.get('seite')) || null;
 
   const [file, setFile] = useState<FileDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState(q);
+  const [draft, setDraft] = useState(word);
   const [result, setResult] = useState<FileSearchResult | null>(null);
   const [page, setPage] = useState<{ no: number; of: number }>({ no: startPage ?? 1, of: 0 });
   // Matches the viewer itself marks: words in the PDF text layer, or elements in the IFC model.
@@ -64,16 +70,16 @@ export function FilePage() {
 
   // Search inside the file whenever the words in the address change.
   useEffect(() => {
-    setDraft(q);
+    setDraft(word);
     setHitIndex(0);
-    if (!q.trim()) {
+    if (!word.trim()) {
       setResult(null);
       viewer.current?.find([]);
       model.current?.find([]);
       return;
     }
     const ctrl = new AbortController();
-    searchInFile(id, q, ctrl.signal).then(
+    searchInFile(id, word, ctrl.signal).then(
       (r) => {
         setResult(r);
         viewer.current?.find(r.terms);
@@ -82,7 +88,7 @@ export function FilePage() {
       () => setResult(null),
     );
     return () => ctrl.abort();
-  }, [id, q]);
+  }, [id, word]);
 
   const kind = file?.preview.kind;
   const is3d = kind === 'model' && !showText;
@@ -91,13 +97,16 @@ export function FilePage() {
   const hits = result?.pages ?? [];
   const terms = useMemo(() => result?.terms ?? [], [result]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const searchFor = (text: string) => {
     const next = new URLSearchParams(params);
-    if (draft.trim()) next.set('q', draft.trim());
-    else next.delete('q');
+    if (text || q) next.set('wort', text);
+    else next.delete('wort');
     next.delete('seite');
     setParams(next, { replace: true });
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    searchFor(draft.trim());
   };
 
   const goToPage = (no: number) => {
@@ -140,7 +149,7 @@ export function FilePage() {
       <div className="notice">
         <span className="label">Datei</span>
         <div>{error}</div>
-        <Link to={q ? `${searchPath}?q=${encodeURIComponent(q)}` : searchPath}>Zurück zur Suche</Link>
+        <Link to={q ? `${searchPath}?${lastSearch(q)}` : searchPath}>Zurück zur Suche</Link>
       </div>
     );
   }
@@ -157,7 +166,7 @@ export function FilePage() {
   return (
     <div className="file-page fade">
       <header className="file-head">
-        <Link className="back" to={q ? `${searchPath}?q=${encodeURIComponent(q)}` : searchPath}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
+        <Link className="back" to={q ? `${searchPath}?${lastSearch(q)}` : searchPath}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
         <span className="sep" aria-hidden="true">|</span>
         {/* The source and each folder as a link into the folder browser (board "Idee 7b"). */}
         <div className="file-crumbs">
@@ -190,6 +199,13 @@ export function FilePage() {
                   <path d="m20 20-4-4" />
                 </svg>
                 <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Wort in der Datei" aria-label="Wort in der Datei" />
+                {(draft || word) && (
+                  <button type="button" className="find-clear" aria-label="Suche in der Datei löschen" title="Suche in der Datei löschen"
+                    onClick={() => {
+                      setDraft('');
+                      searchFor('');
+                    }}>×</button>
+                )}
               </form>
               {result && (
                 <div className="find-count">
