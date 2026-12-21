@@ -13,9 +13,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import uuid
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select, text, update
@@ -46,7 +48,7 @@ from .licence import indexing_allowed
 
 log = logging.getLogger("dossra.indexing")
 
-BATCH = 25
+BATCH = 25  # files per process_pending run, written to the index with one commit
 DOC_PROCESSING = "processing"
 
 
@@ -215,17 +217,19 @@ def _claim_pending(limit: int) -> list[uuid.UUID]:
     return list(rows)
 
 
-def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
+def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
+    """Read one file, extract its text and store the pages in the database. Runs in a worker thread.
+
+    Returns the status the document gets once it is in the index (indexed or error), or None when the file is gone.
+    The document stays "processing" until ``process_pending`` has written the batch to the index."""
+    if meta_only:
+        return DOC_INDEXED  # only groups or path changed: the stored pages are written again as they are
     settings = get_settings()
     with session_scope() as s:
         d = s.get(Document, doc_id)
         if d is None:
-            return
+            return None
         src = s.get(Source, d.source_id)
-        if meta_only:
-            d.status = DOC_INDEXED
-            push_documents(s, [d.id])
-            return
         provider = instance(src)
         ref, ext, size, ocr, rel_path = d.ref, d.ext, d.size, src.ocr_enabled, d.rel_path
     pages = []
@@ -245,7 +249,7 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
             pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
         except NotFound:
-            return  # deleted meanwhile; the next sync removes it
+            return None  # deleted meanwhile; the next sync removes it
         except ExtractError as exc:
             error, status = str(exc), DOC_ERROR
         except ProviderError as exc:
@@ -255,22 +259,35 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
     with session_scope() as s:
         d = s.get(Document, doc_id)
         if d is None:
-            return
+            return None
         s.execute(delete(DocumentPage).where(DocumentPage.document_id == doc_id))
         for i, p in enumerate(pages, 1):
             if p.text:
                 s.add(DocumentPage(document_id=doc_id, page_no=i, label=p.label, text=p.text))
         d.title = title[:1000] if title else None
         d.page_count, d.ocr_used = len(pages), ocr_used
-        d.status, d.error = status, error or note
+        d.error = error or note
         d.indexed_at = datetime.now(UTC)
-        s.flush()
-        push_documents(s, [doc_id])
+    return status
+
+
+def _process_safely(doc_id: uuid.UUID, meta_only: bool) -> str | None:
+    """``_process_one``, but one bad file must not stop the batch: it is marked as an error instead."""
+    try:
+        return _process_one(doc_id, meta_only)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("document %s failed: %s", doc_id, exc)
+        with session_scope() as s:
+            d = s.get(Document, doc_id)
+            if d is not None:
+                d.status, d.error = DOC_ERROR, f"{type(exc).__name__}: {exc}"[:1000]
+        return None
 
 
 @jobs.handler("index.process_pending")
 def process_pending(ctx: JobContext) -> dict:
-    done = failed = 0
+    """Read a batch of pending files, ``index_workers`` files at a time (OCR is the slow part), then write the whole
+    batch to the index with one commit."""
     with session_scope() as s:
         if not indexing_allowed(s):
             log.warning("no valid licence: indexing paused, pending files wait")
@@ -278,23 +295,28 @@ def process_pending(ctx: JobContext) -> dict:
         meta_ids = set(s.scalars(select(Document.id).where(Document.status == "meta")))
     ids = _claim_pending(BATCH)
     joblog.step("Dateien lesen und indexieren")
-    for i, doc_id in enumerate(ids):
-        joblog.progress(i, len(ids))
-        try:
-            _process_one(doc_id, doc_id in meta_ids)
-            done += 1
-        except Exception as exc:  # noqa: BLE001 - one bad file must not stop the batch
-            log.warning("document %s failed: %s", doc_id, exc)
-            with session_scope() as s:
-                d = s.get(Document, doc_id)
-                if d is not None:
-                    d.status, d.error = DOC_ERROR, f"{type(exc).__name__}: {exc}"[:1000]
-            failed += 1
+    done: dict[uuid.UUID, str] = {}
+    with ThreadPoolExecutor(max_workers=max(1, get_settings().index_workers),
+                            thread_name_prefix="dossra-extract") as pool:
+        # Each file runs in a copy of this job's context, so its log lines land in the job log (core/joblog.py).
+        futures = [pool.submit(contextvars.copy_context().run, _process_safely, doc_id, doc_id in meta_ids)
+                   for doc_id in ids]
+        for i, (doc_id, future) in enumerate(zip(ids, futures, strict=True)):
+            joblog.progress(i, len(ids))
+            status = future.result()
+            if status is not None:
+                done[doc_id] = status
+    with session_scope() as s:
+        push_documents(s, done)
+        for status in (DOC_INDEXED, DOC_ERROR):
+            batch = [doc_id for doc_id, st in done.items() if st == status]
+            if batch:
+                s.execute(update(Document).where(Document.id.in_(batch)).values(status=status))
     if len(ids) == BATCH:
         with session_scope() as s:
             jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:next:{ctx.job_id}",
                          dedupe_key=jobs.ALL)
-    return {"done": done, "failed": failed, "more": len(ids) == BATCH}
+    return {"done": len(done), "failed": len(ids) - len(done), "more": len(ids) == BATCH}
 
 
 # --- metadata changes ---------------------------------------------------------------------------------------------

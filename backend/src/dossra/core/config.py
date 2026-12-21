@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # OCR: languages for Tesseract (deu+fra+ita for Swiss offices), and a size limit per file.
     ocr_languages: str = "deu+fra+ita+eng"
     ocr_max_mb: int = 200
+    # Files read and OCRed at the same time while indexing. Each OCR run of a PDF uses up to two CPU cores
+    # (extract/ocr.py), so 2 suits a 4-core server that also answers searches; raise it on a bigger machine.
+    index_workers: int = 2
     extract_max_mb: int = 200
     # Text kept per document (characters); the rest is not indexed.
     max_text_chars: int = 2_000_000

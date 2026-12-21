@@ -7,6 +7,7 @@ discarded (``--output-type none``).
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
@@ -106,8 +107,10 @@ def _read_sidecar(sidecar: Path, pages: list[int]) -> dict[int, str] | None:
 def ocr_image(path: Path, languages: str) -> list[str] | None:
     """OCR an image file with Tesseract. Multi-page TIFFs give one string per page. None when OCR failed."""
     try:
+        # One thread per Tesseract run: its own threads make a single image barely faster but use twice the CPU,
+        # and the indexer already runs several files side by side (DOSSRA_INDEX_WORKERS).
         r = subprocess.run(["tesseract", str(path), "stdout", "-l", languages], capture_output=True,
-                           timeout=IMAGE_OCR_TIMEOUT, check=True)
+                           timeout=IMAGE_OCR_TIMEOUT, check=True, env=os.environ | {"OMP_THREAD_LIMIT": "1"})
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError) as exc:
         log.warning("tesseract failed: %s", exc)
         return None
