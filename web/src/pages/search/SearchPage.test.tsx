@@ -78,6 +78,7 @@ describe('search page', () => {
     const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
     page('/?q=holz&typ=word,pdf');
     await screen.findByText('Brandschutzkonzept Kindergarten');
+    await screen.findByRole('button', { name: 'Jahr' }); // filter choices loaded: nothing changes under the click
     const search = calls.find((c) => c.url.pathname === '/api/search')!;
     expect(search.url.searchParams.getAll('typ')).toEqual(['pdf', 'doc', 'docx', 'rtf', 'odt']);
     await userEvent.click(screen.getByRole('button', { name: 'Typ: PDF, Word' }));
@@ -95,6 +96,7 @@ describe('search page', () => {
     const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
     page('/?q=holz');
     await screen.findByText('Brandschutzkonzept Kindergarten');
+    await screen.findByRole('button', { name: 'Jahr' }); // filter choices loaded: nothing changes under the click
     await userEvent.click(await screen.findByRole('button', { name: pill }));
     await userEvent.click(await screen.findByRole('menuitem', { name: item }));
     expect(screen.getByTestId('where')).toHaveTextContent(`${key}=${value}`);
@@ -116,6 +118,7 @@ describe('search page', () => {
     page('/?q=Geländer&normen=aus');
     expect(await screen.findByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument();
     expect(screen.queryByText('SIA 358')).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Jahr' });
     await userEvent.click(screen.getByRole('button', { name: 'Normen: Ohne Normen' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Nur Normen' }));
     expect(await screen.findByText('SIA 358')).toBeInTheDocument();

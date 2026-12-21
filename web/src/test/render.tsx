@@ -8,7 +8,7 @@ import { theme } from '../theme';
 
 export function renderAt(ui: ReactNode, url = '/') {
   return render(
-    <MantineProvider theme={theme} forceColorScheme="light">
+    <MantineProvider theme={theme} forceColorScheme="light" env="test">
       <BnbProvider theme={theme} locale="de" link={Link} useSearchParams={useSearchParams}>
         <MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>
       </BnbProvider>
