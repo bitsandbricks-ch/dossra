@@ -25,6 +25,7 @@ describe('NormListPage', () => {
     expect(await screen.findByText('SIA 358:2010')).toBeInTheDocument();
     expect(screen.getByText('Geländer und Brüstungen')).toBeInTheDocument();
     expect(screen.getByText(/Register, kein Normtext/)).toBeInTheDocument();
+    expect(screen.getByText('Ausgabe ungeprüft: noch nicht mit dem Katalog des Herausgebers verglichen.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'ersetzt' }));
     await waitFor(() => expect(calls.some((c) => c.url.includes('status=ersetzt'))).toBe(true));
@@ -94,6 +95,7 @@ describe('NormDetailPage', () => {
     expect(screen.getByText('Kita Brunnen')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Im Viewer öffnen/ })).toHaveAttribute('href', 'https://shop.sia.ch/viewer/358');
     expect(screen.getByText(/ist ersetzt$/)).toBeInTheDocument();
+    expect(screen.getByText(/noch nicht mit dem Katalog des Herausgebers verglichen/)).toBeInTheDocument();
     // already replaced: no second "new edition"
     expect(screen.queryByRole('button', { name: 'Neue Ausgabe' })).not.toBeInTheDocument();
   });

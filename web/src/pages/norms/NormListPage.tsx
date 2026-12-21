@@ -10,7 +10,7 @@ import { formatDate } from '../../format';
 import { listNorms, NORM_STATUSES, normLabel, type NormRow } from './api';
 import { ImportModal } from './EditionAndImport';
 import { NormForm } from './NormForm';
-import { NormStatus, PageHead, RegisterNotice } from './NormStatus';
+import { NormStatus, PageHead, RegisterNotice, UNVERIFIED_TEXT } from './NormStatus';
 
 export function NormListPage() {
   const admin = isAdmin(useMe());
@@ -140,6 +140,7 @@ export function NormListPage() {
                   <td>
                     <div className="doc-name">{n.title}</div>
                     {n.topics.length > 0 && <div className="path">{n.topics.join(' · ')}</div>}
+                    {!n.verified && <div style={{ marginTop: 3, fontSize: 12, color: '#8a5700' }}>{UNVERIFIED_TEXT}</div>}
                   </td>
                   <td>
                     <NormStatus status={n.status} />

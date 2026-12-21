@@ -13,6 +13,9 @@ export function NormStatus({ status }: { status: string }) {
   );
 }
 
+/** Shown on every edition nobody in the office has checked yet (same words as on the search page). */
+export const UNVERIFIED_TEXT = 'Ausgabe ungeprüft: noch nicht mit dem Katalog des Herausgebers verglichen.';
+
 /** Says what the register is and is not. Shown on the list and on every norm. */
 export function RegisterNotice() {
   return (

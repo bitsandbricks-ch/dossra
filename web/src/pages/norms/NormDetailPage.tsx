@@ -14,7 +14,7 @@ import { kindLabel, listAlerts, listWatches, type Alert, type Watch } from '../a
 import { deleteNorm, getNorm, normLabel, updateNorm, type NormDetail } from './api';
 import { NewEditionModal } from './EditionAndImport';
 import { NormForm } from './NormForm';
-import { NormStatus, RegisterNotice } from './NormStatus';
+import { NormStatus, RegisterNotice, UNVERIFIED_TEXT } from './NormStatus';
 
 export function NormDetailPage() {
   const { id = '' } = useParams();
@@ -109,6 +109,12 @@ export function NormDetailPage() {
             <div className="warn-note">
               <b>Ersetzt</b> durch <Link to={`/normen/${replacedBy.id}`}>{norm.code}:{replacedBy.edition}</Link>. Prüfe, welche
               Ausgabe für ein Projekt massgebend ist (z. B. Stand der Baueingabe).
+            </div>
+          )}
+          {!norm.verified && (
+            <div className="warn-note">
+              <b>{UNVERIFIED_TEXT.split(':')[0]}:</b>
+              {UNVERIFIED_TEXT.slice(UNVERIFIED_TEXT.indexOf(':') + 1)}
             </div>
           )}
           <RegisterNotice />
