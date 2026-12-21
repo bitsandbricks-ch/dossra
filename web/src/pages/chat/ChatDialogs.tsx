@@ -81,9 +81,9 @@ export function ChatDialogs({ dialog, projects, onClose, onDone }: {
       </>);
     case 'delete':
       return form('Chat löschen?', 'Löschen', () => deleteChat(dialog.chat.id),
-        <p>«{dialog.chat.title}» verschwindet endgültig, mit allen Antworten. Die Dateien bleiben.</p>, true);
+        <p>«{dialog.chat.title}» verschwindet endgültig, mit allen Antworten. Auch andere im Büro finden sie nicht mehr. Die Dateien bleiben.</p>, true);
     case 'answer':
       return form('Antwort löschen?', 'Löschen', () => deleteAnswer(dialog.id),
-        <p>Die Frage und ihre Antwort verschwinden endgültig aus dem Chat. Die Dateien bleiben.</p>, true);
+        <p>Die Frage und ihre Antwort verschwinden endgültig aus dem Chat und aus der Suche, auch für alle anderen im Büro. Die Dateien bleiben.</p>, true);
   }
 }

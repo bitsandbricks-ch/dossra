@@ -11,7 +11,7 @@
  */
 import { Menu } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
 import { useFeatures } from '../../features';
 import { ApiError, dataSearch, overview, search, type DataGroup, type Overview, type SearchHit, type SearchResult } from '../../api';
@@ -22,6 +22,8 @@ import { DocumentViewer } from './DocumentViewer';
 import { artCounts } from './counts';
 import { DataGroups } from './DataGroups';
 import { artNorms, artProjects, dataKinds, extensionsFor, fileExtensions, readFilters, wantsData } from './filters';
+import { SavedAnswer, useSavedAnswers } from './SavedAnswers';
+import { goOn } from '../chat/api';
 import { setFound } from './found';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { rememberLastSearch } from './lastSearch';
@@ -43,6 +45,7 @@ function shownFrom(params: URLSearchParams): number {
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const q = params.get('q') ?? '';
   const filters = readFilters(params);
   const { projekt, typ: types, quelle, jahr, ordner, unterordner } = filters;
@@ -54,6 +57,7 @@ export function SearchPage() {
   // "Trotzdem zeigen": search without the exclusion rules (System › Ausschlüsse).
   const ausschluss = params.get('ausschluss') === 'aus' ? 'aus' : null;
   const aiTab = params.get('tab') === 'ki';
+  const savedTab = params.get('tab') === 'antworten';
   // The list has no project rows, so the tab Projekte always shows cards.
   const onlyProjects = filters.art?.length === 1 && filters.art[0] === 'projekte';
   const view = params.get('ansicht') === 'liste' && !onlyProjects ? 'liste' : 'karten';
@@ -152,9 +156,12 @@ export function SearchPage() {
   // KI-Antwort: only once the results for exactly this text are there, so `ai` and `question` belong to it.
   const settled = result !== null && result.query === q && !result.error;
   const canAsk = settled && result.ai === true;
+  // Saved answers of the office. The other filters ask for certain files, so there are none then.
+  const wantSaved = settled && q.trim() !== '*' && types.length === 0 && quelle.length === 0 && jahr === null && ordner === null;
+  const saved = useSavedAnswers(wantSaved ? q.trim() : null, projekt);
   // The tabs do not change what is asked, so switching between them never asks again. Dateityp and the other pills do.
   const ai = useAnswer({ q: q.trim(), projekt, typ: extensionsFor(types), quelle, jahr, ordner, unterordner, normen: types.length > 0 ? 'aus' : null },
-    canAsk && result.question === true && q.trim().endsWith('?'));
+    canAsk && result.question === true && q.trim().endsWith('?') && saved.ready && !saved.answered);
   // Opening the tab KI-Antwort asks by itself, plain words too. While typing there, only once the text has rested.
   const rested = useRested(q, 1500);
   const askHere = aiTab && canAsk && rested && q.trim() !== '*' && ai.canAsk && !ai.empty;
@@ -162,16 +169,17 @@ export function SearchPage() {
     if (askHere) ai.ask();
   }, [askHere]); // eslint-disable-line react-hooks/exhaustive-deps
   const showAiTab = canAsk && !ai.empty && q.trim() !== '*';
-  const onAll = !aiTab && filters.art === null && normen !== 'nur'; // the tab Alle
+  const onAll = !aiTab && !savedTab && filters.art === null && normen !== 'nur'; // the tab Alle
   const [hideAnswer, setHideAnswer] = useState(false);
   const [openSource, setOpenSource] = useState<OpenSource | null>(null);
   useEffect(() => {
     setHideAnswer(false);
     setOpenSource(null);
   }, [ai.answer, q]);
-  const cited = openSource === null || openSource.turn === 0 ? ai.answer : ai.turns[openSource.turn - 1]?.answer;
+  const fromSaved = openSource?.saved ? saved.items.find((x) => x.id === openSource.saved)?.answer : undefined;
+  const cited = openSource?.saved ? fromSaved : openSource === null || openSource.turn === 0 ? ai.answer : ai.turns[openSource.turn - 1]?.answer;
   const sources = cited?.sources ?? [];
-  const source = canAsk && (aiTab || (onAll && !hideAnswer)) && openSource !== null && openSource.n <= sources.length ? openSource : null;
+  const source = (fromSaved ? savedTab || onAll : canAsk && (aiTab || (onAll && !hideAnswer))) && openSource !== null && openSource.n <= sources.length ? openSource : null;
   // A question is searched by its words, so those are what to mark in a file.
   const asked = result?.question_words ?? [];
   const words = asked.length > 0 ? asked.map((w) => (w.includes(' ') ? `"${w}"` : w)).join(' ') : q;
@@ -184,6 +192,11 @@ export function SearchPage() {
     setOpenSource(x);
     if (docId) update({ doc: null, seite: null });
   };
+  const openSaved = (id: string) => (n: number) => openPlace({ saved: id, turn: 0, n });
+  const savedOpen = (id: string) => (source?.saved === id ? source.n : null);
+  const goOnInChat = (id: string) => goOn(id).then((chat) => navigate(`/chat/${chat}`),
+    (e) => setFailure(e instanceof ApiError ? e.message : 'Der Server ist nicht erreichbar.'));
+  const askAgain = (question: string) => (canAsk ? () => update({ q: question, tab: 'ki', art: null, normen: null, doc: null, seite: null }) : undefined);
   const select = (hit: SearchHit) => {
     setOpenSource(null);
     update({ doc: hit.id, seite: null });
@@ -284,8 +297,9 @@ export function SearchPage() {
         <div className="search-body">
           <div className="results-col">
           <div className="results-top">
-            <ResultTabs filters={filters} counts={artCounts(result)} data={allGroups} ai={showAiTab} onAi={aiTab} onChange={update} />
-            {!aiTab && listActions}
+            <ResultTabs filters={filters} counts={artCounts(result)} data={allGroups} ai={showAiTab} onAi={aiTab}
+              saved={saved.items.length} onSaved={savedTab} onChange={update} />
+            {!aiTab && !savedTab && listActions}
           </div>
           {aiTab ? (
             <div className="answer-col">
@@ -303,8 +317,25 @@ export function SearchPage() {
                 </div>
               )}
             </div>
+          ) : savedTab ? (
+            <div className="answer-col cards">
+              {saved.items.map((x) => (
+                <SavedAnswer key={x.id} item={x} full open={savedOpen(x.id)} onOpen={openSaved(x.id)} onGoOn={() => goOnInChat(x.id)} onAgain={askAgain(x.question)} />
+              ))}
+              {saved.items.length === 0 && (
+                <div className="card answer-empty" role="status">
+                  {wantSaved && !saved.ready ? 'Sucht …' : 'Dazu gibt es keine gespeicherte Antwort, deren Quellen du alle öffnen darfst.'}
+                  <button type="button" className="link-button" onClick={() => update({ tab: null })}>Alle Treffer ansehen</button>
+                </div>
+              )}
+            </div>
           ) : (
           <>
+          {onAll && !ai.answer && saved.items.length > 0 && (
+            <SavedAnswer item={saved.items[0]} full={false} open={savedOpen(saved.items[0].id)} onOpen={openSaved(saved.items[0].id)}
+              onMore={() => update({ tab: 'antworten', doc: null, seite: null })} more={saved.items.length - 1}
+              onGoOn={() => goOnInChat(saved.items[0].id)} onAgain={askAgain(saved.items[0].question)} />
+          )}
           {canAsk && onAll && ai.answer && !hideAnswer && (
             <AnswerPreview answer={ai.answer} talk={ai.turns.length} open={source} onOpen={openPlace}
               onHide={() => setHideAnswer(true)} onMore={() => update({ tab: 'ki', doc: null, seite: null })} />

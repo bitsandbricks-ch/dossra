@@ -470,3 +470,11 @@ img.panel-media { background: transparent; }
   .answer-row { grid-template-columns: 20px 48px minmax(0, 1fr) auto; }
   .answer-row-stand { grid-column: 3; grid-row: 2; }
 }
+
+/* Saved answers in search (SavedAnswers.tsx) */
+.answer-earlier, .saved-state { align-self: flex-start; padding: 3px 11px; border: 1px solid var(--d-waldgruen-line); border-radius: 999px; background: var(--d-waldgruen-tint); color: var(--d-waldgruen); font-size: 13px; line-height: 1.4; }
+.saved-state.changed { border-color: var(--d-card-line); background: #fafafb; color: var(--d-ink); }
+.saved-when { color: var(--d-muted); font-size: 13px; }
+.saved-question { font-weight: 600; overflow-wrap: anywhere; }
+.answer-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 18px; border-top: 1px solid var(--d-line-soft); }
+.answer-actions .link-button { font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }

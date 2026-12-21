@@ -48,7 +48,7 @@ export function ChatList({ chats, current, onAction }: {
         </section>
       ))}
       {chats !== null && shown.length === 0 && <p className="chat-none">{f ? 'Nichts gefunden.' : 'Noch keine Chats.'}</p>}
-      <p className="chat-private">Deine Chats siehst nur du.</p>
+      <p className="chat-private">Deine Chats siehst nur du. Einzelne Antworten finden auch andere im Büro, ohne Namen und nur, wenn sie alle Quellen öffnen dürfen.</p>
     </aside>
   );
 }
