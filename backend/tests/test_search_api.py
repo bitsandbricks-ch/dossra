@@ -98,10 +98,13 @@ def test_hits_carry_the_relevance_meter_and_type_counts(env):
     assert (konzept["words_found"], konzept["words"]) == (2, 2)  # "beide Begriffe"
     assert konzept["places"] >= 1
     assert data["ext_counts"] == {"pdf": 1}  # AND: only the PDF has both words
-    # With a type filter, the counts still show the other types (the Art menu offers them).
+    # With a type filter, the counts still show the other types (the tabs offer them).
     narrowed = env["as"]("mit").get("/api/search", params={"q": "Holzelementbau", "typ": "pdf"}).json()
     assert [h["name"] for h in narrowed["hits"]] == ["konzept.pdf"]
     assert narrowed["ext_counts"]["pdf"] == 1 and narrowed["ext_counts"].get("docx", 0) >= 1
+    # So does the tab Projekte: its projects do not depend on the type.
+    everything = env["as"]("mit").get("/api/search", params={"q": "Holzelementbau"}).json()
+    assert narrowed["projects"] == everything["projects"]
 
 
 def test_newest_first(env):

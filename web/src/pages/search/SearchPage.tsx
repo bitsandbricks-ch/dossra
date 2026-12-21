@@ -1,13 +1,13 @@
 /**
  * The search page. Everything that defines a search lives in the address (q, the filters art, typ, projekt,
- * quelle and jahr, then sort, ansicht, doc, seite), so a search can be bookmarked, shared and reloaded:
+ * quelle and jahr, then tab, sort, ansicht, doc, seite), so a search can be bookmarked, shared and reloaded:
  *
  *   /?q=holz UND brandschutz&art=dateien,normen&typ=pdf,word&projekt=<id>&jahr=2023&sort=neu&ansicht=liste&doc=<id>
  *
  * The search field, the Karten/Liste switch and the filter pills are in the shell (shell/SearchBar.tsx), on every
- * page. This page shows the results as cards (board "Karten") or as a list, with norms and projects among the files,
+ * page, as are the tabs (Alle, KI-Antwort, Dateien …). This page shows the results as cards (board "Karten") or as a list, with norms and projects among the files,
  * and the opened file on the right. A question gets an answer from the AI above them (AnswerCard.tsx), if the office
- * uses that.
+ * uses that: short on Alle, in full with follow-up questions on the tab KI-Antwort (tab=ki).
  */
 import { Menu } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
@@ -17,10 +17,10 @@ import { useFeatures } from '../../features';
 import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { useAnswer } from './ai';
-import { AnswerCard } from './AnswerCard';
+import { AnswerCard, AnswerPreview, type OpenSource } from './AnswerCard';
 import { DocumentViewer } from './DocumentViewer';
-import { artCounts, setArtCounts } from './counts';
-import { artNorms, artProjects, fileExtensions, readFilters } from './filters';
+import { artCounts, setAiTab, setArtCounts } from './counts';
+import { artNorms, artProjects, extensionsFor, fileExtensions, readFilters } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { ResultCards } from './ResultCards';
 import { ResultsTable } from './ResultsTable';
@@ -49,7 +49,10 @@ export function SearchPage() {
   const sort = params.get('sort') === 'neu' ? 'neu' : null;
   // "Trotzdem zeigen": search without the exclusion rules (System › Ausschlüsse).
   const ausschluss = params.get('ausschluss') === 'aus' ? 'aus' : null;
-  const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
+  const aiTab = params.get('tab') === 'ki';
+  // The list has no project rows, so the tab Projekte always shows cards.
+  const onlyProjects = filters.art?.length === 1 && filters.art[0] === 'projekte';
+  const view = params.get('ansicht') === 'liste' && !onlyProjects ? 'liste' : 'karten';
   const docId = params.get('doc');
   const pageNo = params.get('seite') ? Number(params.get('seite')) : null;
   // "anzahl" keeps how many results were loaded, so going back to the list keeps your place.
@@ -114,7 +117,10 @@ export function SearchPage() {
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
   }, [q, typesKey, quelleKey, jahr, projekt, sort, ausschluss, ordner, unterordner]);
-  useEffect(() => () => setArtCounts(null), []); // leaving the page: the Art menu shows no counts
+  useEffect(() => () => {
+    setArtCounts(null); // leaving the page: no counts and no AI tab
+    setAiTab(false);
+  }, []);
 
   function loadMore() {
     setLoadingMore(true);
@@ -139,20 +145,29 @@ export function SearchPage() {
   // KI-Antwort: only once the results for exactly this text are there, so `ai` and `question` belong to it.
   const settled = result !== null && result.query === q && !result.error;
   const canAsk = settled && result.ai === true;
-  const ai = useAnswer({ q: q.trim(), projekt, typ: extensions, quelle, jahr, ordner, unterordner, normen },
+  // The tabs do not change what is asked, so switching between them never asks again. Dateityp and the other pills do.
+  const ai = useAnswer({ q: q.trim(), projekt, typ: extensionsFor(types), quelle, jahr, ordner, unterordner, normen: types.length > 0 ? 'aus' : null },
     canAsk && result.question === true && q.trim().endsWith('?'));
+  const showAiTab = canAsk && !ai.empty && q.trim() !== '*';
+  useEffect(() => setAiTab(showAiTab), [showAiTab]);
+  const onAll = !aiTab && filters.art === null && normen !== 'nur'; // the tab Alle
   const [hideAnswer, setHideAnswer] = useState(false);
-  const [openSource, setOpenSource] = useState<number | null>(null);
+  const [openSource, setOpenSource] = useState<OpenSource | null>(null);
   useEffect(() => {
     setHideAnswer(false);
     setOpenSource(null);
   }, [ai.answer, q]);
-  const sources = ai.answer ? (ai.answer.found ? ai.answer.sources : ai.answer.nearest) : [];
-  const source = !hideAnswer && openSource !== null && openSource <= sources.length ? openSource : null;
+  const cited = openSource === null || openSource.turn === 0 ? ai.answer : ai.turns[openSource.turn - 1]?.answer;
+  const sources = cited?.sources ?? [];
+  const source = canAsk && (aiTab || (onAll && !hideAnswer)) && openSource !== null && openSource.n <= sources.length ? openSource : null;
   // A question is searched by its words, so those are what to mark in a file.
   const asked = result?.question_words ?? [];
   const words = asked.length > 0 ? asked.map((w) => (w.includes(' ') ? `"${w}"` : w)).join(' ') : q;
 
+  const openPlace = (x: OpenSource) => {
+    setOpenSource(x);
+    if (docId) update({ doc: null, seite: null });
+  };
   const select = (hit: SearchHit) => {
     setOpenSource(null);
     update({ doc: hit.id, seite: null });
@@ -189,10 +204,18 @@ export function SearchPage() {
           )}
           {loading && <span className="mono">Sucht …</span>}
           <span style={{ flex: 1 }} />
-          {canAsk && !ai.wanted && q.trim() !== '*' && (
+          {canAsk && onAll && ai.loading && <span className="ask-state" role="status"><span className="spinner" />KI liest die passenden Stellen …</span>}
+          {canAsk && onAll && ai.nothing && <span className="ask-state" role="status">Die KI hat dazu nichts gefunden.</span>}
+          {canAsk && onAll && ai.error && (
+            <span className="ask-state" role="status">
+              Keine KI-Antwort: {ai.error}{' '}
+              <button type="button" className="link-button" onClick={ai.retry}>Nochmals versuchen</button>
+            </span>
+          )}
+          {canAsk && onAll && ai.canAsk && q.trim() !== '*' && (
             <button type="button" className="outline-button ask-button" onClick={ai.ask}>Mit KI beantworten</button>
           )}
-          {ai.wanted && hideAnswer && (
+          {canAsk && onAll && ai.answer && hideAnswer && (
             <button type="button" className="link-button" onClick={() => setHideAnswer(false)}>KI-Antwort zeigen</button>
           )}
           {q.trim() && (
@@ -244,11 +267,26 @@ export function SearchPage() {
 
       {result && (
         <div className="search-body">
+          {aiTab ? (
+            <div className="results-col answer-col">
+              {canAsk && ai.answer ? (
+                <AnswerCard key={ai.answer.question} answer={ai.answer} turns={ai.turns} open={source} onAsk={ai.askMore} onOpen={openPlace} />
+              ) : (
+                <div className="card answer-empty" role="status">
+                  {!settled || ai.loading ? <span className="ask-state"><span className="spinner" />KI liest die passenden Stellen …</span>
+                    : !canAsk ? 'KI-Antworten sind ausgeschaltet.'
+                      : ai.error ? <span>Keine KI-Antwort: {ai.error} <button type="button" className="link-button" onClick={ai.retry}>Nochmals versuchen</button></span>
+                        : ai.empty ? 'Die KI hat dazu nichts gefunden.'
+                          : <button type="button" className="primary-button" onClick={ai.ask}>Mit KI beantworten</button>}
+                  <button type="button" className="link-button" onClick={() => update({ tab: null })}>Alle Treffer ansehen</button>
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="results-col">
-          {ai.wanted && !hideAnswer && (
-            <AnswerCard answer={ai.answer} error={ai.error} open={source} onRetry={ai.retry}
-              onOpen={(n) => { setOpenSource(n); if (docId) update({ doc: null, seite: null }); }}
-              onHide={() => setHideAnswer(true)} />
+          {canAsk && onAll && ai.answer && !hideAnswer && (
+            <AnswerPreview answer={ai.answer} talk={ai.turns.length} open={source} onOpen={openPlace}
+              onHide={() => setHideAnswer(true)} onMore={() => update({ tab: 'ki', doc: null, seite: null })} />
           )}
           {metaRow}
           <section className={view === 'liste' ? 'planliste-wrap' : 'cards-wrap'} aria-label="Treffer">
@@ -257,7 +295,7 @@ export function SearchPage() {
                 <span className="label">Suchbegriff unklar</span>
                 <div>{result.error}</div>
               </div>
-            ) : hits.length === 0 && norms.length === 0 ? (
+            ) : hits.length === 0 && norms.length === 0 && projects.length === 0 ? (
               <div className="notice">
                 <span className="label">Nicht gefunden</span>
                 <div>Nichts gefunden. Prüfe die Schreibweise{filtered ? ' oder suche im ganzen Archiv' : ''}.</div>
@@ -277,13 +315,13 @@ export function SearchPage() {
                     onMoreNorms={() => update({ art: 'normen', normen: null })} query={words}
                     onClosePreview={() => update({ doc: null, seite: null })}
                     onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
-                    onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
+                    onProject={(id) => update({ projekt: id, doc: null, seite: null, ...(onlyProjects ? { art: null } : {}) })} />
                 ) : (
                   <ResultCards hits={hits} norms={norms} projects={projects} selectedId={docId} onSelect={select}
                     onMoreNorms={() => update({ art: 'normen', normen: null })} query={words}
                     onClosePreview={() => update({ doc: null, seite: null })}
                     onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
-                    onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
+                    onProject={(id) => update({ projekt: id, doc: null, seite: null, ...(onlyProjects ? { art: null } : {}) })} />
                 )}
                 <div className="list-foot load-foot">
                   {canLoadMore && <LoadOnScroll onVisible={loadMore} busy={loadingMore} />}
@@ -308,10 +346,11 @@ export function SearchPage() {
               onShow={() => update({ ausschluss: 'aus' })} onHide={() => update({ ausschluss: null })} />
           )}
           </div>
+          )}
 
           {source !== null && (
             <aside className="aside panel-dock">
-              <SourcePanel sources={sources} n={source} query={words} onOpen={setOpenSource} onClose={() => setOpenSource(null)} />
+              <SourcePanel sources={sources} n={source.n} query={words} onOpen={(n) => setOpenSource({ ...source, n })} onClose={() => setOpenSource(null)} />
             </aside>
           )}
           {docId && source === null && (

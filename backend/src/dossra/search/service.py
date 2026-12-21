@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -16,6 +17,7 @@ from .index import SearchIndex, clean, fold
 from .query import Builder, Node, QueryError, Term, parse, positive_terms
 from .question import any_of
 
+MAX_NORMS = 20  # register entries in one answer; "Alle" shows the best few, the tab Normen all of them
 MAX_PAGE_HITS = 1000  # page hits considered per search; grouped into documents
 
 
@@ -326,8 +328,8 @@ class Searcher:
             for n in h.projects:
                 project_counts[n] = project_counts.get(n, 0) + 1
         if ext_filter:
-            # The Art menu shows what each kind would add, so count without the type filter.
-            ext_counts = self._ext_counts(searcher, tantivy.Query.boolean_query(filters + [is_file]))
+            # The tabs show what each kind would bring, so count without the type filter.
+            ext_counts, project_counts = self._counts_of_all(searcher, tantivy.Query.boolean_query(filters + [is_file]))
         # Best relevance first (text, then name, then path; more places count); the search engine's own score breaks ties.
         if not newest_first:
             order.sort(key=lambda i: (-grouped[i].score, -grouped[i].bm25))
@@ -359,7 +361,7 @@ class Searcher:
                 n.score, n.bm25 = top.score, top.bm25
                 norms.append(n)
             norms.sort(key=lambda n: (-n.score, -n.bm25))
-            norms = norms[:4]
+            norms = norms[:MAX_NORMS]
         return SearchResult(q, len(order), res.count or 0, [grouped[i] for i in page_ids], norms,
                             int((time.monotonic() - t0) * 1000), ext_counts=ext_counts,
                             project_counts=project_counts, hidden=hidden, hidden_by=hidden_by)
@@ -367,16 +369,14 @@ class Searcher:
     def _doc_ids(self, searcher, query) -> set[str]:
         return {_first(searcher.doc(addr), "doc_id", "") for _s, addr in searcher.search(query, MAX_PAGE_HITS).hits}
 
-    def _ext_counts(self, searcher, query) -> dict[str, int]:
-        """Matching files per extension (each file once)."""
-        seen: dict[str, str] = {}
+    def _counts_of_all(self, searcher, query) -> tuple[dict[str, int], dict[str, int]]:
+        """Matching files per extension and per project (each file once)."""
+        seen = {}
         for _score, addr in searcher.search(query, MAX_PAGE_HITS).hits:
             d = searcher.doc(addr)
-            seen.setdefault(_first(d, "doc_id", ""), _first(d, "ext", ""))
-        counts: dict[str, int] = {}
-        for e in seen.values():
-            counts[e] = counts.get(e, 0) + 1
-        return counts
+            seen.setdefault(_first(d, "doc_id", ""), d)
+        return (dict(Counter(_first(d, "ext", "") for d in seen.values())),
+                dict(Counter(n for d in seen.values() for n in d.to_dict().get("project", []))))
 
     def count_files(self, q: str, *, groups: list[str], hidden_projects: list[str] | None = None) -> int:
         """How many files (not pages) this person can see match `q`. Cheaper than search(): no snippets, no ranking.

@@ -18,11 +18,13 @@ import { ART_KINDS, TYPE_FILTERS, type Filters } from './filters';
 /** More projects than this: the menu gets a search box. */
 const PROJECT_SEARCH_FROM = 8;
 
-export function FilterBar({ filters, options, onChange, counts }: {
+export function FilterBar({ filters, options, onChange, counts, withArt = true }: {
   filters: Filters;
   options: SearchOptions | null;
   /** Results per Art kind in the current answer, for the Art menu. */
   counts?: Record<string, number> | null;
+  /** False on the search page, where the tabs (ResultTabs.tsx) choose the Art. */
+  withArt?: boolean;
   /** Changed values only; null removes a filter. */
   onChange: (changes: Partial<Filters>) => void;
 }) {
@@ -34,8 +36,8 @@ export function FilterBar({ filters, options, onChange, counts }: {
   const typeLabels = TYPE_FILTERS.filter((f) => filters.typ.includes(f.key)).map((f) => f.label);
   const sourceNames = sources.filter((x) => filters.quelle.includes(x.id)).map((x) => x.name);
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
-  const any = filters.projekt || filters.typ.length || filters.quelle.length || filters.jahr || filters.normen || filters.art
-    || filters.ordner;
+  const any = filters.projekt || filters.typ.length || filters.quelle.length || filters.jahr || filters.ordner
+    || (withArt && (filters.normen || filters.art));
   // "Nur in: 2205_MFH_Lindenhof › 03_Bauprojekt": the last two folders are enough to know where you are.
   const folderLabel = filters.ordner ? filters.ordner.split('/').filter(Boolean).slice(-2).join(' › ') : null;
 
@@ -53,8 +55,10 @@ export function FilterBar({ filters, options, onChange, counts }: {
           </button>
         </>
       )}
-      <ArtMenu value={filters.art} legacyNorms={filters.normen} counts={counts ?? null}
-        onApply={(art) => onChange({ art, normen: null })} />
+      {withArt && (
+        <ArtMenu value={filters.art} legacyNorms={filters.normen} counts={counts ?? null}
+          onApply={(art) => onChange({ art, normen: null })} />
+      )}
 
       <FilterMenu name="Dateityp" value={summary(typeLabels)} keepOpen>
         <Menu.Item onClick={() => onChange({ typ: [] })} rightSection={filters.typ.length === 0 ? '✓' : null}>Alle Typen</Menu.Item>

@@ -31,6 +31,14 @@ FILLER = STARTERS | STOPWORDS | {
     "dass", "wenn", "ob", "so", "projekt", "projekte", "projekten", "datei", "dateien", "dokument", "dokumente",
     "dokumenten",
 }
+# In a follow-up question these say what to do with the answer, not what to look for ("Fass das als Tabelle zusammen").
+FOLLOW_UP_FILLER = {
+    "fass", "fasse", "zusammen", "zusammenfassen", "zusammenfassung", "tabelle", "liste", "übersicht", "kurz", "kürzer",
+    "genau", "genauer", "ausführlich", "ausführlicher", "details", "detail", "erklär", "erkläre", "erklären", "zeig",
+    "zeige", "mach", "vergleich", "vergleiche", "vergleichen", "sortier", "sortiere", "nochmals", "nochmal", "einfach",
+    "einfacher", "sonst", "weitere", "anders", "andere", "anderen", "davor", "danach", "also", "eine", "neuste", "neueste",
+    "älteste", "antwort", "quelle", "quellen",
+}
 MAX_WORDS = 12
 
 # Number of a norm or rule: "SIA 265/1", "TEST 901", "VKF-BSR 16-15", "SN EN 1995-1-1", "SR 700". Kept as one phrase.
@@ -52,13 +60,14 @@ def is_question(q: str) -> bool:
     return len(words) >= 4 and text.endswith("?") and "?" not in text[:-1]
 
 
-def search_words(q: str) -> list[str]:
+def search_words(q: str, follow_up: bool = False) -> list[str]:
     """The words worth searching, in their order, without doubles. Norm numbers stay together."""
+    filler = FILLER | FOLLOW_UP_FILLER if follow_up else FILLER
     found: list[tuple[int, str]] = [(m.start(), m.group(0)) for m in CODE.finditer(q)]
     rest = CODE.sub(lambda m: " " * len(m.group(0)), q)
-    for m in _WORD.finditer(rest):
+    for m in _WORD.finditer(rest):  # "Stützen" with a capital is the building part, not the verb
         w = m.group(0)
-        if w.lower() not in FILLER and (len(w) > 1 or w.isdigit()):
+        if (w.lower() not in filler or w == "Stützen") and (len(w) > 1 or w.isdigit()):
             found.append((m.start(), w))
     seen: dict[str, str] = {}
     for _pos, w in sorted(found):

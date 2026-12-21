@@ -202,29 +202,22 @@ describe('search page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/\?q=holz$/);
   });
 
-  it('picks kinds of results with the Art menu: counts, Alle/Keine, Anwenden', async () => {
+  it('picks the kind of results with the tabs, with counts', async () => {
     const calls = mockFetch({ '/api/search': result({ norms: [NORM], ext_counts: { pdf: 1, ifc: 2 } }), '/api/search/options': OPTIONS });
-    page('/?q=Geländer&normen=aus');
+    page('/?q=Geländer&normen=aus&typ=pdf');
     expect(await screen.findByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument();
     expect(screen.queryByText('SIA 358')).not.toBeInTheDocument(); // older address: normen=aus still works
-    await screen.findByRole('button', { name: 'Geändert' });
-    await userEvent.click(screen.getByRole('button', { name: /^Art: / }));
-    expect(within(await screen.findByText('3D-Modelle').then((x) => x.closest('label')!)).getByText('2')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Keine' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Normen' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Anwenden' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('art=normen');
-    expect(screen.getByTestId('where')).not.toHaveTextContent('normen=aus');
+    const tabs = within(screen.getByRole('navigation', { name: 'Ergebnisse' }));
+    expect(tabs.getAllByRole('button').map((x) => x.textContent)).toEqual(['Alle', 'Dateien1', 'Normen1', '3D-Modelle2']); // Bilder: none
+    expect(screen.queryByRole('button', { name: /^Art/ })).not.toBeInTheDocument();
+    await userEvent.click(tabs.getByRole('button', { name: /Normen/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/art=normen$/); // Dateityp fits files only
     expect(await screen.findByText('SIA 358')).toBeInTheDocument();
     expect(screen.queryByText('Brandschutzkonzept Kindergarten')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Art: Norm' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Alle' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Normen' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Bilder' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Anwenden' }));
-    const last = calls.filter((x) => x.url.pathname === '/api/search').at(-1)!;
-    expect(last.url.searchParams.getAll('typ')).not.toContain('jpg'); // Bilder left out
-    expect(last.url.searchParams.getAll('typ')).toContain('pdf');
+    await userEvent.click(tabs.getByRole('button', { name: /3D/ }));
+    expect(calls.filter((x) => x.url.pathname === '/api/search').at(-1)!.url.searchParams.getAll('typ')).toEqual(['ifc', 'ifczip']);
+    await userEvent.click(tabs.getByRole('button', { name: 'Alle' }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/\?q=Gel%C3%A4nder$/);
   });
 
   it('lists matching norms in the result list, register only, before the files', async () => {
