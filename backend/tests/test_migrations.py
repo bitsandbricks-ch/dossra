@@ -92,13 +92,20 @@ def test_migrate_twice_is_harmless(engine):
 
 def test_upgrade_from_install_before_alembic_keeps_data(engine):
     """Offices that installed Dossra before Alembic have tables from create_all and no alembic_version table."""
-    from sqlalchemy import select
+    from alembic import command
+    from sqlalchemy import select, text
 
     from dossra.core.db import session_scope
-    from dossra.core.models import Base, Project
-    from dossra.core.schema import migrate
+    from dossra.core.models import Project
+    from dossra.core.schema import BASELINE, alembic_config, migrate
 
-    Base.metadata.create_all(engine)
+    # The tables create_all made back then are the baseline revision (not today's models): build them and forget
+    # the revision.
+    cfg = alembic_config()
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, BASELINE)
+        conn.execute(text("DROP TABLE alembic_version"))
     with session_scope() as s:
         s.add(Project(number="1001", name="Beispielprojekt Schulhaus"))
     assert current_revision(engine) is None

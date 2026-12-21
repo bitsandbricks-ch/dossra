@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 
-from ..core import jobs
+from ..core import joblog, jobs
 from ..core.access import groups_for, under
 from ..core.config import get_settings
 from ..core.db import session_scope
@@ -110,7 +110,7 @@ def sync_all(ctx: JobContext) -> dict:
         ids = list(s.scalars(select(Source.id).where(Source.enabled)))
         for sid in ids:
             jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(sid)},
-                         idempotency_key=f"sync:{sid}:{ctx.job_id}")
+                         idempotency_key=f"sync:{sid}:{ctx.job_id}", dedupe_key=str(sid))
     return {"sources": len(ids)}
 
 
@@ -137,25 +137,31 @@ def sync_source(ctx: JobContext) -> dict:
         if src is None:
             raise PermanentJobError("Quelle gelöscht")
         provider = instance(src)
+    joblog.step("Verbindung zur Quelle")
     health = asyncio.run(provider.test_connection())
     if not health.ok:
         with session_scope() as s:
             src = s.get(Source, sid)
             src.last_status = f"Fehler: {health.detail}"[:500]
         return {"skipped": health.detail}
+    joblog.step("Dateien auflisten")
     try:
         files = asyncio.run(_list_all(provider))
     except ProviderError as exc:
         with session_scope() as s:
             s.get(Source, sid).last_status = f"Fehler: {exc}"[:500]
         raise
+    joblog.step("Dateien vergleichen")
+    joblog.progress(0, len(files))
     new = changed = removed = regrouped = 0
     added: list[Document] = []
     with session_scope() as s:
         src = s.get(Source, sid)
         meta = SourceMeta(s, src)
         existing = {d.ref: d for d in s.scalars(select(Document).where(Document.source_id == sid))}
-        for ref, f in files.items():
+        for i, (ref, f) in enumerate(files.items(), 1):
+            if i % 500 == 0:
+                joblog.progress(i, len(files), f"{new} neu, {changed} geändert")
             groups = f.groups if f.groups is not None else meta.groups(f.path)
             d = existing.get(ref)
             status = DOC_PENDING
@@ -190,7 +196,9 @@ def sync_source(ctx: JobContext) -> dict:
             push_documents(s, new_ids[i:i + 500], names_only=True)
         src.last_sync_at = datetime.now(UTC)
         src.last_status = f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht"
-        jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}")
+        joblog.step("Neue Dateien zum Indexieren einplanen")
+        jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}",
+                     dedupe_key=jobs.ALL)
     for doc_id in gone:
         get_index().delete_document(str(doc_id))
     return {"files": len(files), "new": new, "changed": changed, "removed": removed, "regrouped": regrouped}
@@ -269,7 +277,9 @@ def process_pending(ctx: JobContext) -> dict:
             return {"skipped": "licence"}
         meta_ids = set(s.scalars(select(Document.id).where(Document.status == "meta")))
     ids = _claim_pending(BATCH)
-    for doc_id in ids:
+    joblog.step("Dateien lesen und indexieren")
+    for i, doc_id in enumerate(ids):
+        joblog.progress(i, len(ids))
         try:
             _process_one(doc_id, doc_id in meta_ids)
             done += 1
@@ -282,7 +292,8 @@ def process_pending(ctx: JobContext) -> dict:
             failed += 1
     if len(ids) == BATCH:
         with session_scope() as s:
-            jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:next:{ctx.job_id}")
+            jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:next:{ctx.job_id}",
+                         dedupe_key=jobs.ALL)
     return {"done": done, "failed": failed, "more": len(ids) == BATCH}
 
 
@@ -291,7 +302,7 @@ def process_pending(ctx: JobContext) -> dict:
 def request_refresh(s: Session, source_id: uuid.UUID | None = None, actor_id: str | None = None) -> None:
     """After folder rules or project folders change: re-derive groups and labels (job ``index.refresh_meta``)."""
     jobs.enqueue(s, kind="index.refresh_meta", payload={"source_id": str(source_id) if source_id else None},
-                 actor_id=actor_id)
+                 actor_id=actor_id, dedupe_key=str(source_id) if source_id else jobs.ALL)
 
 
 @jobs.handler("index.refresh_meta")
@@ -318,10 +329,16 @@ def refresh_meta(ctx: JobContext) -> dict:
 
 @jobs.handler("index.rebuild")
 def rebuild(ctx: JobContext) -> dict:
+    joblog.step("Suchindex leeren")
     get_index().clear()
+    joblog.step("Dateien neu eintragen")
+    n = 0
     with session_scope() as s:
         ids = list(s.scalars(select(Document.id).where(Document.status.in_((DOC_INDEXED, DOC_ERROR)))))
-        n = sum(push_documents(s, ids[i:i + 200]) for i in range(0, len(ids), 200))
+        for i in range(0, len(ids), 200):
+            joblog.progress(i, len(ids))
+            n += push_documents(s, ids[i:i + 200])
+    joblog.step("Normenregister eintragen")
     reindex_norms()
     return {"documents": n}
 

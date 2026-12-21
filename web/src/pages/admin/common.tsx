@@ -2,14 +2,15 @@
 import { Loader } from '@mantine/core';
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { formatNumber } from '../../format';
 import type { CheckResult } from './api';
+import type { Tone } from './tasks';
 
 const TABS = [
   { to: '/admin', label: 'Übersicht', end: true },
-  { to: '/admin/quellen', label: 'Quellen' },
-  { to: '/admin/personen', label: 'Personen' },
-  { to: '/admin/auftraege', label: 'Aufträge' },
-  { to: '/admin/zeitplaene', label: 'Zeitpläne' },
+  { to: '/admin/quellen', label: 'Datenquellen' },
+  { to: '/admin/personen', label: 'Personen und Rechte' },
+  { to: '/admin/aufgaben', label: 'Aufgaben' },
   { to: '/admin/lizenz', label: 'Lizenz' },
 ];
 
@@ -65,24 +66,34 @@ export function CheckLine({ result }: { result: CheckResult | null }) {
   );
 }
 
-/** German names for job states. */
+/** German names for stored job states (the Übersicht counts). */
 export const JOB_STATUS: Record<string, string> = {
   queued: 'Wartet',
   running: 'Läuft',
   succeeded: 'Fertig',
   dead: 'Fehlgeschlagen',
   cancelled: 'Abgebrochen',
+  merged: 'Zusammengelegt',
 };
 
-/** German names for job kinds; unknown kinds are shown as they are. */
-export const JOB_KIND: Record<string, string> = {
-  'sources.sync': 'Quelle lesen',
-  'sources.sync_all': 'Alle Quellen abgleichen',
-  'index.process_pending': 'Neue Dateien indexieren',
-  'index.refresh_meta': 'Rechte und Projekte nachführen',
-  'index.rebuild': 'Index neu aufbauen',
-  'norms.reindex': 'Normenregister indexieren',
-  'norms.check_watches': 'Normen- und Gesetzesseiten prüfen',
-  'norms.check_replacements': 'Ersetzte Normen melden',
-  'housekeeping.prune': 'Aufräumen',
-};
+/** A row of segments like the mock's "Jetzt · Verlauf · Zeitplan" (real buttons, one pressed). */
+export function Segments({ items, value, onChange, label }: {
+  items: { value: string; label: string }[]; value: string; onChange: (v: string) => void; label: string;
+}) {
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      {items.map((i) => (
+        <button key={i.value} type="button" aria-pressed={i.value === value} onClick={() => onChange(i.value)}>{i.label}</button>
+      ))}
+    </div>
+  );
+}
+
+export function StateChip({ label, tone, count }: { label: string; tone: Tone; count?: number }) {
+  return (
+    <span className={`state-chip tone-${tone}`}>
+      <span className="dot" aria-hidden="true" />
+      {label}{count !== undefined ? ` ${formatNumber(count)}` : ''}
+    </span>
+  );
+}

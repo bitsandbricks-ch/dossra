@@ -1,9 +1,9 @@
 import { MantineProvider } from '@mantine/core';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Provider, Source } from './api';
+import type { Job, JobDetail, Provider, Schedule, Source } from './api';
 import AdminRoutes from './routes';
 import { SMB_SCHEMA } from './fixtures';
 
@@ -99,5 +99,62 @@ describe('source detail', () => {
     const saved = calls.find((c) => c.method === 'PATCH')!.body as Record<string, unknown>;
     expect(saved.secrets).toEqual({});
     expect(saved).not.toHaveProperty('provider_id');
+  });
+});
+
+const JOB: Job = {
+  id: 'j1', kind: 'sources.sync', status: 'running', state: 'running', stand: 'Dateien vergleichen', target: 'NAS Projekte', source_id: 's1',
+  by: 'Zeitplan', attempts: 1, max_attempts: 5, merged: 0, warnings: 0, done: 480, total: 1200,
+  steps: [{ name: 'Verbindung zur Quelle', state: 'done' }, { name: 'Dateien auflisten', state: 'done' }, { name: 'Dateien vergleichen', state: 'running' }],
+  created: '2026-12-21T13:50:00Z', run_after: '2026-12-21T13:50:00Z', started: '2026-12-21T13:52:00Z', finished: null, error: null, result: null,
+};
+const FOLLOW_UP: Job = { ...JOB, id: 'j2', status: 'queued', state: 'waiting_same', stand: 'Startet, sobald der laufende Auftrag fertig ist.', merged: 2, steps: [], done: null, total: null, started: null, by: 'L. Muster' };
+const DETAIL: JobDetail = {
+  ...JOB,
+  log: [
+    { ts: '2026-12-21T13:52:01Z', attempt: 1, level: 'info', event: 'started', message: 'Versuch 1 von 5 gestartet' },
+    { ts: '2026-12-21T13:53:40Z', attempt: 1, level: 'warning', event: null, message: 'Kein Zugriff: Projekte/HR' },
+  ],
+};
+const SCHEDULE: Schedule = {
+  id: 'sc1', operation: 'norms.check_watches', label: 'Normen- und Gesetzesseiten prüfen', interval_seconds: null,
+  cron: '0 6 * * 1', timezone: 'Europe/Zurich', enabled: true, next_run: '2026-12-28T05:00:00Z', last_run: null, status: null,
+};
+
+describe('Aufgaben', () => {
+  it('shows states, merged requests, and a job with steps and a filterable log', async () => {
+    mockServer({
+      'GET /api/admin/jobs': { jobs: [JOB, FOLLOW_UP], counts: { running: 1, waiting: 1, retry: 0, dead: 0 } },
+      'GET /api/admin/jobs/j1': DETAIL,
+      'GET /api/admin/schedules': [SCHEDULE],
+    });
+    const user = userEvent.setup();
+    show('/admin/aufgaben');
+    expect(await screen.findByText('Wartet auf gleichen Auftrag')).toBeInTheDocument();
+    expect(screen.getByText('2 weitere Anfragen zusammengelegt')).toBeInTheDocument();
+    expect(screen.getByText('480 von 1\'200')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Quelle abgleichen' })[0]);
+    const panel = await screen.findByRole('complementary', { name: 'Auftrag' });
+    expect(within(panel).getByText(/Dateien vergleichen, 40 %/)).toBeInTheDocument();
+    expect(within(panel).getByText('Neue Dateien zum Indexieren einplanen')).toBeInTheDocument();
+    expect(within(panel).getByText('Versuch 1 von 5 gestartet')).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Hinweise' }));
+    expect(within(panel).queryByText('Versuch 1 von 5 gestartet')).not.toBeInTheDocument();
+    expect(within(panel).getByText('Kein Zugriff: Projekte/HR')).toBeInTheDocument();
+  });
+
+  it('edits a schedule as weekdays and a time in Swiss time', async () => {
+    mockServer({
+      'GET /api/admin/schedules': [SCHEDULE],
+      'PATCH /api/admin/schedules/sc1': SCHEDULE,
+    });
+    const user = userEvent.setup();
+    show('/admin/zeitplaene');
+    expect(await screen.findByText('Montag, 06:00')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ändern' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Mi' }));
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ cron: '0 6 * * 1,3', interval_seconds: null });
   });
 });

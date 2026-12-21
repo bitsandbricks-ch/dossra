@@ -13,9 +13,11 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -286,25 +288,55 @@ class Job(Base):
     queue: Mapped[str] = mapped_column(String(40), nullable=False, default="default")
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued",
-                                        comment="queued | running | succeeded | dead | cancelled")
+                                        comment="queued | running | succeeded | dead | cancelled | merged")
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     worker_id: Mapped[str | None] = mapped_column(String(200))
     idempotency_key: Mapped[str | None] = mapped_column(String(300), unique=True)
+    dedupe_key: Mapped[str | None] = mapped_column(
+        String(300), comment="what the job works on; one queued and one running job per kind and key (docs/jobs.md)")
     actor_id: Mapped[str | None] = mapped_column(String(100))
     result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     last_error: Mapped[str | None] = mapped_column(Text)
     cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    merged: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0",
+                                        comment="later requests for the same work merged into this waiting job")
+    warnings: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0",
+                                          comment="warnings the handler logged in its last attempt (Hinweise)")
+    progress: Mapped[dict[str, Any] | None] = mapped_column(JSONB, comment="steps and counts, see core/joblog.py")
     created_at: Mapped[datetime] = created()
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                  onupdate=func.now(), nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), comment="start of the last attempt")
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (
         Index("ix_job_claim", "queue", "run_after", postgresql_where=text("status IN ('queued', 'running')")),
         Index("ix_job_created", "created_at"),
+        # At most one waiting job per kind and dedupe key: enqueue's ON CONFLICT DO NOTHING relies on it.
+        Index("uq_job_dedupe_queued", "kind", "dedupe_key", unique=True,
+              postgresql_where=text("status = 'queued' AND dedupe_key IS NOT NULL")),
+        Index("ix_job_dedupe_running", "kind", "dedupe_key",
+              postgresql_where=text("status = 'running' AND dedupe_key IS NOT NULL")),
     )
+
+
+class JobLog(Base):
+    """One line of a job's log, as on the admin jobs page: the runner's own events (``event``: started, succeeded,
+    retry, deferred, dead, cancelled, merged, lease_lost) and what the handler logged while it ran. Append-only;
+    deleted with its job."""
+
+    __tablename__ = "job_log"
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    job_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("job.id", ondelete="CASCADE"),
+                                              nullable=False)
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    level: Mapped[int] = mapped_column(SmallInteger, nullable=False, comment="Python logging level number")
+    event: Mapped[str | None] = mapped_column(String(20), comment="runner events only")
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    __table_args__ = (Index("ix_job_log_job", "job_id", "id"),)
 
 
 class Schedule(Base):

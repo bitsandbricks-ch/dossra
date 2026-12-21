@@ -41,3 +41,75 @@
 
 .danger-button { height: 32px; padding: 0 12px; border: 1px solid #e3a7a7; border-radius: 8px; background: #fff; color: var(--bnb-err, #b91c1c); font: inherit; font-size: 13px; cursor: pointer; }
 .danger-button:hover { background: #fef2f2; border-color: var(--bnb-err, #b91c1c); }
+
+/* ── Aufgaben (/admin/aufgaben), board "Idee 4" ─────────────────────────── */
+.tasks-head { display: flex; align-items: center; gap: 12px; }
+.tasks-message { font-size: 13px; color: var(--d-muted); }
+.segments { display: inline-flex; border: 1px solid var(--d-card-line); border-radius: 8px; overflow: hidden; background: #fff; font-size: 13px; align-self: flex-start; }
+.segments button { padding: 5px 14px; border: 0; background: #fff; color: var(--d-muted); font: inherit; cursor: pointer; }
+.segments button + button { border-left: 1px solid var(--d-card-line); }
+.segments button[aria-pressed='true'] { background: #e8edf4; color: var(--d-planblau); font-weight: 500; }
+.tasks-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.tasks-layout.with-panel { grid-template-columns: minmax(0, 1fr) 420px; }
+@media (max-width: 1100px) { .tasks-layout.with-panel { grid-template-columns: minmax(0, 1fr); } }
+.tasks-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tasks-main .planliste-wrap { padding: 0; overflow: hidden; }
+.tasks-chips { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tasks-live { font-size: 12px; color: var(--d-faint); }
+.tasks-rule { padding: 14px 18px; font-size: 13.5px; color: #3f3f46; }
+.tasks-rule b { color: var(--d-ink); }
+
+.state-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.state-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.state-chip.tone-blue { background: #e8edf4; color: var(--d-planblau); }
+.state-chip.tone-grey { background: #f3f3f5; color: var(--d-muted); }
+.state-chip.tone-amber { background: #fdf6e7; color: #8a5700; }
+.state-chip.tone-red { background: #fbeaea; color: #b91c1c; }
+.state-chip.tone-green { background: #e7efe9; color: #234a31; }
+
+.planliste .row-link, .planliste .row-title { font-weight: 600; font-size: 14px; color: var(--d-ink); }
+.row-link { border: 0; background: none; padding: 0; font: inherit; text-align: left; cursor: pointer; }
+.row-link:hover { color: var(--d-planblau); }
+.planliste td.stand { font-size: 13px; color: #3f3f46; max-width: 420px; }
+.planliste .sub, .job-panel .sub { font-size: 12px; color: var(--d-faint); }
+.nowrap { white-space: nowrap; }
+.bar { height: 5px; border-radius: 3px; background: var(--d-line-soft); margin-top: 6px; width: 220px; max-width: 100%; }
+.bar > div { height: 5px; border-radius: 3px; background: var(--d-planblau); }
+.link-button { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--d-planblau); text-decoration: underline; cursor: pointer; }
+
+.job-panel { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
+.job-panel-head { display: flex; align-items: flex-start; gap: 8px; }
+.job-panel-head .title { font-weight: 600; font-size: 16px; }
+.icon-button { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--d-muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.icon-button:hover { background: #f4f4f5; color: var(--d-ink); }
+.job-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.job-steps li { display: flex; gap: 10px; align-items: center; }
+.job-steps .mark { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex: none; }
+.job-steps .done .mark { background: #e7efe9; color: #047857; }
+.job-steps .running .mark { background: var(--d-planblau); color: #fff; }
+.job-steps .failed .mark { background: #fbeaea; color: #b91c1c; }
+.job-steps .todo { color: var(--d-faint); }
+.job-steps .todo .mark { background: #f3f3f5; color: var(--d-faint); }
+.job-facts { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--d-line-soft); border-radius: 10px; font-size: 13px; }
+.job-facts > div { padding: 8px 12px; }
+.job-facts > div:nth-child(odd) { border-right: 1px solid var(--d-line-soft); }
+.job-facts > div:nth-child(-n + 2) { border-bottom: 1px solid var(--d-line-soft); }
+.job-facts .label, .job-log-head .label { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--d-faint); }
+.job-log-head { display: flex; align-items: center; margin-bottom: 6px; }
+.job-log { background: #fafafb; border: 1px solid var(--d-line-soft); border-radius: 10px; padding: 10px 12px; max-height: 420px; overflow-y: auto; }
+.job-log-line { display: flex; gap: 10px; padding: 3px 0; font-family: var(--bnb-font-mono); font-size: 11.5px; }
+.job-log-line .ts { color: #a1a1aa; flex: none; }
+.job-log-line .lvl { width: 44px; flex: none; color: var(--d-muted); }
+.job-log-line .lvl.ok { color: #047857; }
+.job-log-line .lvl.warning { color: #8a5700; }
+.job-log-line .lvl.error { color: #b91c1c; }
+.job-log-line .msg { color: #27272a; flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.weekday-picker { border: 0; padding: 0; margin: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.weekday-picker legend { font-size: 14px; font-weight: 500; margin-bottom: 6px; padding: 0; }
+.weekday-picker label { position: relative; }
+.weekday-picker input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.weekday-picker span { display: inline-flex; width: 40px; height: 34px; align-items: center; justify-content: center; border: 1px solid var(--d-card-line); border-radius: 8px; font-size: 13px; color: var(--d-muted); background: #fff; }
+.weekday-picker input:checked + span { background: #e8edf4; border-color: var(--d-planblau); color: var(--d-planblau); font-weight: 600; }
+.weekday-picker input:focus-visible + span { outline: 2px solid var(--d-planblau); outline-offset: 2px; }

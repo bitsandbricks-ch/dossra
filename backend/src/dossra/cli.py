@@ -49,7 +49,7 @@ def cmd_bootstrap(_: argparse.Namespace) -> None:
         for w in data.get("watches", []):
             if not s.scalar(select(Watch).where(Watch.url == w["url"])):
                 s.add(Watch(name=w["name"], url=w["url"]))
-        jobs.enqueue(s, kind="norms.reindex")
+        jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
     print(f"Normenregister: {len(data.get('norms', []))} Einträge.")
 
 
@@ -122,7 +122,7 @@ def cmd_add_source(a: argparse.Namespace) -> None:
         src.secrets_enc = seal(secrets, f"source:{src.id}") if secrets else None
         s.add(src)
         s.flush()
-        jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(src.id)})
+        jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(src.id)}, dedupe_key=str(src.id))
         print(src.id)
 
 

@@ -6,7 +6,12 @@ Tick (one transaction):
 2. Per row: missed slots are coalesced into one job for the latest due slot; the job is enqueued with idempotency key
    ``sched:<schedule id>:<slot>``, so a repeated tick for the same slot creates nothing; ``next_run_at`` advances to
    the first slot after now. Jitter delays the job, not the slot.
+   The job also gets dedupe key ``all`` (core/jobs.py): while one run waits, a new slot adds nothing; while one runs,
+   it adds exactly one follow-up. A 15-minute sync scheduled every 5 minutes so never piles up runs.
 3. Commit: jobs and advanced schedules become visible together.
+
+Cron lines are read in the office's time zone (``DOSSRA_TIMEZONE``, default Europe/Zurich), summer time included:
+"0 6 * * 1" is Monday 06:00 Swiss time all year. The admin page shows and edits them as weekdays plus a time.
 
 Only one process ticks: it holds a session-level PostgreSQL advisory lock on a dedicated connection, which the server
 frees when that connection drops.
@@ -22,12 +27,14 @@ import random
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Connection, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from . import jobs
+from .config import get_settings
 from .cron import Cron, CronError
 from .db import get_engine, session_scope
 from .models import Schedule
@@ -46,6 +53,27 @@ def _utc(dt: datetime) -> datetime:
     return dt.astimezone(UTC).replace(microsecond=0)
 
 
+class LocalCron:
+    """A cron line in the office's time zone. ``Cron`` (ported unchanged from Vigildex) works in UTC, so it is given
+    the wall-clock time as if it were UTC, and its answers are turned back into real UTC times."""
+
+    def __init__(self, expr: str, tz: str | None = None) -> None:
+        self.cron = Cron.parse(expr)
+        self.zone = ZoneInfo(tz or get_settings().timezone)
+
+    def _wall(self, dt: datetime) -> datetime:
+        return dt.astimezone(self.zone).replace(tzinfo=UTC)
+
+    def _real(self, wall: datetime | None) -> datetime | None:
+        return None if wall is None else wall.replace(tzinfo=self.zone).astimezone(UTC)
+
+    def next_after(self, dt: datetime) -> datetime | None:
+        return self._real(self.cron.next_after(self._wall(dt)))
+
+    def prev_at_or_before(self, dt: datetime) -> datetime | None:
+        return self._real(self.cron.prev_at_or_before(self._wall(dt)))
+
+
 def validate_timing(interval_seconds: int | None, cron: str | None) -> None:
     if (interval_seconds is None) == (cron is None):
         raise ScheduleError("set exactly one of interval_seconds and cron")
@@ -60,7 +88,7 @@ def validate_timing(interval_seconds: int | None, cron: str | None) -> None:
 
 def first_run(interval_seconds: int | None, cron: str | None, now: datetime) -> datetime:
     if cron is not None:
-        nxt = Cron.parse(cron).next_after(now)
+        nxt = LocalCron(cron).next_after(now)
         if nxt is None:
             raise ScheduleError("cron expression never fires")
         return nxt
@@ -83,7 +111,7 @@ def due_slots(sch: Schedule, now: datetime) -> Due | None:
         n = math.floor((now - start).total_seconds() / sch.interval_seconds)
         slot = start + timedelta(seconds=n * sch.interval_seconds)
         return Due(slot, slot + timedelta(seconds=sch.interval_seconds), n)
-    cron = Cron.parse(sch.cron or "")
+    cron = LocalCron(sch.cron or "")
     slot = max(cron.prev_at_or_before(now) or start, start)
     nxt = cron.next_after(max(now, slot)) or now + timedelta(days=365)
     missed, t = 0, start
@@ -97,17 +125,9 @@ def slot_key(schedule_id: uuid.UUID, slot: datetime) -> str:
 
 
 def enqueue_now(s: Session, sch: Schedule, *, actor_id: str | None) -> uuid.UUID | None:
-    """'Jetzt ausführen': one job per schedule and minute, so double clicks enqueue once."""
-    now = _utc(datetime.now(UTC))
+    """'Jetzt ausführen'. Same dedupe key as the scheduled runs: None when a run of this job is already waiting."""
     return jobs.enqueue(s, kind=sch.operation, payload={"schedule_id": str(sch.id), "manual": True},
-                        actor_id=actor_id, idempotency_key=f"sched:{sch.id}:now:{now.strftime('%Y%m%dT%H%M')}")
-
-
-def _still_queued(s: Session, sch: Schedule, key: str) -> bool:
-    if sch.last_job_id is None:
-        return False
-    row = s.execute(text("SELECT status, idempotency_key FROM job WHERE id = :id"), {"id": sch.last_job_id}).first()
-    return row is not None and row.status == "queued" and row.idempotency_key != key
+                        actor_id=actor_id, dedupe_key=jobs.ALL)
 
 
 class Scheduler:
@@ -161,20 +181,17 @@ class Scheduler:
                     continue
                 sch.next_run_at, sch.last_run_at = due.next_run_at, now
                 key = slot_key(sch.id, due.slot)
-                if _still_queued(s, sch, key):
-                    sch.last_status = "skipped: previous run still queued"
-                    continue
                 jitter = random.uniform(0, sch.jitter_seconds) if sch.jitter_seconds else 0  # noqa: S311
                 try:
                     with s.begin_nested():
                         job_id = jobs.enqueue(s, kind=sch.operation, payload={"schedule_id": str(sch.id),
                                                                               "slot": _utc(due.slot).isoformat()},
-                                              idempotency_key=key,
+                                              idempotency_key=key, dedupe_key=jobs.ALL,
                                               run_after=now + timedelta(seconds=jitter) if jitter else None)
                 except (SQLAlchemyError, ValueError) as exc:
                     sch.last_status = f"error: {type(exc).__name__}: {exc}"[:300]
                     continue
-                status = "enqueued" if job_id else "duplicate slot: job already enqueued"
+                status = "enqueued" if job_id else "skipped: a run of this job is already waiting"
                 if due.missed:
                     status += f" ({due.missed} missed slots coalesced)"
                 sch.last_status = status
@@ -208,19 +225,22 @@ class Scheduler:
 
 # System schedules, seeded by ``dossra migrate``. operation = job kind.
 SYSTEM_SCHEDULES: dict[str, dict] = {
-    "sources.sync_all": {"label": "NAS-Ordner abgleichen", "interval_seconds": 900},
-    "index.process_pending": {"label": "Neue Dateien lesen und indexieren", "interval_seconds": 300},
+    "sources.sync_all": {"label": "Quellen abgleichen", "interval_seconds": 900},
+    "index.process_pending": {"label": "Neue Dateien indexieren", "interval_seconds": 300},
     "norms.check_watches": {"label": "Normen- und Gesetzesseiten prüfen", "cron": "0 6 * * 1"},
-    "norms.check_replacements": {"label": "Ersetzte Normen in Projekten melden", "cron": "30 5 * * *"},
-    "housekeeping.prune": {"label": "Alte Jobs und Sitzungen löschen", "cron": "15 3 * * *"},
+    "norms.check_replacements": {"label": "Ersetzte Normen melden", "cron": "30 5 * * *"},
+    "housekeeping.prune": {"label": "Alte Einträge aufräumen", "cron": "15 3 * * *"},
 }
 
 
 def seed_system_schedules(s: Session) -> None:
+    """Add missing system schedules. Existing ones keep their timing (admins may have changed it) and get the
+    current label (labels are not editable)."""
     now = datetime.now(UTC)
-    existing = set(s.scalars(select(Schedule.operation)).all())
+    existing = {x.operation: x for x in s.scalars(select(Schedule))}
     for op, spec in SYSTEM_SCHEDULES.items():
         if op in existing:
+            existing[op].label = spec["label"]
             continue
         s.add(Schedule(operation=op, label=spec["label"], interval_seconds=spec.get("interval_seconds"),
                        cron=spec.get("cron"), jitter_seconds=spec.get("jitter_seconds", 0), enabled=True,

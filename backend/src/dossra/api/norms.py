@@ -130,7 +130,7 @@ def create_norm(body: NormIn, s: Session = DB, p: Principal = Depends(admin)) ->
         s.flush()
     except IntegrityError as exc:
         raise HTTPException(409, f"{body.code}:{body.edition} ist schon im Register.") from exc
-    jobs.enqueue(s, kind="norms.reindex")
+    jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
     audit.record(s, p.id, "norm.create", str(n.id), code=n.code, edition=n.edition)
     return _card(n)
 
@@ -146,7 +146,7 @@ def patch_norm(nid: uuid.UUID, body: NormPatch, s: Session = DB, p: Principal = 
     s.flush()
     if "status" in changes:
         nm.replacement_alerts(s)
-    jobs.enqueue(s, kind="norms.reindex")
+    jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
     audit.record(s, p.id, "norm.update", str(n.id), fields=",".join(changes))
     return _card(n)
 
@@ -169,7 +169,7 @@ def delete_norm(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) 
     if n is None:
         raise HTTPException(404, "Norm nicht gefunden.")
     s.delete(n)
-    jobs.enqueue(s, kind="norms.reindex")
+    jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
     audit.record(s, p.id, "norm.delete", str(nid), code=n.code, edition=n.edition)
 
 
@@ -259,7 +259,7 @@ def patch_watch(wid: uuid.UUID, body: WatchPatch, s: Session = DB, p: Principal 
 @router.post("/watches/check", status_code=202)
 def check_watches_now(s: Session = DB, p: Principal = Depends(admin)) -> dict:
     """Queue a check of all watched pages now instead of waiting for the weekly run."""
-    jobs.enqueue(s, kind="norms.check_watches")
+    jobs.enqueue(s, kind="norms.check_watches", dedupe_key=jobs.ALL)
     audit.record(s, p.id, "watch.check", None)
     return {"queued": True}
 

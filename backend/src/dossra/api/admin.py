@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from ..core import audit, auth, jobs
 from ..core.access import norm_prefix
 from ..core.auth import Principal
+from ..core.config import get_settings
 from ..core.crypto import open_sealed, seal
 from ..core.models import AccessRule, Document, Job, Schedule, Source, User, UserSession
 from ..core.scheduler import ScheduleError, enqueue_now, first_run, validate_timing
@@ -252,7 +253,7 @@ def sync_source(sid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) 
         raise HTTPException(404, "Quelle nicht gefunden.")
     require_indexing(s)
     jid = jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(sid)}, actor_id=str(p.id),
-                       idempotency_key=f"sync:{sid}:now:{datetime.now(UTC).strftime('%Y%m%dT%H%M')}")
+                       dedupe_key=str(sid))
     return {"job_id": str(jid) if jid else None, "queued": jid is not None}
 
 
@@ -359,21 +360,6 @@ def delete_rule(rid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) 
 
 # --- jobs, schedules, index ---------------------------------------------------------------------------------------
 
-@router.get("/jobs")
-def list_jobs(status: str | None = None, limit: int = 100, s: Session = DB, p: Principal = Depends(admin)) -> list[dict]:
-    q = select(Job).order_by(Job.created_at.desc()).limit(min(limit, 500))
-    if status:
-        q = q.where(Job.status == status)
-    return [{"id": str(j.id), "kind": j.kind, "status": j.status, "attempts": j.attempts, "created": j.created_at.isoformat(),
-             "finished": j.finished_at.isoformat() if j.finished_at else None, "result": j.result,
-             "error": (j.last_error or "")[:500] or None} for j in s.scalars(q)]
-
-
-@router.post("/jobs/{jid}/cancel")
-def cancel_job(jid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) -> dict:
-    return {"ok": jobs.cancel(s, jid)}
-
-
 class SchedulePatch(BaseModel):
     enabled: bool | None = None
     interval_seconds: int | None = None
@@ -381,8 +367,10 @@ class SchedulePatch(BaseModel):
 
 
 def _schedule(x: Schedule) -> dict:
+    """``cron`` is read in ``timezone`` (the office's, Europe/Zurich by default; core/scheduler.py)."""
     return {"id": str(x.id), "operation": x.operation, "label": x.label, "interval_seconds": x.interval_seconds,
-            "cron": x.cron, "enabled": x.enabled, "next_run": x.next_run_at.isoformat(),
+            "cron": x.cron, "timezone": get_settings().timezone, "enabled": x.enabled,
+            "next_run": x.next_run_at.isoformat(),
             "last_run": x.last_run_at.isoformat() if x.last_run_at else None, "status": x.last_status}
 
 
@@ -422,8 +410,7 @@ def run_schedule(sid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin))
 
 @router.post("/index/rebuild")
 def rebuild_index(s: Session = DB, p: Principal = Depends(admin)) -> dict:
-    jid = jobs.enqueue(s, kind="index.rebuild", actor_id=str(p.id),
-                       idempotency_key=f"rebuild:{datetime.now(UTC).strftime('%Y%m%dT%H%M')}")
+    jid = jobs.enqueue(s, kind="index.rebuild", actor_id=str(p.id), dedupe_key=jobs.ALL)
     audit.record(s, p.id, "index.rebuild")
     return {"queued": jid is not None}
 
