@@ -248,7 +248,7 @@ def test_search_groups_for_stored_and_linked_parts(env):
     assert tenders["total"] == 1 and tenders["items"][0]["title"].startswith("Neubau Schulhaus")
     assert "Keine amtliche Publikation" in tenders["note"]
     assert groups["ch.gwr"]["link"]["url"] == "/grundstuecke?q=Schulhaus"
-    assert groups["ch.inventare"]["link"]["external"] is True
+    assert "ch.inventare" not in groups  # site part: no hits stored, no group
     assert "ch.baugesuche" not in groups  # waiting for access: no group
 
     only = member.get("/api/daten/suche", params={"q": "Turnhalle ODER Schulhaus", "art": "ch.ausschreibungen"}).json()
@@ -291,7 +291,8 @@ def test_fetch_job_respects_outbound_switch_and_stores(env, monkeypatch):
 @needs_db
 def test_search_options_offer_the_art_filter(env):
     kinds = env("member").get("/api/search/options").json()["kinds"]
-    assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "sz.zonen", "sz.grundstuecke"]
+    assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "sz.zonen",
+                                         "sz.grundstuecke"]
 
 
 def test_unbuilt_canton_keys_stay_on_without_db():

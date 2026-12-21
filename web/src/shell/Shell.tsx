@@ -1,7 +1,7 @@
 /**
  * The frame around every page (layout "Variante B", spec board "Tippen"): a full-width header with the 3 px Waldgrün
  * strip, logo, "where you are", NAS status and account; below it the section rail and the content column, which
- * starts with the search bar on every page; the status bar with the index counts at the bottom.
+ * starts with the search bar on the pages that need one (searchBarFor in nav.tsx); the status bar with the index counts at the bottom.
  */
 import { Menu } from '@mantine/core';
 import { useEffect, type ReactNode } from 'react';
@@ -11,9 +11,9 @@ import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { LogoMark, Wordmark } from './Logo';
 import { useFeatures } from '../features';
-import { sectionFor, sectionsFor, type Section } from './nav';
+import { searchBarFor, sectionFor, sectionsFor, type Section } from './nav';
 import { ParcelSearchBar } from '../pages/parcels/ParcelSearchBar';
-import { SearchBar } from './SearchBar';
+import { SearchBar, SearchShortcut } from './SearchBar';
 import { StatusBar, useOverview } from './StatusBar';
 import type { Overview } from '../api';
 
@@ -42,6 +42,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <span>{s.label}</span>
     </NavLink>
   );
+
+  const searchBar = searchBarFor(pathname, me.mode);
 
   const { data, failed } = useOverview();
 
@@ -85,7 +87,9 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
         <div className="main">
           {/* Grundstücke searches parcels, with its own filter pills. */}
-          {pathname.startsWith('/grundstuecke') ? <ParcelSearchBar /> : <SearchBar />}
+          {searchBar === 'parcels' && <ParcelSearchBar />}
+          {searchBar === 'files' && <SearchBar />}
+          {searchBar === null && <SearchShortcut />}
           <LicenceBanner />
           <main className="page">{children}</main>
         </div>

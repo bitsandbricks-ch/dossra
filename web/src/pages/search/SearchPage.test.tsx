@@ -61,7 +61,10 @@ function renderResults(r: SearchResult, url = '/?q=Holzelementbau&ansicht=liste'
 
 const page = (url: string) => renderAt(<Routes><Route path="/" element={<><SearchBar /><SearchPage /><Where /></>} /></Routes>, url);
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear(); // typed searches are remembered; keep the recent-searches panel out of other tests
+});
 
 /** Pretend the browser runs on this system (jsdom reports neither Mac nor Windows). */
 function onPlatform(platform: string) {

@@ -10,12 +10,14 @@ How a part is used (``mode``):
 
 - ``feed``: a job fetches it regularly and stores the entries in ``data_item``; it has its own result group in search.
 - ``link``: searched elsewhere in Dossra or on the public map; the result group links there with the search text.
+- ``site``: a job asks the source what lies at each project's address and stores one entry per hit in
+  ``data_item`` (``geodata/sites.py``); the hits have their own result group in search, per project.
 - ``later``: used per parcel on the Grundstück tab and the maps, not in the search.
 - ``pending``: we may not fetch it yet (no interface, or access must be requested); nothing is queried.
 
 To add a part: add a ``Part`` below, check the source's terms first, and for ``feed`` write a fetcher in
-``geodata/fetchers.py``. To add a canton: add a ``Module`` with ``canton="XX"`` and its parts. Keys never change once
-shipped (they are stored in ``data_setting``).
+``geodata/fetchers.py``, for ``site`` a check in ``geodata/sites.py``. To add a canton: add a ``Module`` with
+``canton="XX"`` and its parts. Keys never change once shipped (they are stored in ``data_setting``).
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ FAIR_USE = Access("fair_use", "Fair use", "≈")
 ON_REQUEST = Access("anfrage", "Anfrage nötig", "✉")
 ACCESS_TYPES = (DOWNLOAD, MAP_SERVICE, FAIR_USE, ON_REQUEST)
 
-MODES = ("feed", "link", "later", "pending")
+MODES = ("feed", "site", "link", "later", "pending")
 
 
 @dataclass(frozen=True)
@@ -71,12 +73,12 @@ class Module:
 
 
 GEOADMIN_TERMS = "https://www.geo.admin.ch/en/general-terms-of-use-fsdi"
+GEODIENSTE_TERMS = "https://www.geodienste.ch/terms-of-use"
 SWISSTOPO_TERMS = "https://www.swisstopo.admin.ch/ogd-conditions"
 SZ_GEODATA_TERMS = "https://www.sz.ch/public/upload/assets/8203/Nutzungsbestimmungen_Geobasisdaten_Kanton.pdf"
 SZ_SERVICES = ("https://www.sz.ch/verwaltung/umweltdepartement/amt-fuer-geoinformation/geoportal-webgis/"
                "daten-und-dienste.html/8756-8758-8802-9447-9448-9462-10699")
 SZ_GAZETTE = "https://www.sz.ch/kanton/amtsblatt.html/8756-8757-10020"
-MAP_SEARCH = "https://map.geo.admin.ch/?lang=de&swisssearch={q}&layers={layers}"
 
 SCHWEIZ = Module(
     key="ch",
@@ -100,16 +102,18 @@ SCHWEIZ = Module(
              "geo.admin.ch (Fair use).",
              "https://www.bfs.admin.ch/de/administrative-daten-gwr", mode="link", own_search=True,
              link_label="Gebäude in Grundstücke suchen", link_url="/grundstuecke?q={q}"),
-        Part("ch.inventare", "Ortsbilder und Inventare", "ISOS, IVS, BLN, Denkmal-Inventare",
-             "BAK, ASTRA, BAFU", FAIR_USE,
-             "Bundesinventare als Kartenebenen auf geo.admin.ch: kostenlos, ohne Anmeldung, Fair use. Quelle angeben.",
-             GEOADMIN_TERMS, mode="link", own_search=True, link_label="Auf map.geo.admin.ch suchen",
-             link_url=MAP_SEARCH.replace("{layers}", "ch.bak.bundesinventar-schuetzenswerte-ortsbilder,"
-                                                     "ch.astra.ivs-nat,ch.bafu.bundesinventare-bln")),
-        Part("ch.gefahren", "Gefahren, Lärm, Altlasten", "Gefahrenkarten, Strassen- und Bahnlärm, belastete Standorte",
-             "geo.admin.ch, Kantone", FAIR_USE,
-             "Kartendienste von geo.admin.ch: kostenlos, ohne Anmeldung, Fair use (Massenabfragen über den "
-             "Download-Dienst). Quelle angeben.", GEOADMIN_TERMS, mode="later"),
+        Part("ch.inventare", "Ortsbilder und Inventare", "ISOS, Kulturgüter (KGS), IVS, BLN, UNESCO an der Projektadresse",
+             "BAK, BABS, ASTRA, BAFU", FAIR_USE,
+             "Bundesinventare als Kartenebenen auf geo.admin.ch: kostenlos, ohne Anmeldung, Fair use (keine Abfragen "
+             "mit hoher Intensität). Quelle angeben: BAK (ISOS), BABS (KGS), ASTRA (IVS), BAFU (BLN).",
+             GEOADMIN_TERMS, mode="site", own_search=True),
+        Part("ch.gefahren", "Naturgefahren und Baugrund",
+             "Gefahrenkarte des Kantons und seismische Baugrundklasse an der Projektadresse",
+             "Kantone (geodienste.ch), BAFU", FAIR_USE,
+             "Gefahrenkarten über geodienste.ch: in fast allen Kantonen frei, Quellenangabe Pflicht; höchstens "
+             "10 Abfragen pro Minute. Uri und Liechtenstein erlauben gewerbliche Nutzung nur mit Bewilligung: dort "
+             "nicht abgefragt. Baugrundklassen: geo.admin.ch, Fair use, Quelle BAFU.",
+             GEODIENSTE_TERMS, mode="site", own_search=True),
         Part("ch.karten", "Karten und 3D", "Landeskarte, Luftbild, Terrain, 3D-Gebäude", "swisstopo", DOWNLOAD,
              "Offene Behördendaten: frei nutzbar, auch gewerblich, mit Quellenangabe «© swisstopo».",
              SWISSTOPO_TERMS, mode="later"),
