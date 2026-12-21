@@ -18,7 +18,7 @@ const SOURCE: Source = {
   id: 's1', name: 'NAS Projekte', provider_id: 'smb.share', provider: 'NAS-Freigabe (SMB)',
   settings: { server: 'nas', share: 'Projekte', base_path: '', username: 'dossra', port: 445, encrypt: false, open_url: null, exclude: [] },
   secrets: [{ key: 'password', label: 'Passwort des NAS-Kontos', set: true }], default_groups: ['projekte'],
-  ocr_enabled: true, enabled: true, last_sync: null, status: null, files: 12, indexed: 10, errors: 0,
+  ocr_enabled: true, ocr_images: false, enabled: true, last_sync: null, status: null, files: 12, indexed: 10, errors: 0,
 };
 
 type Call = { method: string; url: string; body: unknown };

@@ -134,3 +134,27 @@ def test_upgrade_from_baseline_runs_every_migration(engine):
 
     assert current_revision(engine) == head_revision()
     assert schema_differences(engine) == []
+
+
+def test_0004_reads_ocr_images_again(engine):
+    """Images read with OCR before 0004 go back to the queue so their OCR text leaves the index; scans stay."""
+    from alembic import command
+    from sqlalchemy import text
+
+    from dossra.core.schema import alembic_config
+
+    cfg = alembic_config()
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0003")
+        sid = conn.execute(text("INSERT INTO source (id, name, provider_id, settings, default_groups, ocr_enabled, "
+                                "enabled, created_at) VALUES (gen_random_uuid(), 'NAS', 'local.folder', '{}', '{}', "
+                                "true, true, now()) RETURNING id")).scalar()
+        for name, ext, ocr in (("foto.jpg", "jpg", True), ("plan.png", "png", False), ("scan.pdf", "pdf", True)):
+            conn.execute(text("INSERT INTO document (id, source_id, ref, rel_path, name, ext, size, mtime, groups, "
+                              "status, ocr_used, page_count) VALUES (gen_random_uuid(), :sid, :n, :n, :n, :e, 1, now(), "
+                              "'{}', 'indexed', :o, 1)"), {"sid": sid, "n": name, "e": ext, "o": ocr})
+        command.upgrade(cfg, "0004")
+        rows = dict(conn.execute(text("SELECT name, status FROM document")).all())
+        assert conn.execute(text("SELECT ocr_images FROM source")).scalar() is False
+    assert rows == {"foto.jpg": "pending", "plan.png": "indexed", "scan.pdf": "indexed"}

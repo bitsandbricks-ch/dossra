@@ -48,11 +48,12 @@ def env(monkeypatch, tmp_path):
         sid = str(src.id)
 
     # Count what the indexer reads and how often it commits to the index while reading.
-    calls = {"extract": [], "commits": 0}
+    calls = {"extract": [], "commits": 0, "ocr": {}}
     real_extract, real_replace = indexing.extract, SearchIndex.replace_many
 
     def counting_extract(data, ext, **kw):
         calls["extract"].append(kw.get("path"))
+        calls["ocr"][kw.get("path")] = kw.get("ocr")
         return real_extract(data, ext, **kw)
 
     def counting_replace(self, items):
@@ -85,7 +86,7 @@ def env(monkeypatch, tmp_path):
         with session_scope() as s:
             return {d.name: d.status for d in s.scalars(select(Document))}
 
-    yield {"share": share, "run": run, "calls": calls, "statuses": statuses}
+    yield {"share": share, "run": run, "calls": calls, "statuses": statuses, "sid": sid}
     reset_index()
     reset_engine()
     get_settings.cache_clear()
@@ -118,6 +119,54 @@ def test_unchanged_file_is_not_read_again(env):
     assert third["changed"] == 1
     assert env["calls"]["extract"] == ["Projekte/notiz2.txt"]
     assert env["statuses"]()["notiz2.txt"] == "indexed"
+
+
+def test_images_get_metadata_and_no_ocr_unless_the_source_opts_in(env, monkeypatch):
+    """Photos are indexed by EXIF/IPTC/size; OCR on a photo only finds junk ("ae"). Scanned PDFs keep OCR."""
+    import io
+
+    from PIL import Image
+    from sqlalchemy import select
+
+    import dossra.extract.image as image
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document, DocumentPage, Source
+    from dossra.modules.indexing import reread_images
+
+    ocr_runs = []
+    monkeypatch.setattr(image, "ocr_available", lambda: True)
+    monkeypatch.setattr(image, "ocr_image", lambda path, languages: ocr_runs.append(path) or ["ae"])
+    img = Image.new("RGB", (64, 48), "white")
+    exif = img.getexif()
+    exif[0x010E] = "Baufoto Rohbau"
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", exif=exif)
+    (env["share"] / "Projekte/baufoto.jpg").write_bytes(buf.getvalue())
+
+    def photo():
+        with session_scope() as s:
+            d = s.scalar(select(Document).where(Document.name == "baufoto.jpg"))
+            pages = [(p.label, p.text) for p in s.scalars(select(DocumentPage).where(DocumentPage.document_id == d.id))]
+            return d.status, d.ocr_used, pages
+
+    env["run"]()
+    assert env["calls"]["ocr"]["Projekte/baufoto.jpg"] is False
+    assert env["calls"]["ocr"]["Projekte/kaputt.pdf"] is True  # scans: still OCR
+    assert ocr_runs == []
+    status, ocr_used, pages = photo()
+    assert status == "indexed" and not ocr_used
+    assert pages == [("Bildinfo", "Beschreibung: Baufoto Rohbau\nGrösse: 64 x 48 Pixel")]
+
+    # Opt in per source: the source's images are read again, now with OCR.
+    with session_scope() as s:
+        src = s.get(Source, uuid.UUID(env["sid"]))
+        src.ocr_images = True
+        assert reread_images(s, src.id) == 1
+    env["run"]()
+    assert env["calls"]["extract"] == ["Projekte/baufoto.jpg"]
+    assert len(ocr_runs) == 1
+    status, ocr_used, pages = photo()
+    assert ocr_used and ("Bild", "ae") in pages
 
 
 def test_file_with_an_error_is_tried_again_after_a_day(env):

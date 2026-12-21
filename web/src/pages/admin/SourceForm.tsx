@@ -25,6 +25,7 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit }: 
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [defaultGroups, setDefaultGroups] = useState<string[]>(source?.default_groups ?? []);
   const [ocr, setOcr] = useState(source?.ocr_enabled ?? true);
+  const [ocrImages, setOcrImages] = useState(source?.ocr_images ?? false);
   const [enabled, setEnabled] = useState(source?.enabled ?? true);
   const [address, setAddress] = useState('');
   const auto = useRef({ name: '', openUrl: '' }); // what the address field filled in last
@@ -74,7 +75,7 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit }: 
     setError(null);
     try {
       await onSubmit({ name: name.trim(), provider_id: provider.id, settings: toSettings(fields, values), secrets,
-        default_groups: defaultGroups, ocr_enabled: ocr, enabled });
+        default_groups: defaultGroups, ocr_enabled: ocr, ocr_images: ocrImages, enabled });
       setSecrets({});
     } catch (err) {
       setError((err as Error).message);
@@ -110,6 +111,9 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit }: 
       </div>
       <div className="admin-actions">
         <Switch label="Gescannte PDFs mit OCR lesen" checked={ocr} onChange={(e) => setOcr(e.currentTarget.checked)} />
+        <Switch label="Text in Bildern erkennen (OCR)" checked={ocrImages}
+          description="Aus: Fotos werden über ihre Metadaten gefunden (Datum, Ort, Kamera, Stichwörter)."
+          onChange={(e) => setOcrImages(e.currentTarget.checked)} />
         <Switch label="Aktiv" checked={enabled} onChange={(e) => setEnabled(e.currentTarget.checked)} />
       </div>
       <CheckLine result={check} />

@@ -153,7 +153,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
             </div>
             <div>
               <div className="label">Gelesen</div>
-              {info.status === 'indexed' ? (info.ocr ? 'mit OCR' : 'Text') : info.status === 'error' ? 'nicht lesbar' : 'noch nicht'}
+              {readAs(info)}
             </div>
           </div>
           <div className="path" style={{ marginTop: 0 }}>{info.path}</div>
@@ -161,4 +161,15 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
       )}
     </section>
   );
+}
+
+/** Photos and videos are indexed by their metadata (EXIF, IPTC, GPS, duration ...), not by their text. */
+const MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'tif', 'tiff', 'heic', 'mp4', 'm4v', 'mov', 'mkv', 'avi']);
+
+/** The "Gelesen" fact: what Dossra read from the file. Exported for the tests. */
+export function readAs(info: Pick<DocumentInfo, 'status' | 'ocr' | 'ext'>): string {
+  if (info.status === 'error') return 'nicht lesbar';
+  if (info.status !== 'indexed') return 'noch nicht';
+  if (MEDIA_EXT.has(info.ext.toLowerCase())) return info.ocr ? 'Metadaten und OCR' : 'Metadaten';
+  return info.ocr ? 'mit OCR' : 'Text';
 }
