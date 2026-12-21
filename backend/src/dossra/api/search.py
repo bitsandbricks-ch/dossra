@@ -42,7 +42,7 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
 def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
            quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
-           s: Session = DB, p: Principal = Depends(principal)) -> dict:
+           sort: str = Query("relevanz", pattern="^(relevanz|neu)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
     numbers = None
     scope = None
     if projekt is not None:
@@ -55,7 +55,7 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
     def run(off: int, lim: int):
         return searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers,
                                hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
-                               year=jahr, offset=off, limit=lim)
+                               year=jahr, offset=off, limit=lim, newest_first=sort == "neu")
 
     def in_db(hit_ids: list[str]) -> dict[uuid.UUID, Document]:
         ids = [uuid.UUID(i) for i in hit_ids]
@@ -90,6 +90,7 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
             "open_url": d.open_url, "snippet": h.snippet, "page": h.page_label or None, "pages": h.pages,
             "modified": d.mtime.isoformat(), "size": d.size, "ocr": d.ocr_used,
             "text_searched": h.has_text, "text_note": None if h.has_text else _text_note(d), "score": round(h.score, 4),
+            "places": h.places, "words_found": h.words_found, "words": h.words,
             "project": {"id": str(pr.id), "number": pr.number, "name": pr.name, "phase": pr.phase} if pr else None,
         })
     norm_ids = [uuid.UUID(n.doc_id) for n in r.norms]
@@ -99,7 +100,15 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         scores = {uuid.UUID(n.doc_id): n.score for n in r.norms}
         norms = [{**_norm_card(by_id[i]), "score": round(scores[i], 4)} for i in norm_ids if i in by_id]
     return {"query": q, "documents": r.total_documents, "pages": r.total_pages, "took_ms": r.took_ms, "error": r.error,
-            "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit}
+            "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit, "ext_counts": r.ext_counts,
+            "projects": _project_cards(projects, r.project_counts)}
+
+
+def _project_cards(projects: dict, counts: dict[str, int]) -> list[dict]:
+    """Visible projects with matching files, most matches first: the project cards among the results."""
+    cards = [{"id": str(x.id), "number": x.number, "name": x.name, "phase": x.phase, "hits": counts[n]}
+             for n, x in projects.items() if counts.get(n)]
+    return sorted(cards, key=lambda c: -c["hits"])
 
 
 def _text_note(d: Document) -> str:

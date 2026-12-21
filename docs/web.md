@@ -28,7 +28,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `styles.css` | the soft look: shell, results table, info cards, chips, buttons |
 | `format.ts` | Swiss dates and numbers, snippet and query helpers |
 | `shell/` | header with NAS status and the rail (`Shell.tsx`, `nav.tsx`), the search bar on every page (`SearchBar.tsx`: field, filter pills, ⌘K and / focus it), status bar, logo |
-| `pages/search/` | the search page: results table (norm rows first, then files), filters, document viewer |
+| `pages/search/` | the search page: result cards (`ResultCards.tsx`, default) or the list (`ResultsTable.tsx`), mouse and keyboard for both (`useResultNav.tsx`), filters, the side panel (`DocumentViewer.tsx`) |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
 | `pages/licence/` | System › Lizenz (`/admin/lizenz`, a tab of the System pages) and the licence banner in the shell ([licensing.md](licensing.md)) |
 
@@ -48,14 +48,30 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 - **Every hit names its source:** document, page, and "nicht gefunden" when nothing matches.
 - **No HTML from files.** Snippets come as escaped text with `<b>` around matches; `snippetParts()` turns them into
   React text. Never use `dangerouslySetInnerHTML`.
-- **State in the address.** The search page keeps `q`, the filters (`projekt`, `typ`, `quelle`, `jahr`, `normen`),
-  `anzahl`, `doc` and `seite` in the URL, so a search can be bookmarked and the back button works.
-- **Load more, no page numbers.** "Weitere Treffer laden" appends the next 20 results. `anzahl=40` records how many
+- **State in the address.** The search page keeps `q`, the filters (`art`, `typ`, `projekt`, `quelle`, `jahr`),
+  `sort=neu`, `ansicht=liste`, `anzahl`, `doc` and `seite` in the URL, so a search can be bookmarked and the back
+  button works. Older addresses with `normen=aus|nur` still work.
+- **Cards first** (spec board "Karten", Idee 2). Each file card shows a picture of the type, the title and ending, the
+  relevance meter (bars plus "beide Begriffe · 12 Stellen": the server sends `words`, `words_found` and `places` per
+  hit), two lines of the best match, project, NAS path and the pages with matches. Norms (register only) and up to
+  two projects with matches (`projects` in the answer, "Nur hier suchen") sit among the files. "Karten | Liste" next to
+  the field switches to the table. "Sortieren" switches between Relevanz and Neueste (`sort=neu`). The side panel
+  shows the selected file's page on a white sheet, the pages with matches, Datei öffnen / Im Finder / Pfad kopieren
+  and an info grid.
+- **Search as you type** (spec board "Tippen", Idee 1). On the search page the results follow the field 250 ms after
+  the last key (from 2 characters); the first search gets a history entry, refining it replaces that entry. On every
+  other page typing opens suggestions under the field (`shell/TypeAhead.tsx`): counts per kind, recent searches (kept
+  in the browser's localStorage only), words to complete from the results, the best three files, projects and norms.
+  ↑ ↓ choose, Enter opens the chosen one or all results, Tab takes the word, Esc closes. The field is an ARIA combobox.
+- **Load more, no page numbers.** Scrolling to the end, or "Weitere Treffer laden", appends the next 20 results. `anzahl=40` records how many
   are shown (replacing the history entry, so Back still leaves the search). Opening a file keeps it; a new search or
   filter drops it. On return the page asks `/api/search` for `limit=anzahl` at once (at most 1000).
-- **Keyboard.** Everything is reachable with Tab: search field, filter pills, each result title (a real `<button>`,
-  Enter opens it in the side panel), "Weitere Treffer laden". Never hide the focus ring: for a bare-looking button use
-  the `link-reset` class, not an inline `all: unset` (inline styles beat `:focus-visible`).
+- **Mouse and keyboard on results** (`useResultNav.tsx`, spec board "Klick"; cards and list alike). Click on a result selects it and shows the
+  preview; double-click or a click on the title opens the file page (`/dateien/<id>?q=&seite=`); Ctrl/⌘-click or
+  middle-click opens a new tab; right-click opens `ContextMenu.tsx`. The list is one tab stop (roving `tabIndex`):
+  ↑ ↓ move (↓ on the last row loads more), Enter opens, Ctrl+Enter new tab, Space toggles the preview, Shift+F10 or the
+  menu key opens the menu, Ctrl+Shift+C copies the NAS path, Esc closes the preview, then goes to the search field.
+  Never hide the focus ring: for a bare-looking button use the `link-reset` class, not an inline `all: unset`.
 
 ## Search filters
 
@@ -64,14 +80,16 @@ when a filter is applied; "Filter zurücksetzen" clears them all.
 
 | Pill | Address | Sent to `/api/search` as | Choices from |
 | --- | --- | --- | --- |
+| Art | `art=dateien,normen,3d,bilder,projekte,plaene` (all ticked = no `art`) | `typ` = the endings of the ticked file kinds, together with Dateityp; Normen and Projekte only show or hide those cards | fixed list (`ART_KINDS`), counts from `ext_counts`, the norms and `projects` of the answer |
 | Projekt | `projekt=<id>` | `projekt` | `/api/search/options` (`projects`, active first; search box from 9 projects) |
 | Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | fixed list |
 | Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` (`sources`); hidden with only one source |
 | Jahr | `jahr=2023` or `2022-2023` | `jahr` (file date) | `/api/search/options` (`years`) |
-| Normen | `normen=aus` or `nur` | not sent: the page hides norm rows or file rows | fixed list |
 
 `/api/search/options` lists only projects the person may see, and only sources and years where they can see at least
-one file, so the dropdowns never reveal what the NAS hides. Quelle and Jahr narrow the files only, never the norms.
+one file, so the dropdowns never reveal what the NAS hides. The Art counts come from the search itself, which only
+counts files the person can see; with a Dateityp or Art filter on, the server counts without it, so the menu shows
+what each kind would add. Quelle and Jahr narrow the files only, never the norms.
 To add a filter: add the field to `Filters` and `readFilters()` in `filters.ts`, a `FilterMenu` in `FilterBar.tsx`, and
 (if the server must filter) a query parameter in `backend/src/dossra/api/search.py` and `Searcher.search()`.
 
