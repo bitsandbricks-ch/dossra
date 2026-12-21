@@ -14,13 +14,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
 import { useFeatures } from '../../features';
-import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
+import { ApiError, dataSearch, overview, search, type DataGroup, type Overview, type SearchHit, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { useAnswer } from './ai';
 import { AnswerCard } from './AnswerCard';
 import { DocumentViewer } from './DocumentViewer';
 import { artCounts, setArtCounts } from './counts';
-import { artNorms, artProjects, fileExtensions, readFilters } from './filters';
+import { DataGroups } from './DataGroups';
+import { artNorms, artProjects, dataKinds, fileExtensions, readFilters, wantsData } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { rememberLastSearch } from './lastSearch';
 import { ResultCards } from './ResultCards';
@@ -84,6 +85,20 @@ export function SearchPage() {
     if (Object.keys(changes).some((k) => k !== 'doc' && k !== 'seite')) next.delete('anzahl');
     setParams(next);
   }
+
+  // Result groups from public data (board "Idee 17"). Optional: if they fail, the file search still shows.
+  const [groups, setGroups] = useState<DataGroup[]>([]);
+  const dataKey = wantsData(filters) ? dataKinds(filters).join(',') || '*' : '';
+  useEffect(() => {
+    if (!q.trim() || !dataKey) {
+      setGroups([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    dataSearch(q, dataKey === '*' ? [] : dataKey.split(','), ctrl.signal)
+      .then((r) => setGroups(r.groups), () => !ctrl.signal.aborted && setGroups([]));
+    return () => ctrl.abort();
+  }, [q, dataKey]);
 
   const typesKey = extensions.join(',');
   const quelleKey = quelle.join(',');
@@ -256,6 +271,8 @@ export function SearchPage() {
               onHide={() => setHideAnswer(true)} />
           )}
           {metaRow}
+          {/* No file found but public data was: show only the data groups, not a "nicht gefunden" card above them. */}
+          {(hits.length > 0 || norms.length > 0 || projects.length > 0 || result.error !== null || groups.length === 0) && (
           <section className={view === 'liste' ? 'planliste-wrap' : 'cards-wrap'} aria-label="Treffer">
             {result.error ? (
               <div className="notice" role="alert">
@@ -308,10 +325,12 @@ export function SearchPage() {
               </>
             )}
           </section>
+          )}
           {normen !== 'nur' && (
             <HiddenNote hidden={result.hidden ?? 0} by={result.hidden_by ?? []} showing={ausschluss === 'aus'}
               onShow={() => update({ ausschluss: 'aus' })} onHide={() => update({ ausschluss: null })} />
           )}
+          <DataGroups groups={groups} onOnly={(key) => update({ art: key, normen: null })} />
           </div>
 
           {source !== null && (

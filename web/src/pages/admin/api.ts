@@ -283,6 +283,57 @@ export const listDuplicates = (f: DuplicateFilters, limit = 50) =>
 export const duplicatesCsvUrl = (f: DuplicateFilters) => withParams('/api/admin/duplicates.csv', duplicateParams(f));
 export const hashMissing = () => post<{ queued: boolean; job_id: string | null }>('/api/admin/duplicates/hash');
 
+// ── Daten aus Bund und Kantonen (board "Idee 17") ───────────────────────────
+
+export interface DataAccess {
+  key: 'download' | 'kartendienst' | 'fair_use' | 'anfrage';
+  label: string;
+  icon: string;
+}
+
+export interface DataPart {
+  key: string;
+  name: string;
+  description: string;
+  source: string;
+  access: DataAccess;
+  /** What the source's terms say, and where we read them. */
+  terms: string;
+  terms_url: string;
+  /** feed: fetched and stored; link: searched elsewhere; later: per parcel; pending: access not yet cleared. */
+  mode: 'feed' | 'link' | 'later' | 'pending';
+  own_search: boolean;
+  /** The part's own switch. */
+  switched_on: boolean;
+  /** Its switch and its module's switch are on. */
+  enabled: boolean;
+  status: string;
+  last_ok: boolean | null;
+  last_run: string | null;
+  items: number;
+  can_fetch: boolean;
+}
+
+export interface DataModule {
+  key: string;
+  name: string;
+  subtitle: string;
+  canton: string | null;
+  badge: string | null;
+  enabled: boolean;
+  parts: DataPart[];
+}
+
+export interface DataOverview {
+  modules: DataModule[];
+  /** Cantons without a module yet. */
+  cantons: { code: string; name: string; available: boolean }[];
+  access: (DataAccess & { sources: string[] })[];
+}
+
+export const dataOverview = () => get<DataOverview>('/api/admin/daten');
+export const switchData = (key: string, enabled: boolean) => put<{ key: string; enabled: boolean }>(`/api/admin/daten/${key}`, { enabled });
+export const fetchDataNow = (key: string) => post<{ queued: boolean }>(`/api/admin/daten/${key}/abfragen`, {});
 // ── Übersicht: "Was liegt auf meinem NAS?" (/admin) ─────────────────────────
 
 export interface OverviewKind {

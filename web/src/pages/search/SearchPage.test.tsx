@@ -28,6 +28,19 @@ const OPTIONS = {
 const NORM = { id: 'n1', code: 'SIA 358', edition: '2010', title: 'Geländer und Brüstungen', publisher: 'SIA', status: 'gültig',
   viewer_url: 'https://shop.sia.ch/viewer/358', office_note: 'Bei Kindergärten Ziffer 3.1 beachten.', sections: [{ ziffer: '3.1', titel: 'Höhe' }], verified: false };
 
+const KINDS = [{ key: 'ch.ausschreibungen', name: 'Ausschreibungen' }, { key: 'ch.gwr', name: 'Gebäuderegister (GWR)' }];
+
+const GROUPS = [
+  { key: 'ch.ausschreibungen', name: 'Ausschreibungen', module: 'Schweiz', source: 'simap.ch',
+    access: { key: 'fair_use', label: 'Fair use', icon: '≈' }, mode: 'feed' as const, total: 1, link: null,
+    note: 'Keine amtliche Publikation. Massgebend sind die auf www.simap.ch veröffentlichten Daten.',
+    items: [{ id: 'i1', title: 'Neubau Schulhaus Musterdorf', summary: 'Gemeinde Musterdorf', kind: 'Ausschreibung',
+      published: '2026-12-14', place: '6430 Schwyz', canton: 'SZ', url: 'https://www.simap.ch/de/project-detail/t1' }] },
+  { key: 'ch.gwr', name: 'Gebäuderegister (GWR)', module: 'Schweiz', source: 'BFS / housing-stat',
+    access: { key: 'download', label: 'Download, offen', icon: '↓' }, mode: 'link' as const, total: 0, items: [], note: null,
+    link: { label: 'Gebäude in Grundstücke suchen', url: '/grundstuecke?q=Schulhaus', external: false } },
+];
+
 function Where() {
   const loc = useLocation();
   return <output data-testid="where">{loc.pathname + loc.search}</output>;
@@ -51,6 +64,38 @@ const page = (url: string) => renderAt(<Routes><Route path="/" element={<><Searc
 afterEach(() => vi.unstubAllGlobals());
 
 describe('search page', () => {
+  it('shows public data groups below the files, with the source note and links that carry the search', async () => {
+    const calls = mockFetch({
+      '/api/search': result(), '/api/search/options': { ...OPTIONS, kinds: KINDS }, '/api/daten/suche': { groups: GROUPS },
+    });
+    page('/?q=Schulhaus');
+    const tenders = await screen.findByRole('region', { name: 'Ausschreibungen' });
+    expect(within(tenders).getByRole('link', { name: 'Neubau Schulhaus Musterdorf' })).toHaveAttribute('href', 'https://www.simap.ch/de/project-detail/t1');
+    expect(within(tenders).getByText('Ausschreibung · 6430 Schwyz · Gemeinde Musterdorf')).toBeInTheDocument();
+    expect(within(tenders).getByText(/Keine amtliche Publikation/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Gebäuderegister (GWR)' })).toHaveAttribute('href', '/grundstuecke?q=Schulhaus');
+    expect(screen.getAllByText('Brandschutzkonzept Kindergarten').length).toBeGreaterThan(0);
+    const call = calls.find((c) => c.url.pathname === '/api/daten/suche')!;
+    expect(call.url.searchParams.get('q')).toBe('Schulhaus');
+    expect(call.url.searchParams.get('art')).toBeNull();
+  });
+
+  it('Art with only a data part shows that group and no files; the Art menu lists the data parts', async () => {
+    const calls = mockFetch({
+      // Like the server: the file ending "-" (no file kind ticked) matches no file.
+      '/api/search': (url: URL) => (url.searchParams.getAll('typ').includes('-') ? result({ hits: [], documents: 0 }) : result()),
+      '/api/search/options': { ...OPTIONS, kinds: KINDS }, '/api/daten/suche': { groups: [GROUPS[0]] },
+    });
+    page('/?q=Schulhaus&art=ch.ausschreibungen');
+    expect(await screen.findByRole('region', { name: 'Ausschreibungen' })).toBeInTheDocument();
+    expect(screen.queryByText('Brandschutzkonzept Kindergarten')).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.url.pathname === '/api/daten/suche').at(-1)!.url.searchParams.get('art')).toBe('ch.ausschreibungen');
+    await userEvent.click(await screen.findByRole('button', { name: 'Art: Ausschreibungen' }));
+    expect(await screen.findByText('Daten aus Bund und Kantonen')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Gebäuderegister (GWR)' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Ausschreibungen' })).toBeChecked();
+  });
+
   it('searches on Enter and puts the query in the address', async () => {
     const calls = mockFetch({ '/api/search': result(), '/api/overview': { projects: [] } });
     page('/');
