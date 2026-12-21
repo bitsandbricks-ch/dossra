@@ -7,7 +7,7 @@
  *
  * Public data only. The server never sends owner names: the Grundbuch card links to the canton's own lookup.
  */
-import { get, post, withParams } from '../../api';
+import { ApiError, del, get, post, withParams } from '../../api';
 
 export interface ParcelProject {
   id: string;
@@ -44,9 +44,23 @@ export interface ParcelCandidate {
   number: string;
 }
 
+/** The village or municipality that was searched: the list then has every parcel in a square around its centre. */
+export interface ParcelPlace {
+  name: string;
+  canton: string;
+  /** The municipality a village belongs to; null for a municipality. */
+  of: string | null;
+  size_m: number;
+  /** The same name elsewhere, as searches: "Buchs SG". */
+  others: string[];
+  truncated: boolean;
+}
+
 export interface ParcelSearch {
   total: number;
-  items: ParcelRow[];
+  /** `id` is null for a parcel of a place that nobody opened yet; addClickedParcel stores it. */
+  items: (Omit<ParcelRow, 'id'> & { id: string | null })[];
+  place?: ParcelPlace;
   query: { kind: 'egrid' | 'egid' | 'coord' | 'text'; text: string };
   /**
    * Set when the server looked online. `candidates`: a parcel number that fits several municipalities; `more`: there
@@ -174,6 +188,39 @@ export const parcelData = (id: string) => get<ParcelData>(`/api/grundstuecke/${i
 export const refreshParcelData = (id: string) => post<ParcelData>(`/api/grundstuecke/${id}/daten`);
 export const refreshParcel = (id: string) => post<ParcelDetail>(`/api/grundstuecke/${id}/aktualisieren`);
 export const exportUrl = (q: string, f: ParcelFilters) => withParams('/api/grundstuecke/export.xlsx', apiParams(q, f));
+
+/** Exports from the canton, uploaded for one parcel. `refusal`: why nothing can be imported here. */
+export interface ParcelImports {
+  refusal: string | null;
+  formats: string;
+  terms: string | null;
+  terms_url: string | null;
+  items: {
+    id: string;
+    name: string;
+    size: number;
+    source: string;
+    uploaded_by: string;
+    created_at: string;
+    can_delete: boolean;
+    egrid_found: boolean;
+    facts: { label: string; value: string }[];
+    features: { layer: string; values: Record<string, string> }[];
+  }[];
+}
+
+export const parcelImports = (id: string) => get<ParcelImports>(`/api/grundstuecke/${id}/importe`);
+export const importUrl = (id: string, importId: string) => `/api/grundstuecke/${id}/importe/${importId}`;
+export const deleteImport = (id: string, importId: string) => del<ParcelImports>(importUrl(id, importId));
+
+export async function uploadImport(id: string, file: File): Promise<ParcelImports> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`/api/grundstuecke/${id}/importe`, { method: 'POST', credentials: 'same-origin', body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, typeof data?.detail === 'string' ? data.detail : 'Der Import ging nicht.');
+  return data;
+}
 
 /** 1240 -> "1'240" (Swiss thousands separator). */
 export function swiss(n: number | null | undefined): string {

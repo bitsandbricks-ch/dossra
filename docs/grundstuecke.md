@@ -36,6 +36,21 @@ A parcel number is only unique within a municipality (and not even there after m
   municipality. The Kanton filter always offers all 26 cantons.
 - Numbers match whole: a stored `1877` is no hit for `877`.
 
+## Places
+
+`Brunnen`, `Ingenbohl` or `Buchs SG` lists the stored parcels that match, then every parcel in an 800 m square around
+the centre of the place (`parcels_of_place`), with address, area and year. Filters, "Weitere laden" and Excel work on all
+of them.
+
+- **Why not the whole municipality:** geo.admin.ch [blocks clients](https://docs.geo.admin.ch/access-data/identify-features.html)
+  that export a layer with many requests, and its paging (`offset`) repeats and skips parcels (checked 2026-12-21:
+  1005 rows, 622 different ones). One square is at most ten requests and complete in a village. In a town centre some can
+  be missing, and the page says so. Further out: type the number, or zoom in on the map.
+- Rows are not stored (`id` null) and kept in memory for 15 minutes. Opening one stores it (`POST /holen`) with its zone
+  and ÖREB data. So a zone filter only finds parcels that are stored. A large parcel at the
+  edge can lack address and year in the list, when its building stands outside the square.
+- Same name in several cantons: a municipality wins, then the village with its own postcode; the others are links.
+
 ## The data modules on a parcel's page
 
 `GET /api/grundstuecke/{id}/daten`, code in `backend/src/dossra/modules/parcel_data.py`.
@@ -78,6 +93,23 @@ To show another data part, add its key to `SECTIONS` in `parcel_data.py`. A new 
 The HTTP calls are in `backend/src/dossra/geo/` (shared with the Grundstück tab). A parcel is cached in the tables
 `parcel` and `parcel_building`; a search that finds nothing in the register looks the one parcel up online and stores
 it (parcel numbers: see "Parcel numbers"). "Aktualisieren" (`POST /api/grundstuecke/{id}/aktualisieren`) fetches it again.
+
+## Exports from the canton, per parcel
+
+Card **Importe vom Kanton** on the parcel's page: anyone signed in uploads a file the office got from the canton. Code:
+`modules/parcel_imports.py`, table `parcel_import`, API `/api/grundstuecke/{id}/importe`.
+
+- **Where the file goes:** `DOSSRA_DATA_DIR/parcels/<parcel id>/`, never the NAS. Everyone who is signed in sees it,
+  like the parcel itself. The uploader or an admin can delete it.
+- **Which parcel:** the one whose page is open. PDF and ÖREB extracts are refused when they name only other E-GRIDs.
+  Geodata must have something on this parcel: an area around its middle point, a point or line within 30 m, or its
+  E-GRID as a value.
+- **Formats:** PDF with text, ÖREB extract as JSON, GeoJSON, GeoPackage (LV95; GeoJSON also WGS84). To add one, write a
+  reader and add it to `READERS`.
+- **No owner data:** land-register extracts, scans without text and geodata with owner fields are refused. File those
+  in the project folder on the NAS.
+- **Cantons:** only where the catalogue (`geodata/catalog.py`) has a part `<canton>.importe`, which is added once the
+  canton's terms are checked. Now: SZ. Switching the part off stops new uploads; files already imported stay.
 
 ## Add a canton's owner lookup
 

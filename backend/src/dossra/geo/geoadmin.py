@@ -85,6 +85,32 @@ def search_parcels(c: httpx.Client, text: str) -> list[dict]:
     return out
 
 
+PLACE_LABEL_RE = re.compile(r"^(?:<i>(?P<kind>[^<]*)</i> )?<b>(?P<name>[^<]+)</b>"
+                            r"(?: \((?P<canton>[A-Z]{2})\))?(?: - (?P<of>.+))?$")
+SETTLEMENTS = {"", "Ort", "Ortsteil", "Quartier", "Quartierteil"}  # place names, not motorway exits, fields or buildings
+
+
+def search_places(c: httpx.Client, text: str) -> list[dict]:
+    """Municipalities and settlements whose name contains ``text``: name, canton, of (the municipality a settlement
+    belongs to, None for a municipality itself), kind, e, n (LV95)."""
+    data = _get_json(c, f"{API}/api/SearchServer", {"searchText": text, "type": "locations", "limit": SEARCH_MAX,
+                                                     "origins": "gg25,gazetteer", "sr": 2056})
+    out = []
+    for item in data.get("results", []) if isinstance(data, dict) else []:
+        a = item.get("attrs", {})
+        # "<b>Ingenbohl (SZ)</b>" is a municipality, "<i>Ort</i> <b>Brunnen</b> (SZ) - Ingenbohl" a settlement in one.
+        m = PLACE_LABEL_RE.match(" ".join((a.get("label") or "").split()))
+        if not m or a.get("y") is None or (m["kind"] or "") not in SETTLEMENTS:
+            continue
+        name, canton, municipality = m["name"].strip(), m["canton"], a.get("origin") == "gg25"
+        if municipality and (own := re.match(r"^(.+) \(([A-Z]{2})\)$", name)):
+            name, canton = own[1], own[2]
+        if canton:
+            out.append({"name": name, "canton": canton, "of": None if municipality else m["of"], "kind": m["kind"] or "",
+                        "e": float(a["y"]), "n": float(a["x"])})
+    return out
+
+
 def identify(c: httpx.Client, layers: list[str], e: float, n: float, *, tolerance: int = 0,
              envelope: tuple[float, float, float, float] | None = None, geometry: bool = False) -> list[Feature]:
     """Features of ``layers`` at a point (or in an envelope xmin, ymin, xmax, ymax). Layers that geo.admin.ch does

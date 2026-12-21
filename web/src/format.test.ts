@@ -1,4 +1,4 @@
-import { formatAgo, formatBytes, formatDate, formatDuration, formatNumber, markWords, queryTokens, queryWords, snippetParts, trimToHit } from './format';
+import { formatAgo, formatBytes, formatDate, formatNumber, markWords, queryTokens, queryWords, snippetParts, trimToHit } from './format';
 
 describe('Swiss formats', () => {
   it('groups thousands with an apostrophe', () => {
@@ -13,12 +13,10 @@ describe('Swiss formats', () => {
     expect(formatDate('kaputt')).toBe('');
   });
 
-  it('writes sizes and durations', () => {
+  it('writes sizes', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(1536)).toBe('1,5 KB');
     expect(formatBytes(38 * 1024)).toBe('38 KB');
-    expect(formatDuration(42)).toBe('42 ms');
-    expect(formatDuration(1250)).toBe('1,3 s');
   });
 
   it('says how long ago', () => {

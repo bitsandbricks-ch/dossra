@@ -40,6 +40,7 @@ def env(monkeypatch):
 
     monkeypatch.setattr(online, "lookup", lambda query, client=None, enabled=None: None)  # never reach geo.admin.ch in tests
     monkeypatch.setattr(online, "find_parcels", lambda query, cantons=None, client=None: ([], False))
+    monkeypatch.setattr(online, "parcels_of_place", lambda text, cantons=None, client=None: None)
     get_settings.cache_clear()
     reset_engine()
     reset_database(get_engine())
@@ -279,6 +280,59 @@ def test_same_parcel_looked_up_twice_at_once(env):
         assert s.query(ParcelBuilding).filter_by(parcel_id=x.id).count() == 2
 
 
+def _village(monkeypatch, count=70):
+    """Fake geo.admin.ch: ``count`` parcels around the centre of Oberägeri, the first of them already stored."""
+    from dossra.modules import parcels_online as online
+
+    items = [{"egrid": "CH900000000001" if i == 0 else f"CH8{i:011d}", "number": str(1234 + i), "canton": "ZG",
+              "municipality": "Oberägeri", "label": f"Oberägeri {1234 + i}", "address": None, "area_m2": 500 + i,
+              "year": 1950 + i, "buildings": 1, "dwellings": None, "e": 2688992.0, "n": 1221262.0, "outline": []}
+             for i in range(count)]
+    place = {"name": "Oberägeri", "canton": "ZG", "of": None, "others": [], "items": items, "truncated": False}
+    monkeypatch.setattr(online, "parcels_of_place",
+                        lambda text, cantons=None, client=None: place if text == "Oberägeri" else None)
+
+
+def test_place_lists_all_its_parcels_with_paging_and_filters(env, monkeypatch):
+    _village(monkeypatch)
+    c = env["as"]("lead")
+    r = c.get("/api/grundstuecke", params={"q": "Oberägeri", "limit": 50}).json()
+    assert r["total"] == 3 + 69 and len(r["items"]) == 50  # three stored ones, and the one in both lists only once
+    assert r["place"]["name"] == "Oberägeri" and r["items"][0]["id"] and r["items"][3]["id"] is None
+    rest = c.get("/api/grundstuecke", params={"q": "Oberägeri", "limit": 50, "offset": 50}).json()
+    egrids = [x["egrid"] for x in r["items"] + rest["items"]]
+    assert len(egrids) == len(set(egrids)) == 72
+    assert c.get("/api/grundstuecke", params={"q": "Oberägeri", "flaeche": "560-565"}).json()["total"] == 6
+    assert c.get("/api/grundstuecke", params={"q": "Oberägeri", "baujahr": "2015-"}).json()["total"] == 5
+    assert c.get("/api/grundstuecke", params={"q": "Oberägeri", "projekt": "mit"}).json()["total"] == 1
+    assert c.get("/api/grundstuecke", params={"q": "Oberägeri", "zone": "W2"}).json()["total"] == 1  # stored ones only
+    assert c.get("/api/grundstuecke").json()["total"] == 5  # nothing was stored
+
+
+def test_place_searches_only_cantons_that_are_on(env, monkeypatch):
+    from dossra.core.db import session_scope
+    from dossra.geodata.service import set_enabled
+    from dossra.modules import parcels_online as online
+
+    asked = []
+    monkeypatch.setattr(online, "parcels_of_place", lambda text, cantons=None, client=None: asked.append(cantons))
+    c = env["as"]("lead")
+    c.get("/api/grundstuecke", params={"q": "Brunnen"})
+    with session_scope() as s:
+        set_enabled(s, "sz", False, None)
+    c.get("/api/grundstuecke", params={"q": "Brunnen"})
+    c.get("/api/grundstuecke", params={"q": "Brunnen", "kanton": "SZ"})
+    assert "SZ" in asked[0] and "SZ" not in asked[1] and "ZG" in asked[1] and len(asked) == 2
+
+
+def test_place_in_excel(env, monkeypatch):
+    from openpyxl import load_workbook
+
+    _village(monkeypatch)
+    r = env["as"]("lead").get("/api/grundstuecke/export.xlsx", params={"q": "Oberägeri"})
+    assert len(list(load_workbook(io.BytesIO(r.content))["Grundstücke"].iter_rows())) == 1 + 72
+
+
 def test_online_off(env, monkeypatch):
     from dossra.core.config import get_settings
 
@@ -325,3 +379,30 @@ def test_map_section_and_click(env, monkeypatch):
 
 def _labels_json(r: dict) -> list[str]:
     return [x["label"] for x in r["items"]]
+
+
+def test_import_an_export_from_the_canton(env, tmp_path, monkeypatch):
+    from dossra.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
+    c = env["as"]("lead")
+    ids = {x["label"]: x["id"] for x in c.get("/api/grundstuecke").json()["items"]}
+    url = f"/api/grundstuecke/{ids['Schwyz 4410']}/importe"
+    body = (b'{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"zone": "K"}, "geometry": '
+            b'{"type": "Point", "coordinates": [2687000, 1220000]}}]}')
+    r = c.post(url, files={"file": ("zonen.geojson", body)}, data={"quelle": "AGI Schwyz"})
+    assert r.status_code == 201, r.text
+    item = r.json()["items"][0]
+    assert item["source"] == "AGI Schwyz" and item["features"][0]["values"] == {"zone": "K"} and item["can_delete"]
+    assert c.get(f"{url}/{item['id']}").content == body
+    # Another person sees the import but cannot delete it; another parcel's address does not reach it.
+    other = env["as"]("other")
+    assert other.get(url).json()["items"][0]["can_delete"] is False
+    assert other.delete(f"{url}/{item['id']}").status_code == 403
+    assert other.get(f"/api/grundstuecke/{ids['Ingenbohl 3120']}/importe/{item['id']}").status_code == 404
+    # Zug has no checked terms yet: nothing is stored.
+    zug = f"/api/grundstuecke/{ids['Oberägeri 1234']}/importe"
+    assert "noch nicht geprüft" in other.get(zug).json()["refusal"]
+    assert other.post(zug, files={"file": ("zonen.geojson", body)}).status_code == 422
+    assert env["as"]("lead").delete(f"{url}/{item['id']}").json()["items"] == []
+    assert not [f for f in tmp_path.rglob("*") if f.is_file()]
