@@ -265,6 +265,27 @@ def test_altlasten_from_canton_and_federal_registers():
     assert all("1279" not in json.dumps(h.data) and "CH667" not in json.dumps(h.data) for h in hits)
 
 
+# --- Zonen und Überlagerungen ------------------------------------------------------------------------------------------
+
+
+def test_nutzungsplanung_lists_base_zone_and_overlays():
+    with httpx.Client(transport=transport({"npl_nutzungsplanung": recorded("geodienste_npl_brunnen.gml")})) as c:
+        hits = sites.check_nutzungsplanung(c, BRUNNEN, no_pause)
+    assert [h.title for h in hits] == ["Zone: Kernzone 1", "Überlagerung: Gefahrenzone gelb (geringe Gefährdung)",
+                                       "Überlagerung: Perimeter Abgrenzung Gefahrenkarte",
+                                       "Überlagerung: Bautyp A (Kernzonenplanung)"]
+    assert hits[0].summary == "Zentrumszonen · Kernzone · in Kraft · Kanton SZ" and hits[0].kind == "Grundnutzung"
+
+
+def test_nutzungsplanung_not_asked_where_the_canton_has_no_data_yet():
+    zh = sites.Place("p", "2026-05", "Zürich", 2683000.0, 1248000.0, "ZH")
+    with httpx.Client(transport=transport({})) as c:
+        assert sites.check_nutzungsplanung(c, zh, no_pause) == []
+    unknown = sites.Place("p", "2026-06", "?", 2683000.0, 1248000.0, None)
+    with httpx.Client(transport=transport({})) as c:
+        assert sites.check_nutzungsplanung(c, unknown, no_pause) == []
+
+
 def test_every_site_part_has_a_check_a_note_and_a_search_group():
     from dossra.geodata import catalog
 
