@@ -56,7 +56,7 @@ export function ProjectDetailPage() {
   }
 
   return (
-    <>
+    <div className="pj">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
         <div>
           <Link to="/projekte" className="label" style={{ textDecoration: 'none' }}>
@@ -78,7 +78,7 @@ export function ProjectDetailPage() {
           {isAdmin(me) &&
             (confirmDelete ? (
               <>
-                <button type="button" className="open-button" style={{ borderColor: '#b91c1c', color: '#b91c1c' }} onClick={run(remove)}>
+                <button type="button" className="open-button pj-danger" onClick={run(remove)}>
                   Wirklich löschen
                 </button>
                 <button type="button" className="chip-add" onClick={() => setConfirmDelete(false)}>
@@ -107,7 +107,7 @@ export function ProjectDetailPage() {
       ))}
 
       <div className="search-body">
-        <div style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 28 }}>
+        <div className="pj-main">
           <ProjectSearch projectId={p.id} projectNumber={p.number} />
           <Folders p={p} onAdd={() => setPicker(true)} onRemove={(fid) => run(() => unlinkFolder(p.id, fid))()} />
         </div>
@@ -148,7 +148,7 @@ export function ProjectDetailPage() {
       </div>
 
       {p.can_edit && <FolderPicker projectId={p.id} opened={picker} onClose={() => setPicker(false)} onLinked={reload} />}
-    </>
+    </div>
   );
 }
 
@@ -163,8 +163,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function Folders({ p, onAdd, onRemove }: { p: ProjectDetail; onAdd: () => void; onRemove: (folderId: string) => void }) {
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <section className="pj-card">
+      <div className="pj-card-head">
         <span className="label">Verknüpfte Ordner</span>
         {p.can_edit && (
           <button type="button" className="open-button" onClick={onAdd}>
@@ -178,6 +178,7 @@ function Folders({ p, onAdd, onRemove }: { p: ProjectDetail; onAdd: () => void; 
         </div>
       )}
       {p.folders.length > 0 && (
+        <div className="planliste-wrap">
         <table className="planliste">
           <thead>
             <tr>
@@ -206,6 +207,7 @@ function Folders({ p, onAdd, onRemove }: { p: ProjectDetail; onAdd: () => void; 
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {p.hidden_folders > 0 && (
         <div style={{ fontSize: 13, color: 'var(--d-muted)' }}>
@@ -257,7 +259,7 @@ function Members({ p, run }: { p: ProjectDetail; run: Run }) {
           </div>
         ))}
         {p.can_edit && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--d-line-soft)', paddingTop: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--pj-line-soft)', paddingTop: 8 }}>
             <Select size="xs" placeholder="Person hinzufügen" data={candidates} value={userId} searchable
               aria-label="Person" onChange={setUserId} />
             <div style={{ display: 'flex', gap: 8 }}>
@@ -317,7 +319,7 @@ function Norms({ p, run }: { p: ProjectDetail; run: Run }) {
           </div>
         ))}
         {p.can_edit && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--d-line-soft)', paddingTop: 8 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--pj-line-soft)', paddingTop: 8 }}>
             <Select size="xs" placeholder="Norm aus dem Register" data={options} value={normId} searchable aria-label="Norm"
               onChange={setNormId} />
             <TextInput size="xs" placeholder="Notiz des Büros (optional)" value={note} aria-label="Notiz"

@@ -37,7 +37,7 @@ export function ProjectListPage() {
   }
 
   return (
-    <>
+    <div className="pj">
       <div className="search-head">
         <div className="row">
           <span className="label">Projekte</span>
@@ -118,6 +118,6 @@ export function ProjectListPage() {
           </table>
         </div>
       )}
-    </>
+    </div>
   );
 }

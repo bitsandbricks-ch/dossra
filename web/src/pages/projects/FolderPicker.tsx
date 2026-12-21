@@ -61,15 +61,15 @@ export function FolderPicker({ projectId, opened, onClose, onLinked }: Props) {
   const crumbs = path ? path.split('/') : [];
 
   return (
-    <Modal opened={opened} onClose={close} title="Ordner verknüpfen" size="lg">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div className="path" style={{ fontSize: 12 }} aria-label="Aktueller Ordner">
+    <Modal opened={opened} onClose={close} title="Ordner verknüpfen" size="lg" radius={12}>
+      <div className="pj" style={{ gap: 12 }}>
+        <div className="path" style={{ fontSize: 12, display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }} aria-label="Aktueller Ordner">
           <button type="button" className="chip-add" onClick={() => (setSource(null), setPath(''))}>
             Quellen
           </button>
           {source && (
             <>
-              {' / '}
+              /
               <button type="button" className="chip-add" onClick={() => setPath('')}>
                 {source.name}
               </button>
@@ -77,7 +77,7 @@ export function FolderPicker({ projectId, opened, onClose, onLinked }: Props) {
           )}
           {crumbs.map((c, i) => (
             <span key={i}>
-              {' / '}
+              /
               <button type="button" className="chip-add" onClick={() => setPath(crumbs.slice(0, i + 1).join('/'))}>
                 {c}
               </button>
@@ -92,11 +92,11 @@ export function FolderPicker({ projectId, opened, onClose, onLinked }: Props) {
         )}
 
         {data && !source && (
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          <ul className="pj-list">
             {data.sources.length === 0 && <li>Du siehst in keiner Quelle Dateien.</li>}
             {data.sources.map((s) => (
-              <li key={s.id} style={{ borderBottom: '1px solid var(--d-line)' }}>
-                <button type="button" className="chip-add" style={{ border: 0, width: '100%', textAlign: 'left', padding: '10px 4px' }}
+              <li key={s.id}>
+                <button type="button" className="pj-row-button"
                   onClick={() => setSource(s)}>
                   {s.name}
                 </button>
@@ -106,15 +106,15 @@ export function FolderPicker({ projectId, opened, onClose, onLinked }: Props) {
         )}
 
         {data && source && (
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, maxHeight: '50vh', overflow: 'auto' }}>
+          <ul className="pj-list" style={{ maxHeight: '50vh', overflow: 'auto' }}>
             {data.folders.length === 0 && <li style={{ color: 'var(--d-muted)', fontSize: 14 }}>Keine Unterordner.</li>}
             {data.folders.map((f) => (
-              <li key={f.path} style={{ borderBottom: '1px solid var(--d-line)', display: 'flex', alignItems: 'center' }}>
-                <button type="button" className="chip-add" style={{ border: 0, flex: 1, textAlign: 'left', padding: '10px 4px' }}
+              <li key={f.path}>
+                <button type="button" className="pj-row-button"
                   onClick={() => setPath(f.path)}>
                   {f.name}
                 </button>
-                <span className="cell-mono" style={{ color: 'var(--d-faint)' }}>
+                <span className="cell-mono" style={{ color: 'var(--d-faint)', paddingRight: 8 }}>
                   {formatNumber(f.files)} {f.files === 1 ? 'Datei' : 'Dateien'}
                 </span>
               </li>

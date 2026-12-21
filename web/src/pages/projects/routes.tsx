@@ -11,6 +11,7 @@ import { NotFoundPage } from '../NotFoundPage';
 import { ProjectDetailPage } from './ProjectDetailPage';
 import { ProjectFormPage } from './ProjectFormPage';
 import { ProjectListPage } from './ProjectListPage';
+import './projects.css';
 
 export default function ProjectsRoutes() {
   return (

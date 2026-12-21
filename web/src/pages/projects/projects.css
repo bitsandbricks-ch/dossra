@@ -1,0 +1,47 @@
+/*
+ * Soft look for the Projekte pages (brand guide section 7): white cards with light lines and 12 px corners,
+ * 8 px buttons and inputs, pill chips, Planblau for actions, Waldgrün for where you are.
+ * Scoped to .pj so the shared classes in src/styles.css stay untouched for other pages.
+ * When styles.css itself turns soft, most of this file can go.
+ */
+.pj { display: flex; flex-direction: column; gap: 24px; --pj-line: #e0e0e4; --pj-line-soft: #ececef; }
+.pj-card { background: #fff; border: 1px solid var(--pj-line); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.pj-card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.pj-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.pj-list { list-style: none; margin: 0; padding: 0; }
+.pj-list li { border-bottom: 1px solid var(--pj-line-soft); display: flex; align-items: center; gap: 8px; }
+.pj-list li:last-child { border-bottom: 0; }
+.pj-row-button { flex: 1; text-align: left; padding: 10px 8px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 14px; color: var(--d-ink); cursor: pointer; }
+.pj-row-button:hover { background: var(--d-planblau-tint); }
+.pj-danger { border-color: #b91c1c !important; color: #b91c1c !important; }
+
+.pj .search-input { border: 1.5px solid var(--d-planblau); border-radius: 10px; padding: 12px 16px; background: #fff; font-size: 26px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; }
+.pj .search-input:focus { box-shadow: 0 0 0 3px var(--d-planblau-tint); }
+.pj .search-head { background: transparent; }
+.pj .chip { border-radius: 999px; padding: 4px 12px; border-color: #c4d6ca; background: #e7efe9; color: #234a31; }
+.pj .chip-add { border-radius: 999px; padding: 4px 12px; border-color: #c9c9cf; }
+.pj .chip-add:hover { border-color: var(--d-planblau); color: var(--d-planblau); }
+.pj .open-button, .pj .primary-button { border-radius: 8px; }
+.pj .tag { border-radius: 4px; padding: 1px 8px; background: #f1f5ef; border-color: #d5e2d8; }
+.pj .ext { border-radius: 4px; border-color: var(--pj-line); background: #fafafb; padding: 0 5px; }
+.pj mark { background: #dfe7f1; color: inherit; border-radius: 3px; padding: 0 2px; }
+
+.pj .notice { border: 1px solid var(--pj-line); border-radius: 12px; }
+.pj .notice.error { border-color: #f0c4c4; background: #fdf6f6; }
+.pj .warn-note { background: #fdf6e7; border: 0; border-radius: 8px; padding: 10px 12px; }
+
+.pj .planliste-wrap { flex: 0 0 auto; border: 1px solid var(--pj-line); border-radius: 12px; padding: 4px 18px 14px; }
+.pj .pj-card .planliste-wrap { border: 0; border-radius: 0; padding: 0; }
+.pj .planliste thead tr { border-top: 0; border-bottom: 1px solid var(--pj-line); }
+.pj .planliste th { letter-spacing: 0.08em; }
+.pj .planliste tbody tr { border-bottom: 1px solid var(--pj-line-soft); }
+.pj .planliste tbody tr.selected { background: #f4f8f5; }
+.pj .planliste tbody tr:last-child { border-bottom: 0; }
+
+
+.pj .schild { border: 1px solid var(--pj-line); border-radius: 12px; overflow: hidden; }
+.pj .schild-head { border-bottom: 1px solid var(--pj-line-soft); padding: 8px 12px; }
+.pj .schild-grid > div { border-bottom: 1px solid var(--pj-line-soft); padding: 8px 12px; }
+.pj .schild-grid > div:nth-child(odd) { border-right: 1px solid var(--pj-line-soft); }
+.pj .schild-body { padding: 12px; }
+.pj .mantine-Input-input { border-radius: 8px; border-color: var(--pj-line); }

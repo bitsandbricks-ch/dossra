@@ -77,7 +77,8 @@ export function ProjectFormPage() {
   }
 
   return (
-    <form onSubmit={submit} noValidate style={{ maxWidth: 720, display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="pj">
+    <form onSubmit={submit} noValidate className="pj-card" style={{ maxWidth: 760, gap: 16, padding: 28 }}>
       <div>
         <span className="label">{id ? 'Projekt bearbeiten' : 'Neues Projekt'}</span>
         <h1 className="schild-title" style={{ margin: '4px 0 0' }}>
@@ -121,5 +122,6 @@ export function ProjectFormPage() {
         <Link to={id ? `/projekte/${id}` : '/projekte'}>Abbrechen</Link>
       </div>
     </form>
+    </div>
   );
 }
