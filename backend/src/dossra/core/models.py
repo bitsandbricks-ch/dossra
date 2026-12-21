@@ -297,7 +297,7 @@ class ProjectNorm(Base):
 
 
 class Watch(Base):
-    """A public page to watch for changes (VKF fire rules, SIA news, cantonal building law)."""
+    """A public page or law to watch for changes (Fedlex, EUR-Lex, the VKF feed, cantonal building law)."""
 
     __tablename__ = "watch"
     id: Mapped[uuid.UUID] = pk()
@@ -309,6 +309,11 @@ class Watch(Base):
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_status: Mapped[str | None] = mapped_column(String(300))
+    # How the change is found (modules/watch_sources.py): fedlex | eurlex | rss | seite. auto = added by Dossra for a
+    # Grundlagen entry; last_version = newest version seen (a date, a CELEX number or a feed item date).
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="seite", server_default="seite")
+    auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    last_version: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[datetime] = created()
 
 

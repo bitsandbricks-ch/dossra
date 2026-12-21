@@ -15,8 +15,10 @@ People open the norm itself through the publisher's viewer or the office's licen
 
 - When an edition is marked "ersetzt" or "zurückgezogen", every active project linked to it gets an alert
   (`norms.check_replacements`, daily, and at once when an admin registers a new edition).
-- Watched public pages (VKF, SIA news, cantonal law) are fetched weekly; a changed page raises an alert
-  (`norms.check_watches`). Off when `DOSSRA_OUTBOUND_ENABLED=false`.
+- Watched laws and pages are checked weekly (`norms.check_watches`): Fedlex and EUR-Lex acts by their newest
+  version, the VKF news feed by its newest item, other pages by their text. A new version or a changed page raises an
+  alert. Free Grundlagen entries are watched automatically; sources, terms and rules are in
+  [grundlagen.md](grundlagen.md#änderungen-automatisch-verfolgen). Off when `DOSSRA_OUTBOUND_ENABLED=false`.
 
 ## Import
 
@@ -32,7 +34,7 @@ ersetzt (a new edition is announced), ersetzt, zurückgezogen, Entwurf.
 | `/grundlagen` | The register with laws, own rules and contracts, filtered by pack (see [grundlagen.md](grundlagen.md)). Admins: "Eintrag erfassen", "CSV importieren". `/normen` redirects here. | `web/src/pages/norms/GrundlagenPage.tsx` |
 | `/normen/:id` | One entry: Planschild (number, edition, status, viewer link), the office's section notes, other editions, projects that work to it, open alerts, watched pages. Admins: edit, new edition, mark checked, delete. | `web/src/pages/norms/NormDetailPage.tsx` |
 | `/meldungen` | Alert inbox. Open or all, filter by kind, "Erledigt" (project lead for project alerts, admin otherwise; the server decides). | `web/src/pages/alerts/AlertsPage.tsx` |
-| `/meldungen/seiten` | Watched public pages with last check and change. Admins: add, pause, delete, "Jetzt prüfen". | `web/src/pages/alerts/WatchesPage.tsx` |
+| `/meldungen/seiten` | Watched laws and pages with source (Fedlex, EUR-Lex, Newsfeed, Seite), current version, last check and change. Admins: add, pause, delete (not automatic ones: pause them), "Jetzt prüfen". | `web/src/pages/alerts/WatchesPage.tsx` |
 
 The pages use the shared soft look in `web/src/styles.css`. `pages/norms/register.css` adds only a few extras (a quiet
 button, warning tags, the Meldungen tabs), scoped under `.reg`.
