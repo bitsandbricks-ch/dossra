@@ -22,7 +22,7 @@ function me(features: Partial<Features>, role = 'admin') {
 const TREUHAND: Features = {
   preset: 'treuhand',
   content: { text: true, ocr: true, photos: false, videos: false, plans: false, music: false },
-  areas: { projects: true, norms: false, questions: true, duplicates: true, notes: true, feed: true },
+  areas: { projects: true, norms: false, parcels: false, questions: true, duplicates: true, notes: true, feed: true },
   labels: { project: 'Mandant', projects: 'Mandanten', new_project: 'Neuer Mandant' },
   setup_done: true,
 };

@@ -71,6 +71,7 @@ def create_app() -> FastAPI:
         auth,
         features,
         files,
+        grundstuecke,
         home,
         licence,
         projects,
@@ -88,6 +89,7 @@ def create_app() -> FastAPI:
               saved_searches.router, files.router, licence.router, home.router):
         app.include_router(r)
     app.include_router(site_api.router)  # Grundstück tab (own line to keep merges simple)
+    app.include_router(grundstuecke.router)  # Grundstücke search (Idee 16)
 
     @app.get("/api/health")
     def health() -> dict:
