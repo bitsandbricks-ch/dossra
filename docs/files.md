@@ -12,7 +12,7 @@ Design: board "Dateiansicht mit Viewer" on the Dossra mock canvas.
 | --- | --- |
 | Header | back to the results, project and folder, file name, "Pfad kopieren" (the smb:// address, else the path), "Im Finder öffnen" (when the source has an `open_url`); see "Opening on the NAS" below |
 | Left | a search field for this file, "2 / 6 Stellen" with up and down, the pages with hits and a snippet each, and the table of contents of the PDF |
-| Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images in a viewer (fitted, click or + to zoom). Videos (mp4, m4v, mov, webm) in the browser's player. Images and videos have no search card: the viewer gets the room. IFC models in 3D (see below), with a switch to the text Dossra read. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
+| Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images in a viewer (fitted, click or + to zoom). Videos (mp4, m4v, mov, webm) in the browser's player. Images, videos and IFC models have no search card: the viewer gets the room (Mike). IFC models in 3D (see below), with no text view. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
 | Right | type and pages, size, the element clicked in the 3D view with its property sets, changed, read on, project phase, text layer (original or OCR), the full path, download, the project link |
 
 The search card only shows once Dossra has read text from the file (`searchable` in the details). Before that, or
@@ -68,9 +68,9 @@ file changes) and serves it with HTTP range requests. mkv and avi only show thei
 ## IFC in 3D
 
 `IfcViewer.tsx` loads the IFC file in the browser with web-ifc (wasm, single thread) and draws it with three.js.
-Nothing is converted on the server. Rooms (IfcSpace) are drawn see-through. Searching in the file marks every element
-whose name, type, description or property values contain the words: hits are light Planblau, the current hit Waldgrün,
-everything else turns see-through, and up and down fly to the next hit ("1 / 2 Elemente"). Drag to rotate, right-drag
+Nothing is converted on the server. Rooms (IfcSpace) are drawn see-through. Opened from a search (`?q=`), it marks every
+element whose name, type, description or property values contain the words: hits are light Planblau, everything else
+turns see-through. The search side panel shows the same 3D view for IFC files instead of their text. Drag to rotate, right-drag
 to pan, scroll to zoom, click an element to see its property sets on the right. "Alles zeigen" frames the whole model.
 web-ifc and three.js are loaded only when an IFC file is opened (`ifctools.ts`).
 

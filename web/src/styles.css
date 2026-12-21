@@ -355,6 +355,13 @@ button.page-pill { cursor: pointer; padding: 2px 9px; }
 .panel-stage.media { padding: 10px; }
 .panel-media { display: block; max-width: 100%; max-height: 480px; border-radius: 6px; background: #000; object-fit: contain; }
 img.panel-media { background: transparent; }
+/* IFC in the side panel: the same 3D viewer as on the file page (IfcViewer.tsx), in a fixed-height box. */
+.panel-model { width: 100%; height: 380px; display: flex; border-radius: 6px; overflow: hidden; background: #fff; }
+.panel-model .model-stage { position: relative; flex: 1; min-height: 0; }
+.panel-model .model-canvas { position: absolute; inset: 0; cursor: grab; }
+.panel-model .model-canvas canvas { display: block; }
+.panel-model .model-help { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: var(--d-muted); background: rgba(255, 255, 255, 0.85); border-radius: 999px; padding: 3px 10px; pointer-events: none; }
+.panel-model .pdf-message { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); background: #fff; border: 1px solid var(--d-card-line); border-radius: 8px; padding: 8px 14px; font-size: 13px; color: var(--d-muted); z-index: 2; }
 
 /* Under the results: files hidden by search exclusion rules (board "Idee 21") */
 .hidden-note { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: #fafafb; border: 1px solid var(--d-card-line); border-radius: 12px; font-size: 13px; color: var(--d-muted); }
