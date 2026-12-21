@@ -3,12 +3,15 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
+import { useFeatures } from '../../features';
 import { listProjects, STATUS_LABEL, type ProjectStatus, type ProjectSummary } from './api';
 
 const STATUSES: (ProjectStatus | '')[] = ['aktiv', 'abgeschlossen', 'archiviert', ''];
 
 export function ProjectListPage() {
   const me = useMe();
+  // Named by the office's preset: Projekte, Mandanten, Liegenschaften, Aufträge (System › Funktionen).
+  const { labels } = useFeatures();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
@@ -40,14 +43,14 @@ export function ProjectListPage() {
     <div className="pj">
       <div className="search-head">
         <div className="row">
-          <span className="label">Projekte</span>
+          <span className="label">{labels.projects}</span>
           {isAdmin(me) && (
             <Link to="/projekte/neu" className="open-button">
-              Neues Projekt
+              {labels.new_project}
             </Link>
           )}
         </div>
-        <input className="search-input" placeholder="Nummer, Name oder Ort" value={q} aria-label="Projekte filtern"
+        <input className="search-input" placeholder="Nummer, Name oder Ort" value={q} aria-label={`${labels.projects} filtern`}
           onChange={(e) => setParam('q', e.currentTarget.value)} />
         <div className="search-meta">
           {STATUSES.map((s) => (
@@ -58,7 +61,7 @@ export function ProjectListPage() {
           ))}
           {rows && (
             <span>
-              <b>{rows.length}</b> {rows.length === 1 ? 'Projekt' : 'Projekte'}
+              <b>{rows.length}</b> {rows.length === 1 ? labels.project : labels.projects}
             </span>
           )}
         </div>
@@ -72,8 +75,8 @@ export function ProjectListPage() {
 
       {rows && rows.length === 0 && !error && (
         <div className="notice">
-          <span className="label">Keine Projekte</span>
-          <div>{q ? `Kein Projekt passt zu «${q}».` : 'Hier gibt es noch keine Projekte.'}</div>
+          <span className="label">Keine {labels.projects}</span>
+          <div>{q ? `Nichts passt zu «${q}».` : `Hier gibt es noch keine ${labels.projects}.`}</div>
         </div>
       )}
 

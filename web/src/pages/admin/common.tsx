@@ -2,14 +2,17 @@
 import { Loader } from '@mantine/core';
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { useFeatures, type AreaKey } from '../../features';
 import { formatNumber } from '../../format';
 import type { CheckResult } from './api';
 import type { Tone } from './tasks';
 
-const TABS = [
+const TABS: { to: string; label: string; end?: boolean; area?: AreaKey }[] = [
   { to: '/admin', label: 'Übersicht', end: true },
   { to: '/admin/quellen', label: 'Datenquellen' },
-  { to: '/admin/doppelte', label: 'Doppelte Dateien' },
+  // No `end`: /admin/funktionen/daten (data from federal and cantonal offices) keeps this tab highlighted.
+  { to: '/admin/funktionen', label: 'Funktionen' },
+  { to: '/admin/doppelte', label: 'Doppelte Dateien', area: 'duplicates' },
   { to: '/admin/personen', label: 'Personen und Rechte' },
   { to: '/admin/aufgaben', label: 'Aufgaben' },
   { to: '/admin/lizenz', label: 'Lizenz' },
@@ -17,11 +20,12 @@ const TABS = [
 
 /** Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right. */
 export function AdminTabs() {
+  const features = useFeatures();
   return (
     <div className="admin-title">
       <h1>System</h1>
       <nav className="admin-tabs" aria-label="System">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !t.area || features.areas[t.area]).map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'active' : '')}>
             {t.label}
           </NavLink>

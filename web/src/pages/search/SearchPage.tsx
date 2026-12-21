@@ -12,6 +12,7 @@ import { Menu } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
+import { useFeatures } from '../../features';
 import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { DocumentViewer } from './DocumentViewer';
@@ -132,8 +133,9 @@ export function SearchPage() {
   const select = (hit: SearchHit) => update({ doc: hit.id, seite: null });
   const allHits = result ? [...result.hits, ...more] : [];
   const selectedHit = allHits.find((h) => h.id === docId) ?? null;
-  const projects = result && withProjects && !projekt ? result.projects ?? [] : [];
-  const projectCount = result?.projects?.length ?? new Set(allHits.map((h) => h.project?.id).filter(Boolean)).size;
+  const { areas, labels } = useFeatures();
+  const projects = result && withProjects && areas.projects && !projekt ? result.projects ?? [] : [];
+  const projectCount = !areas.projects ? 0 : result?.projects?.length ?? new Set(allHits.map((h) => h.project?.id).filter(Boolean)).size;
   const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null || filters.art !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
   const norms = result && normen !== 'aus' ? result.norms : [];
@@ -145,7 +147,7 @@ export function SearchPage() {
           {result && (
             <span className="mono meta-counts" aria-live="polite">
               <b>{formatNumber(result.documents)}</b> Treffer
-              {projectCount > 0 && <> · <b>{projectCount}</b> {projectCount === 1 ? 'Projekt' : 'Projekte'}</>}
+              {projectCount > 0 && <> · <b>{projectCount}</b> {projectCount === 1 ? labels.project : labels.projects}</>}
               {result.norms.length > 0 && <> · <b>{result.norms.length}</b> {result.norms.length === 1 ? 'Norm' : 'Normen'}</>}
               <span className="meta-took"> · {formatDuration(result.took_ms)}</span>
             </span>
@@ -299,14 +301,15 @@ function StartView({ onProject, onExample }: { onProject: (id: string) => void; 
     overview().then(setData, () => setData(null));
   }, []);
   const examples = ['Brandschutz UND Holzbau', '"Geländerhöhe"', 'Fenster* NICHT Offerte', 'typ:pdf Baubewilligung'];
+  const { areas, labels } = useFeatures();
 
   return (
     <div className="search-body fade">
-      <section className="planliste-wrap" aria-label="Aktive Projekte">
+      {areas.projects && <section className="planliste-wrap" aria-label={`Aktive ${labels.projects}`}>
         <table className="planliste">
           <thead>
             <tr>
-              <th style={{ width: 80 }}>Projekt</th>
+              <th style={{ width: 80 }}>{labels.project}</th>
               <th>Name</th>
               <th>Phase</th>
             </tr>
@@ -325,13 +328,13 @@ function StartView({ onProject, onExample }: { onProject: (id: string) => void; 
             ))}
             {data && data.projects.length === 0 && (
               <tr>
-                <td colSpan={3} style={{ color: 'var(--d-muted)' }}>Noch keine aktiven Projekte.</td>
+                <td colSpan={3} style={{ color: 'var(--d-muted)' }}>Noch keine aktiven {labels.projects}.</td>
               </tr>
             )}
           </tbody>
         </table>
-        <div className="list-foot">Projekt wählen, um nur darin zu suchen.</div>
-      </section>
+        <div className="list-foot">{labels.project} wählen, um nur darin zu suchen.</div>
+      </section>}
       <aside className="aside">
         <section className="schild">
           <div className="schild-head">
