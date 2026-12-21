@@ -16,14 +16,14 @@ admin screen at runtime.
 
 ```sh
 cp .env.example .env    # set POSTGRES_PASSWORD and the first admin
-docker compose up -d    # pulls ghcr.io/bitsandbricks-ch/dossra and postgres:16
+docker compose up -d    # pulls ghcr.io/bitsandbricks-ch/dossra and postgres:19
 ```
 
 Synology steps, updates and backups: [docs/install.md](docs/install.md).
 
 ## Develop
 
-Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Postgres 16, and for OCR `tesseract` (deu, fra, ita, eng),
+Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Postgres 19, and for OCR `tesseract` (deu, fra, ita, eng),
 `ghostscript` and `ocrmypdf`.
 
 ```sh

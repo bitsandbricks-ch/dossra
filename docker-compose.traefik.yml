@@ -1,4 +1,4 @@
-# Behind an existing Traefik (network `frontend`), the same way as Hubra's docker-compose.traefik.yml.
+# Behind an existing Traefik (network `frontend`, entrypoint `websecure`, resolver `myresolver`), like Hubra.
 # Use it on top of docker-compose.yml, for example via .env:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
 #   DOSSRA_HOST=dossra.local.reyki.net
@@ -17,7 +17,7 @@ services:
       - "traefik.docker.network=frontend"
       - "traefik.http.routers.dossra-secure.rule=Host(`${DOSSRA_HOST:-dossra.local.reyki.net}`)"
       - "traefik.http.routers.dossra-secure.entrypoints=${DOSSRA_TRAEFIK_ENTRYPOINT:-websecure}"
-      - "traefik.http.routers.dossra-secure.tls.certresolver=${DOSSRA_TRAEFIK_CERTRESOLVER:-letencrypt}"
+      - "traefik.http.routers.dossra-secure.tls.certresolver=${DOSSRA_TRAEFIK_CERTRESOLVER:-myresolver}"
       - "traefik.http.services.dossra-secure.loadbalancer.server.port=8000"
 
 networks:

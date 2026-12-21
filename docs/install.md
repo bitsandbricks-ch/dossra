@@ -5,7 +5,7 @@ Dossra runs as two containers in Synology **Container Manager** (DSM 7.2 or late
 | Container | Image | Holds |
 | --- | --- | --- |
 | `dossra` | `ghcr.io/bitsandbricks-ch/dossra` | API, web UI, job workers, scheduler, search index, OCR tools |
-| `db` | `postgres:16` | users, sources, documents and page text, norm register, jobs |
+| `db` | `postgres:19` | users, sources, documents and page text, norm register, jobs |
 
 Nothing from the NAS is mounted into the containers. Dossra reads the shares over SMB with its own client and a
 read-only account, so the NAS folder permissions still apply.
@@ -79,6 +79,11 @@ If the pull is refused, the image is still private on GitHub: in the organisatio
 settings**, set the visibility to public (the code is public anyway), or add `ghcr.io` with a token that has
 `read:packages` under **Container Manager > Registry > Settings**.
 
+## Postgres major upgrades
+
+The database runs Postgres 19. A later major version (20, ...) cannot open the old data directly: dump with
+`pg_dump` (see Backup), change the image tag, remove the `db-data` volume, start `db`, and load the dump.
+
 ## Backup
 
 What matters is the database and the secret key. The search index and OCR text cache in the `dossra-data` volume can
@@ -118,48 +123,56 @@ DOSSRA_HOST=dossra.local.reyki.net
 ```
 
 No port is published then; Traefik serves `https://$DOSSRA_HOST` and secure cookies are on. Entry point and cert
-resolver default to `websecure` and `letencrypt` (Hubra's names) and can be changed with
+resolver default to `websecure` and `myresolver` (the lab's Traefik) and can be changed with
 `DOSSRA_TRAEFIK_ENTRYPOINT` and `DOSSRA_TRAEFIK_CERTRESOLVER`.
 
 ## Automatic deploy
 
-`.github/workflows/deploy.yml` deploys every new image from `main` to a Docker host on the home network. GitHub's
-runners cannot reach that network, so the job runs on a **self-hosted runner** on the automation host, and drives
-the Docker host over SSH (`DOCKER_HOST=ssh://...`). Nothing is copied to the Docker host: Compose reads
-`docker-compose.yml`, the overlay and `.env` on the runner, and the Docker host pulls the image.
+Mike's lab: the Docker host is `srv-vm-docker-plusle` (user `mke-adm`, apps in `/opt/docker/prod/apps/<app>/`), and
+the automation VM is `srv-vm-auto-porygon`. Deploys are **pull-based**: nothing on GitHub needs to reach the home
+network.
 
-Order: `CI` and `Image` run on the push to `main`; when `Image` succeeds, `Deploy` pins `sha-<commit>`, runs
-`docker compose pull` and `up -d`, and waits until the container reports healthy. Run it by hand under
-**Actions > Deploy > Run workflow** (for example to roll back to an older `sha-...` tag).
+1. A push to `main` runs CI and `.github/workflows/image.yml`, which publishes `ghcr.io/bitsandbricks-ch/dossra:latest`
+   and `:sha-<commit>`.
+2. Every 5 minutes, a systemd timer on the automation VM runs `deploy/dossra-deploy.sh`. It reads the digest of
+   `:latest` from ghcr.io. When it changed, it copies `docker-compose.yml` and `docker-compose.traefik.yml` from
+   `main` to `/opt/docker/prod/apps/dossra/` on the Docker host, runs `docker compose pull` and `up -d` there over
+   SSH, removes old images, waits until the container is healthy, and checks `https://dossra.local.reyki.net`.
+3. The production `.env` lives only on the Docker host, in `/opt/docker/prod/apps/dossra/.env`.
 
 Setup, once:
 
-1. On the automation host, add a runner: **Repository > Settings > Actions > Runners > New self-hosted runner**,
-   with an extra label such as `automation`. It needs the Docker CLI with the compose plugin, `ssh` and `curl`.
-2. On the Docker host, a user that may run Docker (member of `docker`), with the runner's public key in
-   `authorized_keys`.
-3. **Settings > Environments**: create `production`. **Settings > Secrets and variables > Actions**:
+```sh
+# On the Docker host, as mke-adm
+mkdir -p /opt/docker/prod/apps/dossra
+cp .env.example /opt/docker/prod/apps/dossra/.env    # then fill in POSTGRES_PASSWORD, admin, DOSSRA_SECRET_KEY,
+                                                      # DOSSRA_HOST=dossra.local.reyki.net
+# On the automation VM
+sudo install -D -m 755 deploy/dossra-deploy.sh /opt/dossra-deploy/dossra-deploy.sh
+sudo install -m 644 deploy/dossra-deploy.service deploy/dossra-deploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now dossra-deploy.timer
+sudo systemctl start dossra-deploy.service && journalctl -u dossra-deploy -n 50   # first deploy
+```
 
-| Name | Kind | Example |
-| --- | --- | --- |
-| `DEPLOY_ENABLED` | variable | `true` (anything else switches deploys off) |
-| `DEPLOY_RUNNER_LABEL` | variable | `automation` |
-| `DEPLOY_DOCKER_HOST` | variable | `ssh://deploy@docker.local.reyki.net` (empty: the runner's own Docker) |
-| `DEPLOY_URL` | variable | `https://dossra.local.reyki.net` (checked after the deploy) |
-| `DEPLOY_SSH_KEY` | secret | the private key from step 2 |
-| `DEPLOY_KNOWN_HOSTS` | secret | output of `ssh-keyscan docker.local.reyki.net` |
-| `DOSSRA_ENV` | secret | the whole production `.env` (see `.env.example`), with `COMPOSE_FILE` and `DOSSRA_HOST` for Traefik |
+The service runs as `mke-adm`, whose SSH key must log in to `mke-adm@plusle`. Other hosts, users or paths go into
+`/etc/default/dossra-deploy` (`DEPLOY_SSH`, `DEPLOY_DIR`, `HEALTH_URL`, `REPO`, `BRANCH`). Force a deploy of the
+current image with `/opt/dossra-deploy/dossra-deploy.sh --force`. To roll back, set `DOSSRA_VERSION=sha-1a2b3c4` in
+the Docker host's `.env` and run `docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d` there.
 
-Keep `DOSSRA_SECRET_KEY` in `DOSSRA_ENV` and in the password manager: it seals the NAS passwords.
+The image must be public on ghcr.io for this (no login on the VM). If `dossra-deploy.sh` reports that it cannot read
+the digest, set the package visibility to public under the organisation's **Packages > dossra > Package settings**.
 
 ## CI
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
-- **backend**: `ruff check` and `pytest` against a Postgres 16 service, with the OCR tools installed.
+- **backend**: `ruff check` and `pytest` (as root, with Samba installed, for the SMB end-to-end tests) against a
+  Postgres 19 service, with the OCR tools installed.
 - **web**: `npm ci` and `npm run build` in `web/` (skipped while there is no `web/package.json`).
 - **docker**: builds the image, starts both containers with `docker compose`, checks health, sign-in and the OCR
   tools, restarts the server to prove `bootstrap` is idempotent, then removes everything.
 
-`.github/workflows/image.yml` publishes the image to `ghcr.io` when `main` changes, and
-`.github/workflows/deploy.yml` then deploys it (see "Automatic deploy").
+- **workflows**: `actionlint` on the workflows and `shellcheck` on `deploy/*.sh`.
+
+`.github/workflows/image.yml` publishes the image to `ghcr.io` when `main` changes; the automation VM then deploys it
+(see "Automatic deploy").

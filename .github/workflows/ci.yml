@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:16
+        image: postgres:19
         env:
           POSTGRES_USER: dossra
           POSTGRES_PASSWORD: dossra
@@ -32,11 +32,12 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - name: Install OCR tools
+      - name: Install OCR tools and Samba (for the SMB end-to-end tests)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            tesseract-ocr tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-eng ghostscript unpaper
+            tesseract-ocr tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-eng ghostscript unpaper \
+            samba
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
@@ -45,7 +46,18 @@ jobs:
       - name: Lint
         run: uv run ruff check src tests
       - name: Tests
-        run: uv run pytest
+        # As root: the SMB end-to-end tests start a local Samba server with a read-only account.
+        run: sudo -E env "PATH=$PATH" uv run pytest
+
+  workflows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Lint workflows (actionlint) and the deploy script (shellcheck)
+        run: |
+          uvx --from actionlint-py actionlint
+          shellcheck deploy/*.sh
 
   web:
     runs-on: ubuntu-24.04
@@ -87,7 +99,7 @@ jobs:
           DOSSRA_ADMIN_EMAIL=admin@example.ch
           DOSSRA_ADMIN_PASSWORD=ci-only-password
           ENV
-          docker compose up -d --pull never
+          docker compose up -d
       - name: Wait for the server to be healthy
         run: |
           for i in $(seq 1 60); do
