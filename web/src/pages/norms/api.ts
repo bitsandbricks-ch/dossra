@@ -11,7 +11,7 @@ export const PACKS = [
   { key: 'bau_ch', label: 'Bau CH', chip: 'Bau CH' },
   { key: 'recht_ch', label: 'Recht CH', chip: 'Recht CH' },
   { key: 'technik', label: 'Technik', chip: 'Technik' },
-  { key: 'eu_recht', label: 'EU-Recht', chip: 'EU-Recht' },
+  { key: 'eu_recht', label: 'Recht EU', chip: 'Recht EU' },
   { key: 'eigene', label: 'Eigene Vorgaben', chip: 'Eigene' },
   { key: 'vertraege', label: 'Verträge und Fristen', chip: 'Verträge' },
 ] as const;

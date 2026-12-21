@@ -43,7 +43,7 @@ PACK_LABELS = {
     "bau_ch": "Bau CH",
     "recht_ch": "Recht CH",
     "technik": "Technik",
-    "eu_recht": "EU-Recht",
+    "eu_recht": "Recht EU",
     "eigene": "Eigene Vorgaben",
     "vertraege": "Verträge und Fristen",
 }
@@ -69,7 +69,7 @@ def is_paid(code: str, publisher: str | None) -> bool:
 
 
 def default_pack(code: str, publisher: str | None = None) -> str:
-    """The pack for an entry nobody sorted: SN/EN/ISO/DIN -> Technik, SR -> Recht CH, EU -> EU-Recht, else Bau CH."""
+    """The pack for an entry nobody sorted: SN/EN/ISO/DIN -> Technik, SR -> Recht CH, EU -> Recht EU, else Bau CH."""
     first = re.split(r"[\s\-/]", (code or "").strip(), maxsplit=1)[0].upper()
     if first in ("SN", "EN", "ISO", "DIN"):
         return "technik"

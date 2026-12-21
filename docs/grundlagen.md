@@ -11,7 +11,7 @@
 | `bau_ch` | Bau CH | SIA, VKF, cantonal building rules | everything not listed below |
 | `recht_ch` | Recht CH | Swiss federal law (Fedlex) | `SR …` |
 | `technik` | Technik | SN, EN, ISO, DIN | `SN …`, `EN …`, `ISO …`, `DIN …` |
-| `eu_recht` | EU-Recht | EU regulations (EUR-Lex) | `EU …` |
+| `eu_recht` | Recht EU | EU regulations (EUR-Lex) | `EU …` |
 | `eigene` | Eigene Vorgaben | the office's own rules (a file in the archive) | – |
 | `vertraege` | Verträge und Fristen | contracts with a deadline (a file in the archive) | – |
 
