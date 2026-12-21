@@ -44,7 +44,7 @@ export function SourcePanel({ sources, n, query, onOpen, onClose }: {
           </div>
         </div>
         <div className="panel-note">
-          {x.marks.length > 0 ? 'Markiert sind genau die Worte, auf die sich die Antwort stützt.' : 'Hier kommen die Wörter aus deiner Frage vor.'}
+          {x.changed ? 'Diese Quelle wurde seither geändert. Ein zitierter Satz steht nicht mehr so darin.' : x.marks.length > 0 ? 'Markiert sind genau die Worte, auf die sich die Antwort stützt.' : 'Hier kommen die Wörter aus deiner Frage vor.'}
         </div>
         <div className="panel-actions">
           {x.document_id ? (

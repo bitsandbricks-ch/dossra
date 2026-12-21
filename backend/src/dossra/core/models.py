@@ -513,6 +513,36 @@ class SavedSearch(Base):
     )
 
 
+class Chat(Base):
+    """A talk with the AI, private to the person who asked (modules/chats.py has the rules)."""
+
+    __tablename__ = "chat"
+    id: Mapped[uuid.UUID] = pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               nullable=False, index=True)
+    # The files it searches; without a project all of them.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="SET NULL"),
+                                                         index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = created()  # the last question
+
+
+class ChatAnswer(Base):
+    """One question of a chat with its answer. The sources are stored as places (document, page, quotes), never with
+    their text: opening the chat reads them again with today's rights."""
+
+    __tablename__ = "chat_answer"
+    id: Mapped[uuid.UUID] = pk()
+    chat_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("chat.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    question: Mapped[str] = mapped_column(String(500), nullable=False)
+    answer: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = created()
+
+
+
 # --- public data from federal and canton sources (Idee 17, geodata/) -------------------------------------------------
 
 

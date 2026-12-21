@@ -7,6 +7,7 @@
 import { Modal } from '@mantine/core';
 import { IconArrowUp, IconMessage2 } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { fullTitle, passages, standOf, type Answer, type AnswerSection, type AnswerSource, type Turn } from './ai';
 
 const SOURCES_SHOWN = 3;
@@ -46,7 +47,7 @@ function Section({ section, cite }: { section: AnswerSection; cite: (sources: nu
 }
 
 /** The short answer, the sections and what is missing. */
-function AnswerText({ answer, open, onOpen }: { answer: Answer; open: number | null; onOpen: (n: number) => void }) {
+export function AnswerText({ answer, open, onOpen }: { answer: Answer; open: number | null; onOpen: (n: number) => void }) {
   const cite = (sources: number[]) => sources.map((n) => (
     <button key={n} type="button" className={n === open ? 'cite current' : 'cite'} title={answer.sources[n - 1].label}
       aria-label={`Quelle ${n}: ${answer.sources[n - 1].label}`} onClick={() => onOpen(n)}>
@@ -92,7 +93,7 @@ function Sources({ sources, open, onOpen }: { sources: AnswerSource[]; open: num
 }
 
 /** Sources as small buttons with document, page and edition. */
-function SourcePills({ sources, open, onOpen }: { sources: AnswerSource[]; open: number | null; onOpen: (n: number) => void }) {
+export function SourcePills({ sources, open, onOpen }: { sources: AnswerSource[]; open: number | null; onOpen: (n: number) => void }) {
   return sources.map((x) => (
     <button key={x.n} type="button" className={x.n === open ? 'talk-source current' : 'talk-source'} onClick={() => onOpen(x.n)}>
       <b>{x.n}</b> {x.label}
@@ -100,13 +101,14 @@ function SourcePills({ sources, open, onOpen }: { sources: AnswerSource[]; open:
   ));
 }
 
-function Head({ onHide }: { onHide?: () => void }) {
+function Head({ onHide, chat }: { onHide?: () => void; chat?: string | null }) {
   return (
     <div className="answer-head">
       <IconMessage2 size={19} stroke={1.6} aria-hidden />
       <h2>Antwort aus euren Dateien und Grundlagen</h2>
       <span className="tag">KI</span>
       <span style={{ flex: 1 }} />
+      {chat && <Link className="link-button" to={`/chat/${chat}`}>Im Chat öffnen</Link>}
       {onHide && <button type="button" className="link-button" onClick={onHide}>Ausblenden</button>}
     </div>
   );
@@ -201,7 +203,7 @@ export function AnswerCard({ answer, turns, open, onOpen, onAsk }: {
   return (
     <section className="card answer" aria-label="Antwort der KI">
       <div className="answer-main">
-        <Head />
+        <Head chat={answer.chat_id} />
         <div className="answer-text"><AnswerText answer={answer} open={openOf(0)} onOpen={(n) => onOpen({ turn: 0, n })} /></div>
       </div>
       <Sources sources={answer.sources} open={openOf(0)} onOpen={(n) => onOpen({ turn: 0, n })} />

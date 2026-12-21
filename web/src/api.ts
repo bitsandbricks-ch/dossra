@@ -83,6 +83,8 @@ export interface Me {
   mode?: 'buero' | 'privat';
   /** System › Funktionen: switches, areas and labels (src/features.ts). */
   features?: Features;
+  /** AI answers are set up and on: the rail shows Chat. */
+  ai?: boolean;
 }
 
 export const login = (email: string, password: string) => post<Me>('/api/auth/login', { email, password });

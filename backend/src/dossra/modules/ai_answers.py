@@ -6,8 +6,11 @@
 3. ``check``: every one of them is checked here. Its quote must stand in the passage it names, and its numbers must
    stand in the quote or the document's own data. What fails is dropped; with nothing left the answer is not found.
 
-A follow-up question (``Turn``) goes the same way. The browser sends the talk so far and which pages were cited. Those
-pages are searched again with today's rights, never taken on trust, and the earlier answers are no source.
+A follow-up question (``Turn``) goes the same way. The talk so far and the cited pages come from the chat
+(modules/chats.py). Those pages are searched again with today's rights, and the earlier answers are no source.
+
+A saved answer keeps only where its quotes stand (``stored_source``). ``reopen`` reads those places again and applies the
+same rules as ``find_passages``: a person sees a saved answer only while they may open all its sources.
 
 The AI has no tools and sees nothing else, so text in a file that tries to give it orders can at worst spoil that one
 answer. The checks prove that the quote is real, not that the sentence reads it correctly: that is why the page shows
@@ -29,10 +32,10 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from ..core import audit
-from ..core.access import may_see
+from ..core.access import may_see, under
 from ..core.auth import Principal
 from ..core.models import NO_HASH, Document, DocumentPage, Norm, NormPage, Project
-from ..search.index import clean
+from ..search.index import SearchIndex, clean
 from ..search.query import Term
 from ..search.question import CODE, MAX_WORDS, search_words
 from ..search.service import PageHit, Searcher, _plain, word_keys
@@ -482,6 +485,84 @@ def source(x: Passage, n: int, marks: list[tuple[int, int]]) -> dict[str, Any]:
             "edition": x.edition, "status": x.status, "date": x.date, "project": x.project, "document_id": x.document_id,
             "page_no": x.page_no, "path": x.path, "subject": x.subject, "source_id": x.source_id, "link": x.link, "text": x.text,
             "marks": [list(m) for m in marks], "ref": x.ref}
+
+
+# --- saved answers --------------------------------------------------------------------------------------------------
+
+def stored_source(x: dict[str, Any], sha256: str | None) -> dict[str, Any]:
+    """What a saved answer keeps of a source: where it is and what was quoted, not the text around it."""
+    return {"n": x["n"], "kind": x["kind"], "id": x["id"], "ref": x["ref"], "sha256": sha256,
+            "quotes": [x["text"][a:b] for a, b in x["marks"]]}
+
+
+def _around(text: str, quotes: list[str]) -> tuple[str, list[tuple[int, int]], bool]:
+    """The page, or of a long page the part with the quotes; where they stand in it; and if all are still there."""
+    text = clean(text).strip()
+    spans = sorted(span for q in quotes if (span := locate(q, text)))
+    complete = len(spans) == len(quotes)
+    if len(text) <= MAX_CHARS:
+        return text, spans, complete
+    start = max(0, min(spans[0][0] - 400, len(text) - MAX_CHARS)) if spans else 0
+    if start and (space := text.find(" ", start, start + 60)) >= 0:
+        start = space + 1
+    end = max([start + MAX_CHARS, *(b for _, b in spans)])
+    return text[start:end], [(a - start, b - start) for a, b in spans], complete
+
+
+def reopen(s: Session, p: Principal, index: SearchIndex,
+           answers: list[tuple[list[str], list[dict[str, Any]]]]) -> list[list[dict[str, Any]] | None]:
+    """The sources of saved answers, each given as its search words and stored sources, read again for this person.
+    None when they may not open one of them any more. The rules are those of ``find_passages``. A source whose quote is
+    no longer on its page has ``changed``."""
+    groups = list(p.nas_groups)
+    reads = ai_settings.get(s)["reads"]
+    every = [x for _, sources in answers for x in sources]
+    norms = {str(n.id): n for n in s.scalars(select(Norm).where(Norm.id.in_([x["id"] for x in every if x["kind"] == "norm"])))}
+    norm_pages = {(str(x.norm_id), x.page_no): x for x in s.scalars(select(NormPage).where(NormPage.norm_id.in_(
+        [n.id for n in norms.values()])))} if norms else {}
+    files = [x for x in every if x["kind"] == "file"]
+    wanted = [uuid.UUID(x["id"]) for x in files] + [x.document_id for x in norm_pages.values() if x.document_id]
+    hashes = {x["sha256"] for x in files if x["sha256"]}
+    docs = [d for d in s.scalars(select(Document).where(or_(Document.id.in_(wanted), Document.sha256.in_(hashes))))
+            if may_see(groups, d.groups)]
+    hidden = {sid: projects.hidden_folders(s, p, sid) for sid in {d.source_id for d in docs}}
+    docs = [d for d in docs if not any(under(d.rel_path, f) for f in hidden[d.source_id])]
+    blocked = _blocked_files(s, docs, reads)
+    open_docs = {str(d.id): d for d in docs if d.id not in blocked}
+    names = projects.names_by_folder(s, p) if features.area_on(s, "projects") else []
+    norms_on = features.area_on(s, "norms")
+    rules = exclusions.rules(s)
+
+    def read(x: dict[str, Any], applying: list[dict[str, Any]]) -> dict[str, Any] | None:
+        if x["kind"] == "norm":
+            n, page = norms.get(x["id"]), norm_pages.get((x["id"], x["ref"]))
+            group = norm_group(n) if n else None
+            if n is None or page is None or not norms_on or not n.text_indexed or not reads.get(group or "", False):
+                return None
+            doc = open_docs.get(str(page.document_id)) if page.document_id else None
+            if page.document_id and doc is None:
+                return None
+            passage = _norm_passage(s, n, page, doc, [])
+        else:
+            # A file that was moved is a new document: the same content counts as the same file.
+            same = (d for d in open_docs.values() if x["sha256"] and d.sha256 == x["sha256"])
+            doc = open_docs.get(x["id"]) or next(same, None)
+            if doc is None or not reads["files"]:
+                return None
+            if any(exclusions.matches(r, doc.rel_path, doc.ext, str(doc.source_id)) for r in applying):
+                return None
+            page = s.get(DocumentPage, (doc.id, x["ref"])) or DocumentPage(document_id=doc.id, page_no=x["ref"], text="")
+            project = next((pr for sid, folder, pr in names if sid == doc.source_id and under(doc.rel_path, folder)), None)
+            passage = _file_passage(doc, page, project, [])
+        passage.text, marks, complete = _around(page.text, x["quotes"])
+        return {**source(passage, x["n"], marks), "changed": not complete}
+
+    out: list[list[dict[str, Any]] | None] = []
+    for words, sources in answers:
+        applying = exclusions.applying(index, rules, words)
+        found = [read(x, applying) for x in sources]
+        out.append(None if None in found else found)  # type: ignore[arg-type]
+    return out
 
 
 def unread_norms(s: Session, texts: list[str], reads: dict[str, bool]) -> list[dict[str, Any]]:

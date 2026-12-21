@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import type { SearchResult } from '../../api';
 import { mockFetch, renderAt } from '../../test/render';
-import { contextOf, forgetAnswers, markedParts, type Answer, type AnswerSource } from './ai';
+import { forgetAnswers, markedParts, type Answer, type AnswerSource } from './ai';
 import { SearchBar } from '../../shell/SearchBar';
 import { SearchPage } from './SearchPage';
 
@@ -22,7 +22,7 @@ const FILE: AnswerSource = {
   date: '15.03.2025', project: '2503 MFH Obstgarten', document_id: 'd1', page_no: 1, text: 'TEST 901 Kapitel 5', marks: [[0, 8]],
 };
 const ANSWER: Answer = {
-  question: QUESTION, words: ['Abbrand', 'TEST 901'], found: true, dropped: 0, more: false, provider: 'Infomaniak', place: 'Schweiz',
+  question: QUESTION, words: ['Abbrand', 'TEST 901'], found: true, dropped: 0, more: false, chat_id: 'c1', provider: 'Infomaniak', place: 'Schweiz',
   summary: [{ text: 'Es sind **0.7 mm** pro Minute.', cells: [], sources: [1] }],
   sections: [
     { title: 'Projekte', kind: 'list', columns: [], items: [{ text: '**MFH Obstgarten** stützt sich darauf.', cells: [], sources: [2] }] },
@@ -128,8 +128,7 @@ describe('KI-Antwort', () => {
     expect(field).toHaveValue('');
     const body = bodyOf(asks(calls)[1]);
     expect(body.q).toBe('Und Stützen?');
-    expect(body.verlauf).toEqual([{ frage: QUESTION, antwort: expect.stringContaining('Es sind 0.7 mm pro Minute.') }]);
-    expect(body.belege).toEqual([{ id: 'n1', ref: 5 }, { id: 'd1', ref: 1 }]);
+    expect(body.chat).toBe('c1');
     await userEvent.click(screen.getByRole('button', { name: `Quelle 1: ${FILE.label}` }));
     expect(screen.getByRole('region', { name: 'Quelle 1' })).toHaveTextContent('MFH Obstgarten');
 
@@ -216,10 +215,4 @@ it('cuts text at the marks, counting an emoji as one character', () => {
   expect(markedParts('🏠 Holz und Beton', [[2, 6], [4, 6], [11, 16]])).toEqual([
     { text: '🏠 ', hit: false }, { text: 'Holz', hit: true }, { text: ' und ', hit: false }, { text: 'Beton', hit: true },
   ]);
-});
-
-it('sends at most the last 5 answers and each cited page once', () => {
-  const x = contextOf(Array.from({ length: 7 }, (_, i) => ({ ...ANSWER, question: `F${i}` })));
-  expect(x.verlauf?.map((t) => t.frage)).toEqual(['F2', 'F3', 'F4', 'F5', 'F6']);
-  expect(x.belege).toHaveLength(2);
 });
