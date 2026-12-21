@@ -17,6 +17,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 | **Kanton Aargau** | Grundstücke, eigene Auszüge vom Kanton, Denkmal (later), Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Gewässerraum, Planungszonen) |
 | **Kanton Glarus** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand), Denkmal und Archäologie |
 | **Kanton Zug** | Grundstücke, eigene Auszüge vom Kanton, Denkmal (later); per project: Umwelt (all four topics) |
+| **Kanton Graubünden** | Grundstücke, eigene Auszüge vom Kanton, Denkmal und Archäologie (later); per project: Umwelt (Gewässerschutz, Waldabstand, Planungszonen) |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
@@ -143,7 +144,7 @@ canton offers at <https://geodienste.ch/info/services.json> (fields `publication
 | AG | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht" on geodienste.ch, "open use" on opendata.swiss for the heritage layers | no Waldabstandslinien |
 | GL | not on the portal | [OGD terms](https://geodienste.ch/pdfs/GL/planerischer_gewaesserschutz/portrayal/ktgl-ogd-geo-20260622.pdf): also commercial, cite the source | no Planungszonen |
 | ZG | `kabzg`, `BP-ZG10` | [Terms](https://zg.ch/de/planen-bauen/geoinformation/geoinformationen-nutzen/nutzungsbedingungen): also commercial, "Quelle: GIS Kanton Zug" | all four |
-| GR | `kabgr` has `AA-GR10`, but no entries in 60 days | "Freie Nutzung. Quellenangabe ist Pflicht"; full terms still to be read | no Gewässerraum |
+| GR | `kabgr` has `AA-GR10`, but no entries in 60 days | "Freie Nutzung. Quellenangabe ist Pflicht" on geodienste.ch. geo.gr.ch refused our requests, so its own terms are not read yet | no Gewässerraum |
 
 The Schwyz heritage check reads the canton's WFS (`https://map.geo.sz.ch/mapserv_proxy`, layers
 `ch.sz.a133a.kantonales_schutzinventar` and `ch.sz.a152a.archaeologische_fundstellen.flaeche`). `wfs.geo.sz.ch` only
