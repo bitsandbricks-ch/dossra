@@ -5,7 +5,8 @@
  * On the search page ("/") the field and the pills show and change the address (q, projekt, typ, quelle, jahr,
  * normen). On any other page they start empty and take you to the search page.
  *
- * ⌘K (Ctrl+K) or "/" puts the cursor in the field from anywhere.
+ * ⌘K (Ctrl+K) or "/" puts the cursor in the field from anywhere. On System and Meldungen only the field shows: the
+ * filter pills would only be in the way there.
  */
 import { Popover } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
@@ -16,9 +17,13 @@ import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
 
+/** Pages that show the search field without the filter pills. */
+const FIELD_ONLY = ['/admin', '/meldungen'];
+
 export function SearchBar() {
   const { pathname } = useLocation();
   const onSearchPage = pathname === '/';
+  const fieldOnly = FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const q = onSearchPage ? params.get('q') ?? '' : '';
@@ -70,8 +75,10 @@ export function SearchBar() {
           <kbd className="searchbar-kbd" aria-hidden>⌘K</kbd>
         </div>
       </form>
-      <FilterBar filters={filters} options={options}
-        onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
+      {!fieldOnly && (
+        <FilterBar filters={filters} options={options}
+          onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
+      )}
     </div>
   );
 }

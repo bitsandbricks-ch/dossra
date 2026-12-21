@@ -104,6 +104,13 @@ describe('shell', () => {
     expect(await screen.findByText('Nicht gefunden')).toBeInTheDocument();
   });
 
+  it('shows only the search field, no filter pills, on Meldungen', async () => {
+    mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
+    renderApp('/meldungen');
+    expect(await screen.findByRole('textbox', { name: 'Suche im Büroarchiv' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Filter' })).not.toBeInTheDocument();
+  });
+
   it('puts the cursor in the search field with ⌘K', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
     renderApp('/projekte');
