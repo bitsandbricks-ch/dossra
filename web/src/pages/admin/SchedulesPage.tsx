@@ -81,7 +81,7 @@ function TimingForm({ schedule, onDone }: { schedule: Schedule; onDone: () => vo
 
   return (
     <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <SegmentedControl value={mode} onChange={setMode} radius={0}
+      <SegmentedControl value={mode} onChange={setMode} radius={8}
         data={[{ value: 'interval', label: 'Alle … Minuten' }, { value: 'cron', label: 'Zu festen Zeiten (cron)' }]} />
       {mode === 'interval' ? (
         <NumberInput label="Minuten" min={1} value={minutes} onChange={setMinutes} allowDecimal={false} />

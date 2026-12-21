@@ -31,7 +31,7 @@ export function JobsPage() {
     <>
       <AdminTabs />
       <div className="admin-actions" style={{ justifyContent: 'space-between' }}>
-        <SegmentedControl data={FILTERS} value={status} onChange={setStatus} size="xs" radius={0} />
+        <SegmentedControl data={FILTERS} value={status} onChange={setStatus} size="xs" radius={8} />
         <button type="button" className="open-button" onClick={reload}>Aktualisieren</button>
       </div>
       <ErrorBox message={jobs.error} />
