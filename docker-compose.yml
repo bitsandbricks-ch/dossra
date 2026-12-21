@@ -1,0 +1,58 @@
+# Dossra: two containers, the server and its database.
+#
+#   cp .env.example .env    # then set the passwords
+#   docker compose up -d
+#
+# The office's files are never mounted here: Dossra reads the NAS over SMB with its own client.
+# Sources are added in the admin screen. See docs/install.md.
+
+name: dossra
+
+services:
+  dossra:
+    image: ghcr.io/bitsandbricks-ch/dossra:${DOSSRA_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${DOSSRA_PORT:-8000}:8000"
+    environment:
+      DOSSRA_DATABASE_URL: postgresql+psycopg://dossra:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/dossra
+      DOSSRA_OFFICE_NAME: ${DOSSRA_OFFICE_NAME:-Mein Büro}
+      DOSSRA_ADMIN_EMAIL: ${DOSSRA_ADMIN_EMAIL:-admin@dossra.local}
+      DOSSRA_ADMIN_PASSWORD: ${DOSSRA_ADMIN_PASSWORD:-}
+      DOSSRA_SECRET_KEY: ${DOSSRA_SECRET_KEY:-}
+      DOSSRA_SECURE_COOKIES: ${DOSSRA_SECURE_COOKIES:-false}
+      DOSSRA_OUTBOUND_ENABLED: ${DOSSRA_OUTBOUND_ENABLED:-true}
+      TZ: Europe/Zurich
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    volumes:
+      - dossra-data:/var/lib/dossra
+
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dossra
+      POSTGRES_DB: dossra
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      TZ: Europe/Zurich
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dossra -d dossra"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      # Postgres 18+ keeps its data in /var/lib/postgresql/<major>/docker, so the volume is the parent folder.
+      - db-data:/var/lib/postgresql
+
+volumes:
+  dossra-data:
+  db-data:
