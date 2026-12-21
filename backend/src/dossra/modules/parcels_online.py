@@ -22,7 +22,7 @@ import httpx
 from ..geo import geoadmin, oereb
 from ..geo.geoadmin import GeoError
 from ..search.index import fold
-from .parcels import Query, same_place
+from .parcels import Query, lv95_to_wgs84, same_place
 
 log = logging.getLogger(__name__)
 
@@ -163,6 +163,8 @@ def parcel_at(c: httpx.Client, e: float, n: float) -> dict | None:
             if not f.attributes.get("egid"):
                 continue
             b = _building(f.attributes)
+            if any(x["egid"] == b["egid"] for x in buildings):
+                continue  # the GWR answers one row per entrance (Hausnummer 7, 7a), the register keeps one per building
             if b["_e"] and b["_n"] and not inside(float(b["_e"]), float(b["_n"]), geom):
                 continue  # on the neighbouring parcel
             buildings.append(b)
@@ -183,6 +185,72 @@ def parcel_at(c: httpx.Client, e: float, n: float) -> dict | None:
     if zones:
         data["zone_text"] = zones[0].attributes.get("ch_bez_d") or zones[0].attributes.get("label")
     return data
+
+
+# --- all parcels on the visible part of the map -------------------------------------------------------------------------
+
+VIEW_MAX_M = 2000  # longest side of the map section; the map asks only when zoomed in this far
+VIEW_LIMIT = 200  # geo.admin.ch answers with at most 201 features per query
+
+
+def _all_in(c: httpx.Client, layer: str, box: tuple[float, float, float, float], *, geometry: bool = False,
+            split: bool = True) -> tuple[list[geoadmin.Feature], bool]:
+    """All features of a layer in a box, and whether some are missing. A box with more than the service returns (a
+    town centre) is asked again in four quarters."""
+    found = geoadmin.identify(c, [layer], 0, 0, envelope=box, geometry=geometry)
+    if len(found) <= VIEW_LIMIT:
+        return found, False
+    if not split:
+        return found, True
+    x1, y1, x2, y2 = box
+    xm, ym = (x1 + x2) / 2, (y1 + y2) / 2
+    quarters = [_all_in(c, layer, q, geometry=geometry, split=False)
+                for q in ((x1, y1, xm, ym), (xm, y1, x2, ym), (x1, ym, xm, y2), (xm, ym, x2, y2))]
+    return [f for part, _ in quarters for f in part], any(missing for _, missing in quarters)
+
+
+def parcels_in(box: tuple[float, float, float, float], client: httpx.Client | None = None) -> dict:
+    """Parcels with outline and main building facts in an LV95 box (xmin, ymin, xmax, ymax), for the map. Two calls
+    to geo.admin.ch per section (ten in a dense town), nothing is stored. ``truncated``: some are missing."""
+    c = client or geoadmin.client()
+    try:
+        parcels, more_parcels = _all_in(c, L_PARCEL, box, geometry=True)
+        gwr, more_buildings = _all_in(c, L_GWR, box)
+    except GeoError as exc:
+        raise LookupError_(f"Öffentliche Register nicht erreichbar ({exc}).") from exc
+    finally:
+        if client is None:
+            c.close()
+    buildings: dict[str, dict[int, dict]] = {}  # E-GRID -> EGID -> building (one row per entrance in the GWR)
+    places: dict[int, str] = {}  # BFS number -> municipality
+    for f in gwr:
+        a = f.attributes
+        if not a.get("egid"):
+            continue
+        b = _building(a)
+        if b["_bfs"] and b["_place"]:
+            places[b["_bfs"]] = b["_place"]
+        if a.get("egrid"):
+            buildings.setdefault(a["egrid"], {}).setdefault(b["egid"], b)
+    out: dict[str, dict] = {}
+    for f in parcels:
+        a, egrid = f.attributes, f.attributes.get("egris_egrid")
+        if not egrid or not f.geometry:
+            continue
+        own = list(buildings.get(egrid, {}).values())
+        number = str(a.get("number") or "")
+        # "SZ0200001372" ends with the municipality's BFS number.
+        place = places.get(_int(str(a.get("identnd") or "")[-4:]) or 0)
+        years = [b["year"] for b in own if b["year"]]
+        out[egrid] = {
+            "egrid": egrid, "number": number, "canton": a.get("ak") or "",
+            "label": f"{place} {number}" if place else f"Parzelle {number}",
+            "address": next((b["address"] for b in own if b["address"]), None), "area_m2": area(f.geometry),
+            "year": min(years) if years else None, "buildings": len(own),
+            "dwellings": sum(b["dwellings"] or 0 for b in own) or None,
+            "outline": [[lv95_to_wgs84(x, y) for x, y, *_ in ring] for ring in _rings(f.geometry)],
+        }
+    return {"items": list(out.values()), "truncated": more_parcels or more_buildings}
 
 
 # --- step 3: zone, noise level and official area from the canton's ÖREB cadastre ---------------------------------------

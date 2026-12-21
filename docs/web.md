@@ -76,13 +76,17 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   ↑ ↓ move (↓ on the last row loads more), Enter opens, Ctrl+Enter new tab, Space toggles the preview, Shift+F10 or the
   menu key opens the menu, Ctrl+Shift+C copies the NAS path, Esc closes the preview, then goes to the search field.
   Never hide the focus ring: for a bare-looking button use the `link-reset` class, not an inline `all: unset`.
+- **Back to the search** (`pages/search/lastSearch.ts`). The last search of the tab is kept in sessionStorage. "Zurück zu
+  den Treffern" on the file and folder page restores its text, filters and view.
 - **Folders** (spec boards "Idee 7" and "Idee 7b"). `/dateien` lists the sources, `/dateien/ordner/<source id>?pfad=…`
   one folder: the way down as links, the folder tree on the left, subfolders and files on the right
   (`pages/files/FolderPage.tsx`, API `/api/folders`). With `q` (kept from the results) it counts matches per file and
-  subfolder, fades the rest, and "Nur Treffer" hides it; `datei=<id>` marks the file you came from. Every file path
+  subfolder, fades the rest, and "Nur Treffer" hides it; the pill "Suche: «…» ×" names that
+  search and ends it. A search inside a file (`wort` on the file page) never reaches the folder. `datei=<id>` marks the file you came from. Every file path
   (result cards, the list, the side panel, the file page) is a row of links, one per folder
   (`pages/files/PathCrumbs.tsx`), and "Im Ordner anzeigen" sits in the side panel, the right-click menu and on the
-  file page. Searching from a folder page keeps the folder: the search page then shows a "Nur in: …" chip with
+  file page. In a folder the search field searches that folder and
+  stays there; "Als Suche zeigen" opens the results, where the search page shows a "Nur in: …" chip with
   "mit Unterordnern" (`ordner=`, `unterordner=nein`, sent to `/api/search` with the source in `quelle`). The server
   builds folders from the index filtered by NAS groups; a hidden folder answers 404 like a missing one, and its name
   and file count never show.
