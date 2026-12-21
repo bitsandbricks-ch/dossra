@@ -99,3 +99,9 @@ deep folder path. File dates (mtime) are set to the document date.
    `_Office/Finanzen` only `buero-leitung` and `administration`; `Projekte/2402_…` also `extern-partner`.
 5. Create a NAS user for Dossra with **read-only** access. To test permissions, create a few test
    users from `seed.json` in different groups and compare what Dossra shows each of them.
+
+## Privat mode demo (family NAS)
+
+`python3 demo-data/generate_privat.py` builds `out/Dossra-Privat/` (about 80 files of the invented family Muster:
+tax papers, QR bills, holiday photos from three years ago, old screenshots, an old laptop backup) and
+`out/seed-privat.json`. Dates follow today's date. How to load it: [docs/privat.md](../docs/privat.md).
