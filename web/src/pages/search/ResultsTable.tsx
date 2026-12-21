@@ -7,6 +7,7 @@ import { Fragment, type HTMLAttributes, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { documentFileUrl, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
 import { formatDate, snippetParts, trimToHit } from '../../format';
+import { PathCrumbs } from '../files/PathCrumbs';
 import { Parts } from './Parts';
 import { fileHref, stop, useResultNav, type Row } from './useResultNav';
 
@@ -143,8 +144,7 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, o
                   </div>
                 )}
                 <div className="path">
-                  {h.source ? `${h.source}/` : ''}
-                  {h.path}
+                  <PathCrumbs sourceId={h.source_id} sourceName={h.source} path={h.path} fileId={h.id} q={query} tabbable={false} />
                 </div>
               </td>
               <td>

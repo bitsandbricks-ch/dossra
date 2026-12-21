@@ -423,3 +423,18 @@ def test_grundstueck_fields_find_files_of_matching_projects(tmp_path):
     assert "gelaender" in ids(s, "es:II") and "haeuser" not in ids(s, "es:II")
     assert ids(s, "zone:K") == []
     assert ids(Searcher(index), "zone:W3") == []  # without a resolver: nothing, never everything
+
+
+def test_only_in_folder_with_or_without_subfolders(searcher):
+    """"Nur in: Ordner" (Idee 7): only files in that folder, and in its subfolders unless they are switched off."""
+    def where(folder, subfolders=True):
+        r = searcher.search("*", groups=ALL, folder=folder, subfolders=subfolders, limit=50)
+        return sorted(h.doc_id for h in r.hits)
+
+    assert where("Projekte/2503_MFH_Schoental") == ["ausfuehrung", "brandschutz", "protokoll"]
+    assert where("Projekte/2503_MFH_Schoental/07_Protokolle") == ["protokoll"]
+    assert where("Projekte/2503_MFH_Schoental", subfolders=False) == []  # no file sits directly in it
+    assert where("Projekte/_Diverses/") == where("Projekte/_Diverses")  # a trailing slash does not matter
+    assert where("_Office", subfolders=False) == ["alle"]  # NAS groups still apply: lohn is in a subfolder
+    r = searcher.search("Fassade", groups=ALL, folder="Projekte")
+    assert r.norms == []  # inside a folder there are no norms

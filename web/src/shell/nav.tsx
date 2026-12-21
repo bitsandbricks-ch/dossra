@@ -5,7 +5,7 @@
  * Start is the home page and the search moves to /suche. docs/privat.md.
  */
 import {
-  IconBell, IconBookmark, IconCalendarEvent, IconFileText, IconFolder, IconHome, IconPhoto, IconReceipt,
+  IconBell, IconBookmark, IconCalendarEvent, IconFileText, IconFolder, IconFolders, IconHome, IconPhoto, IconReceipt,
   IconSearch, IconSettings,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
@@ -37,6 +37,7 @@ const SETUP: Section = { label: 'Einrichtung', title: 'Einrichtung', href: '/ein
 
 export const SECTIONS: Section[] = [
   { label: 'Suche', title: 'Suche im Büroarchiv', href: '/', icon: <IconSearch {...icon} /> },
+  { label: 'Dateien', title: 'Dateien', href: '/dateien', icon: <IconFolders {...icon} /> },
   { label: 'Merkliste', title: 'Gespeicherte Suchen', href: '/gespeichert', icon: <IconBookmark {...icon} /> },
   { label: 'Projekte', title: 'Projekte', href: '/projekte', icon: <IconFolder {...icon} />, area: 'projects' },
   { label: 'Grundstücke', title: 'Grundstücke', href: '/grundstuecke', icon: <ParcelIcon />, area: 'parcels' },
