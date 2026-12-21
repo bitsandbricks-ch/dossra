@@ -99,6 +99,8 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .planliste tbody tr:hover { background: #fafafb; }
 .planliste tbody tr.selected { background: var(--d-waldgruen-tint); box-shadow: inset 3px 0 0 var(--d-waldgruen); }
 .planliste .doc-name { font-weight: 600; }
+.planliste tbody tr.norm-row, .planliste tbody tr.norm-row:hover { cursor: default; background: #fafbfd; }
+.planliste .norm-code { font-size: 14px; }
 .ext { font-family: var(--bnb-font-mono); font-size: 11px; font-weight: 400; color: var(--d-faint); border: 1px solid var(--d-card-line); border-radius: 4px; padding: 0 5px; margin-left: 4px; background: #fafafb; text-transform: uppercase; }
 .snippet { margin-top: 3px; color: #3f3f46; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .path { margin-top: 3px; font-family: var(--bnb-font-mono); font-size: 11px; color: var(--d-faint); word-break: break-all; }

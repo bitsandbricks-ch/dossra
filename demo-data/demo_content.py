@@ -232,7 +232,7 @@ TEST_NORMS = [
         "topics": ["Bauphysik", "Schallschutz"], "keywords": ["Trittschall", "Luftschall", "Haustechnik", "Messung"],
         "sections": [
             ("1 Geltungsbereich", "Diese Demonorm beschreibt fiktive Schallschutzanforderungen. Sie dient nur Testzwecken."),
-            ("2 Anforderungen", "Für Trittschall gilt im Demo-Beispiel ein Grenzwert von L' = 50 dB bei erhöhten Anforderungen."),
+            ("2 Anforderungen", "Für Luftschall und Trittschall gilt im Demo-Beispiel ein Grenzwert von L' = 50 dB bei erhöhten Anforderungen."),
             ("3 Haustechnik", "Geräusche aus haustechnischen Anlagen dürfen im Demo-Beispiel 28 dB(A) nicht überschreiten."),
             ("4 Nachweis", "Die Messung erfolgt nach Bezug der Wohnungen. Das Messprotokoll ist der Bauherrschaft abzugeben."),
         ],
@@ -244,7 +244,7 @@ TEST_NORMS = [
         "topics": ["Hindernisfreiheit"], "keywords": ["Schwelle", "Rampe", "Türbreite", "Rollstuhl"],
         "sections": [
             ("1 Geltungsbereich", "Fiktive Anforderungen an hindernisfreie Bauten, nur für Tests."),
-            ("2 Zugänge", "Schwellen sind im Demo-Beispiel höchstens 25 mm hoch. Rampen haben höchstens 6 % Neigung."),
+            ("2 Zugänge", "Für Rollstuhl-Nutzende gilt: Schwellen sind im Demo-Beispiel höchstens 25 mm hoch. Rampen haben höchstens 6 % Neigung."),
             ("3 Türen", "Die lichte Türbreite beträgt im Demo-Beispiel mindestens 80 cm."),
             ("4 Sanitärräume", "Ein Wendekreis von 140 cm ist im Demo-Beispiel freizuhalten."),
         ],

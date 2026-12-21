@@ -26,6 +26,8 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       DOSSRA_DATABASE_URL: postgresql+psycopg://dossra:dossra@localhost:5432/dossra
+      # Database tests (e.g. tests/test_saved_searches.py) drop and recreate the tables here.
+      DOSSRA_TEST_DATABASE_URL: postgresql+psycopg://dossra:dossra@localhost:5432/dossra
       DOSSRA_DATA_DIR: /tmp/dossra
     defaults:
       run:
@@ -78,6 +80,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+      - name: Test
+        if: steps.web.outputs.present == 'true'
+        working-directory: web
+        run: npm test -- --passWithNoTests  # main has no web tests until the search page lands
 
   docker:
     runs-on: ubuntu-24.04

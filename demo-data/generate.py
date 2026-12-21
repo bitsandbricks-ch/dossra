@@ -27,15 +27,17 @@ import random
 import shutil
 import unicodedata
 import zipfile
+import re
 import zlib
 from pathlib import Path
 
 from docx import Document
 from docx.shared import Pt
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from pptx import Presentation
+from pypdf import PdfReader
 from pptx.util import Inches, Pt as PPt
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A3, A4, landscape
@@ -55,6 +57,8 @@ PHASES = ["01_Akquise", "02_Vorprojekt", "03_Bauprojekt", "04_Bewilligung",
 
 rng = random.Random(2512)
 MANIFEST: list[dict] = []
+CURRENT: dict | None = None  # project being built; writers stamp it into each document
+SCAN_TEXT: dict[Path, str] = {}  # text rendered into image-only PDFs (what OCR should find)
 OUT: Path
 SHARE: Path
 
@@ -128,6 +132,11 @@ def staff(role_word: str) -> str:
     return C.USERS[0][0]
 
 
+def project_line() -> str | None:
+    p = CURRENT
+    return f"Projekt: {p['number']} {p['name']}, {p['address']}, {p['zip']} {p['place']}" if p else None
+
+
 def lead(p: dict) -> str:
     for name, r in C.PROJECT_ROLES[p["number"]].items():
         if r == "leitung":
@@ -173,6 +182,8 @@ def text_pdf(path: Path, title: str, meta: list[tuple[str, str]], sections: list
                             leftMargin=20 * mm, rightMargin=20 * mm, title=title,
                             author=C.OFFICE, subject=C.DEMO_NOTICE, encrypt=enc)
     flow = [Paragraph(title, STYLES["Title"]), Paragraph(C.DEMO_NOTICE, STYLES["Italic"]), Spacer(1, 6)]
+    if project_line():
+        flow += [Paragraph(project_line(), STYLES["BodyText"]), Spacer(1, 4)]
     if meta:
         t = Table([[k, v] for k, v in meta], colWidths=[45 * mm, 120 * mm])
         t.setStyle(TableStyle([("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"), ("FONTSIZE", (0, 0), (-1, -1), 9)]))
@@ -232,6 +243,8 @@ def scan_pdf(path: Path, pages: list[list[str]], stamp: str | None = None) -> No
     cv = rl_canvas.Canvas(str(path), pagesize=A4)
     cv.setAuthor("Scanner DEMO-MFP")
     cv.setTitle("Scan")
+    SCAN_TEXT[path] = "\n".join(
+        [ln for page in pages for ln in page] + [C.DEMO_NOTICE[:95]] + (["EINGEGANGEN", stamp] if stamp else []))
     for i, lines in enumerate(pages):
         img = render_scan_page(lines, stamp if i == 0 else None, seed=zlib.crc32(f"{path.name}{i}".encode()))
         buf = io.BytesIO()
@@ -289,6 +302,8 @@ def docx_file(path: Path, title: str, paras: list[str], table: list[list[str]] |
     doc.sections[0].footer.paragraphs[0].text = C.DEMO_NOTICE
     doc.add_paragraph("DEMODATEN").runs[0].bold = True
     doc.add_heading(title, level=1)
+    if project_line():
+        doc.add_paragraph(project_line())
     for para in paras:
         if para.startswith("## "):
             doc.add_heading(para[3:], level=2)
@@ -321,7 +336,7 @@ def xlsx_file(path: Path, sheets: dict[str, list[list]], title: str) -> None:
         ws["A1"].font = Font(bold=True, color="B00020")
         ws.append([title])
         ws["A2"].font = Font(bold=True, size=13)
-        ws.append([])
+        ws.append([project_line() or ""])
         for i, row in enumerate(rows):
             ws.append(row)
             if i == 0:
@@ -341,7 +356,7 @@ def pptx_file(path: Path, title: str, slides: list[tuple[str, list[str]]]) -> No
     prs.core_properties.comments = C.DEMO_NOTICE
     s = prs.slides.add_slide(prs.slide_layouts[0])
     s.shapes.title.text = title
-    s.placeholders[1].text = f"{C.OFFICE}\nDEMODATEN"
+    s.placeholders[1].text = f"{C.OFFICE}\n{project_line() or ''}\nDEMODATEN"
     for head, bullets in slides:
         s = prs.slides.add_slide(prs.slide_layouts[1])
         s.shapes.title.text = head
@@ -587,7 +602,10 @@ def build_project(p: dict) -> None:
     for i, ph in enumerate(PHASES, start=1):
         if i <= stage_max or ph in ("08_Fotos", "09_Plaene"):
             (base / ph).mkdir(parents=True, exist_ok=True)
-    pt = [p["name"], p["place"], p["number"]] + p["terms"][:3]
+    global CURRENT
+    CURRENT = p
+    pt = [p["name"], p["place"], p["number"]]
+    feat = p["terms"][:3]  # only expected where the document lists them
     L, BL = lead(p), site_manager(p)
 
     # 01 Akquise
@@ -598,14 +616,15 @@ def build_project(p: dict) -> None:
         f"Datum: {fmt(acq)}", "## Leistungen",
         *[f"- {s}" for s in p["services"]],
         "## Honorar",
+        f"Projektmerkmale: {', '.join(feat)}.",
         f"Geschätzte Baukosten: {chf(p['volume_chf'])}. Honorar pauschal {chf(fee)} exkl. MWST.",
         "Grundlage: Leistungsbeschrieb nach SIA 102 (Register-Verweis, kein Normtext). Gültigkeit 3 Monate.",
         f"Freundliche Grüsse, {L}",
     ], author=L)
-    record(f, p, "Offerte", acq, pt + ["Honorarofferte", "Honorar", "SIA 102"])
+    record(f, p, "Offerte", acq, pt + feat + ["Honorarofferte", "Honorar", "SIA 102"])
     if p["partners"]:
         f = base / "01_Akquise" / f"Zusammenarbeitsvereinbarung {p['partners'][0]}.docx"
-        docx_file(f, f"Zusammenarbeit mit {p['partners'][0]}", [
+        docx_file(f, f"Zusammenarbeitsvereinbarung mit {p['partners'][0]}", [
             f"Projekt {p['number']} {p['name']}.", f"Partner: {p['partners'][0]} (Name öffentlich, Inhalt fiktiv).",
             "Aufteilung: Entwurf und Ausführungsplanung gemeinsam, Bauleitung durch Muster Architektur.",
             "Datenablage: gemeinsamer Projektordner auf dem NAS, Zugriff für Gruppe extern.",
@@ -621,10 +640,10 @@ def build_project(p: dict) -> None:
         f = base / "02_Vorprojekt" / f"Präsentation Bauherrschaft {p['name']}.pptx"
         pptx_file(f, f"{p['name']} – Vorprojekt", [
             ("Ausgangslage", [f"{p['kind']} in {p['place']}", f"Bauherrschaft: {p['client']}", p["construction"]]),
-            ("Konzept", [f"Raumprogramm: {', '.join(rooms_for(p))}", "Ortsbauliche Einbettung", "Material: " + p["terms"][0]]),
+            ("Konzept", [f"Raumprogramm: {', '.join(rooms_for(p))}", "Ortsbauliche Einbettung", "Merkmale: " + ", ".join(feat)]),
             ("Kosten und Termine", [f"Kostenschätzung ±15 %: {chf(p['volume_chf'] * 0.94)}", f"Baustart geplant {fmt(start)}", f"Bezug geplant {fmt(end)}"]),
         ])
-        record(f, p, "Präsentation", add_days(d2, 7), pt + ["Vorprojekt", "Raumprogramm"])
+        record(f, p, "Präsentation", add_days(d2, 7), pt + feat + ["Vorprojekt", "Raumprogramm"])
         f = base / "02_Vorprojekt" / "Raumprogramm.xlsx"
         rows = [["Raum", "Anzahl", "Fläche m² (SIA 416 HNF)", "Bemerkung"]] + [[rm, rng.randint(1, 4), round(rng.uniform(8, 60), 1), ""] for rm in rooms_for(p)]
         xlsx_file(f, {"Raumprogramm": rows}, f"Raumprogramm {p['name']}")
@@ -638,14 +657,14 @@ def build_project(p: dict) -> None:
             text_pdf(f, f"Baubeschrieb {p['name']}", [
                 ("Projekt", f"{p['number']} {p['name']}"), ("Ort", f"{p['address']}, {p['zip']} {p['place']} ({p['canton']})"),
                 ("Bauherrschaft", p["client"]), ("Version", f"{ver} vom {fmt(add_days(d3, ver * 20))}")], [
-                ("Allgemein", f"{p['kind']}. {p['construction']}."),
+                ("Allgemein", f"{p['kind']}. {p['construction']}. Merkmale: {', '.join(feat)}."),
                 ("Tragwerk", f"Tragwerk gemäss Ingenieur. Massgebende Normen im Register: {', '.join(n for n in p['norms'] if n.startswith('SIA'))}."),
                 ("Fassade", f"Fassadenaufbau mit {p['terms'][0]}. Fenster Holz-Metall, 3-fach Verglasung, U-Wert 0.7 W/m²K (Demo)."),
                 ("Brandschutz", "Brandschutzkonzept nach VKF-Brandschutzrichtlinien. Treppenhaus als Fluchtweg mit Feuerwiderstand EI 30."),
                 ("Haustechnik", "Wärmeerzeugung mit Luft-Wasser-Wärmepumpe, Fussbodenheizung, Photovoltaik auf dem Dach (Demo)."),
                 ("Ausbau", "Bodenbeläge Eiche geölt in Zimmern, Feinsteinzeug in Nasszellen. Wände Abrieb 1 mm, Decken Weissputz."),
             ] + ([("Änderungen gegenüber v1", "Fensterteilung angepasst, Photovoltaik ergänzt.")] if ver == 2 else []))
-            record(f, p, "Baubeschrieb", add_days(d3, ver * 20), pt + ["Baubeschrieb", "Wärmepumpe", "Photovoltaik", "EI 30", "Brandschutzkonzept"])
+            record(f, p, "Baubeschrieb", add_days(d3, ver * 20), pt + feat + ["Baubeschrieb", "Wärmepumpe", "Photovoltaik", "EI 30", "Brandschutzkonzept"])
         f = base / "03_Bauprojekt" / f"{p['number']}_Kostenvoranschlag_+-10%.xlsx"
         xlsx_file(f, {"KV BKP": cost_rows(p, "±10 %", 1.0)}, f"Kostenvoranschlag {p['name']}")
         record(f, p, "Kosten", add_days(d3, 45), pt + ["Kostenvoranschlag", "BKP", "Sanitäranlagen"])
@@ -747,6 +766,8 @@ def build_project(p: dict) -> None:
         with f.open("w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh, delimiter=";")
             w.writerow([C.DEMO_NOTICE])
+            w.writerow([project_line()])
+            w.writerow(["RealView-Export Mängelliste (Demo)"])
             w.writerows(rows)
         record(f, p, "Mängelliste", add_days(end, -5), pt + ["RealView"] + [r[2].split()[0] for r in rows[1:4]])
         # scanned invoice and delivery note
@@ -810,7 +831,7 @@ def build_project(p: dict) -> None:
         for k in range(2):
             f = sub / f"IMG_{int(p['number']) * 10 + i * 2 + k:05d}.JPG"
             site_photo(f, p, when + dt.timedelta(minutes=k * 7), stg, i * 10 + k, gps=not (i == 2 and k == 1))
-            record(f, p, "Foto", when.date(), [p["name"], stg], edge=None if not (i == 2 and k == 1) else "no_gps")
+            record(f, p, "Foto", when.date(), [ascii_de(p["name"]), stg], edge=None if not (i == 2 and k == 1) else "no_gps")
 
     # 09 Plaene
     f = base / "09_Plaene" / f"{p['number']}_Grundriss_EG_1-100.pdf"
@@ -836,7 +857,8 @@ def build_project(p: dict) -> None:
     dr.polygon([(230, 260), (600, 120), (970, 260)], fill=(120, 80, 60))
     dr.text((30, 740), f"DEMODATEN · Visualisierung {p['name']}", fill=(176, 0, 32), font=font(28))
     img.save(f, "PNG")
-    record(f, p, "Visualisierung", d2, [p["name"]])
+    record(f, p, "Visualisierung", d2, [])  # text only in pixels
+    CURRENT = None
 
 
 # ---------------------------------------------------------------- office, norms, edge cases
@@ -1038,6 +1060,63 @@ def make_zip() -> Path:
     return z
 
 
+# ---------------------------------------------------------------- expected terms check
+
+
+def file_text(path: Path) -> tuple[str, str]:
+    """Return (text a search index can get from the file, where it comes from)."""
+    ext = path.suffix.lower()
+    try:
+        if ext == ".pdf":
+            if path in SCAN_TEXT:
+                return SCAN_TEXT[path], "ocr"
+            r = PdfReader(str(path))
+            if r.is_encrypted:
+                return "", "none"
+            return "\n".join(pg.extract_text() or "" for pg in r.pages), "text_layer"
+        if ext == ".docx":
+            doc = Document(str(path))
+            parts = [p.text for p in doc.paragraphs]
+            parts += [c.text for t in doc.tables for row in t.rows for c in row.cells]
+            for s in doc.sections:
+                parts += [p.text for p in s.header.paragraphs + s.footer.paragraphs]
+            return "\n".join(parts), "text_layer"
+        if ext == ".xlsx":
+            wb = load_workbook(str(path), read_only=True)
+            return "\n".join(str(v) for ws in wb for row in ws.iter_rows(values_only=True) for v in row if v is not None), "text_layer"
+        if ext == ".pptx":
+            prs = Presentation(str(path))
+            return "\n".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame), "text_layer"
+        if ext in (".csv", ".txt"):
+            return path.read_text(encoding="utf-8"), "text_layer"
+        if ext == ".ifc":
+            raw = path.read_text(encoding="ascii")
+            return re.sub(r"\\X2\\([0-9A-F]{4})\\X0\\", lambda m: chr(int(m.group(1), 16)), raw), "text_layer"
+        if ext in (".jpg", ".jpeg"):
+            ex = Image.open(path).getexif()
+            return " ".join(str(ex.get(t, "")) for t in (0x010E, 0x013B, 0x8298)), "exif"
+    except Exception:  # corrupt or unreadable files have no text
+        return "", "none"
+    return "", "none"
+
+
+def norm_text(s: str) -> str:
+    return unicodedata.normalize("NFC", s).casefold()
+
+
+def check_terms() -> int:
+    """Keep only expected terms that really occur in each file's extractable text."""
+    dropped = 0
+    for m in MANIFEST:
+        text, source = file_text(SHARE / m["path"])
+        hay = norm_text(text)
+        keep = [t for t in m["expected_terms"] if norm_text(t) in hay]
+        dropped += len(m["expected_terms"]) - len(keep)
+        m["expected_terms"] = keep
+        m["text_source"] = source
+    return dropped
+
+
 def main() -> None:
     global OUT, SHARE
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1058,6 +1137,8 @@ def main() -> None:
     write_seed()
     write_register()
     MANIFEST.sort(key=lambda m: m["path"])
+    dropped = check_terms()
+    print(f"expected_terms checked against file text, {dropped} terms not found and removed")
     (OUT / "manifest.json").write_text(json.dumps({"_comment": C.DEMO_NOTICE, "root": ROOT_NAME, "files": MANIFEST},
                                                   ensure_ascii=False, indent=2), encoding="utf-8")
     size = sum(f.stat().st_size for f in SHARE.rglob("*") if f.is_file())

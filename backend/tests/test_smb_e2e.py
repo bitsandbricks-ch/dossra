@@ -369,7 +369,7 @@ def test_symlink_loop_ends(nas):
 
 # --- optional: the demo share from demo-data/ -----------------------------------------------------------------------------------
 
-DEMO_SHARES = ("Dossra-Demo", "ARDE-Demo")  # folder name of the demo share, newest first
+DEMO_SHARES = ("Dossra-Demo",)  # folder name of the demo share
 
 
 def _demo_dir() -> Path | None:

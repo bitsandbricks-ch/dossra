@@ -1,5 +1,8 @@
-/** Planliste: the results as a ruled plan list. Number, document, project and phase, where in the file, date. */
-import { documentFileUrl, type SearchHit } from '../../api';
+/**
+ * The results list: matching norms from the register first, then the files. Number, document, project and phase,
+ * where in the file, date.
+ */
+import { documentFileUrl, type NormCard, type SearchHit } from '../../api';
 import { formatDate, snippetParts, trimToHit } from '../../format';
 import { Parts } from './Parts';
 
@@ -12,8 +15,10 @@ export function whereLabel(hit: SearchHit): string {
   return parts.join(' · ');
 }
 
-export function ResultsTable({ hits, offset, selectedId, onSelect }: {
+export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect }: {
   hits: SearchHit[];
+  /** Norms from the register that match the query. Register only: never norm text. */
+  norms?: NormCard[];
   offset: number;
   selectedId: string | null;
   onSelect: (hit: SearchHit) => void;
@@ -33,6 +38,7 @@ export function ResultsTable({ hits, offset, selectedId, onSelect }: {
         </tr>
       </thead>
       <tbody>
+        {norms.map((n) => <NormRow key={n.id} norm={n} />)}
         {hits.map((h, i) => (
           <tr key={h.id} className={h.id === selectedId ? 'selected' : undefined} onClick={() => onSelect(h)}
             aria-selected={h.id === selectedId}>
@@ -95,5 +101,39 @@ export function OpenButton({ hit }: { hit: Pick<SearchHit, 'id' | 'open_url'> })
     <a className="open-button" href={documentFileUrl(hit.id)} target="_blank" rel="noreferrer">
       Datei öffnen
     </a>
+  );
+}
+
+/** A norm from the register as a row in the list: number, edition, status, the office's note and the viewer link. */
+export function NormRow({ norm }: { norm: NormCard }) {
+  return (
+    <tr className="norm-row" aria-label={`${norm.code}, Ausgabe ${norm.edition ?? 'unbekannt'}`}>
+      <td className="cell-mono" style={{ color: 'var(--d-faint)' }}>Norm</td>
+      <td>
+        <div className="doc-name">
+          <span className="norm-code">{norm.code}</span> {norm.title}
+          <span className="tag" style={{ marginLeft: 6 }}>Nur Verweis</span>
+        </div>
+        {norm.office_note && <div className="snippet">{norm.office_note}</div>}
+        {!norm.verified && (
+          <div style={{ marginTop: 3, fontSize: 12, color: '#8a5700' }}>Ausgabe ungeprüft: noch nicht mit dem Katalog des Herausgebers verglichen.</div>
+        )}
+      </td>
+      <td>
+        <div>Normenregister</div>
+        <div style={{ fontSize: 12, color: 'var(--d-faint)' }}>{norm.publisher ?? ''}</div>
+      </td>
+      <td className="cell-mono">{norm.edition ? `Ausgabe ${norm.edition}` : '–'}</td>
+      <td style={{ fontSize: 12, color: norm.status === 'gültig' ? undefined : '#8a5700', fontWeight: norm.status === 'gültig' ? 400 : 600 }}>
+        {norm.status}
+      </td>
+      <td style={{ paddingTop: 13 }}>
+        {norm.viewer_url ? (
+          <a className="open-button" href={norm.viewer_url} target="_blank" rel="noreferrer">
+            {norm.publisher === 'SIA' ? 'SIA-Viewer' : 'Volltext'}
+          </a>
+        ) : null}
+      </td>
+    </tr>
   );
 }

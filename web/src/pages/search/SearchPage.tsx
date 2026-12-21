@@ -14,7 +14,7 @@ import { ApiError, overview, search, type Overview, type SearchHit, type SearchR
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { DocumentViewer } from './DocumentViewer';
 import { extensionsFor, parseTypes, TYPE_FILTERS } from './filters';
-import { NormCard } from './NormCard';
+import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { ResultsTable } from './ResultsTable';
 
 export const PAGE_SIZE = 20;
@@ -32,6 +32,7 @@ export function SearchPage() {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Keep the field in step when the address changes (back button, ⌘K).
   useEffect(() => setDraft(q), [q]);
@@ -133,9 +134,14 @@ export function SearchPage() {
                 ))}
               </Menu.Dropdown>
             </Menu>
+            {q.trim() && (
+              <button type="button" className="chip-add" onClick={() => setSaving(true)}>Suche speichern</button>
+            )}
           </span>
         </div>
       </form>
+      {/* Outside the form: the dialog has its own form, and React sends submit events up through portals. */}
+      <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt }} />
 
       {!q.trim() && <StartView onProject={(id) => update({ projekt: id })} onExample={(ex) => update({ q: ex })} />}
 
@@ -154,7 +160,7 @@ export function SearchPage() {
                 <span className="label">Suchbegriff unklar</span>
                 <div>{result.error}</div>
               </div>
-            ) : result.hits.length === 0 ? (
+            ) : result.hits.length === 0 && result.norms.length === 0 ? (
               <div className="notice">
                 <span className="label">Nicht gefunden</span>
                 <div>Nichts gefunden. Prüfe die Schreibweise{filtered ? ' oder suche im ganzen Archiv' : ''}.</div>
@@ -168,7 +174,7 @@ export function SearchPage() {
               </div>
             ) : (
               <>
-                <ResultsTable hits={result.hits} offset={result.offset} selectedId={docId} onSelect={select} />
+                <ResultsTable hits={result.hits} norms={result.offset === 0 ? result.norms : []} offset={result.offset} selectedId={docId} onSelect={select} />
                 <div className="list-foot">
                   {result.offset > 0 && (
                     <button type="button" className="open-button" onClick={() => update({ offset: String(Math.max(0, offset - PAGE_SIZE)) }, true)}>
@@ -186,19 +192,11 @@ export function SearchPage() {
             )}
           </section>
 
-          {(docId || result.norms.length > 0) && (
-          <aside className="aside">
-            {docId && (
+          {docId && (
+            <aside className="aside">
               <DocumentViewer id={docId} hit={selectedHit} query={q} page={pageNo}
                 onPage={(no) => update({ seite: String(no) }, true)} onClose={() => update({ doc: null, seite: null }, true)} />
-            )}
-            {result.norms.length > 0 && (
-              <>
-                <div className="label">Normen im Register</div>
-                {result.norms.map((n) => <NormCard key={n.id} norm={n} />)}
-              </>
-            )}
-          </aside>
+            </aside>
           )}
         </div>
       )}

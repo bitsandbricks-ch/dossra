@@ -28,7 +28,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `styles.css` | the soft look: shell, results table, info cards, chips, buttons |
 | `format.ts` | Swiss dates and numbers, snippet and query helpers |
 | `shell/` | rail (`nav.tsx`), top bar and axis labels (`Shell.tsx`), status bar, ⌘K menu, logo |
-| `pages/search/` | the search page: results table, filters, norm card, document viewer |
+| `pages/search/` | the search page: results table (norm rows first, then files), filters, document viewer |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
 
 ## Rules
