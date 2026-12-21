@@ -1,11 +1,12 @@
 import { MantineProvider } from '@mantine/core';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { theme } from '../../theme';
 import { FilePage } from './FilePage';
 import { fileHref } from './api';
 import { markTerms } from './TextPages';
+import { detectOs, openAction, toUncPath } from './openOnNas';
 
 // pdf.js needs a real browser (canvas, workers); here the viewer is a stand-in that records what the page asks.
 const calls: string[] = [];
@@ -59,7 +60,7 @@ const DETAILS = {
   path: 'Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf', folder: 'Projekte/2401_Muster/04_Ausfuehrung',
   source: { id: 's1', name: 'NAS', provider: 'smb.share' }, open_url: 'smb://nas/Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf',
   project: { id: 'p1', number: '2401', name: 'Wohnhaus Muster', phase: 'Ausführung' },
-  status: 'indexed', note: null, ocr: true, page_count: 18, indexed_at: '2026-12-21T10:00:00Z',
+  status: 'indexed', note: null, ocr: true, page_count: 18, searchable: true, indexed_at: '2026-12-21T10:00:00Z',
   preview: { kind: 'pdf', source: 'original', ready: true },
 };
 const SEARCH = {
@@ -101,7 +102,14 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** Pretend the browser runs on this system (jsdom reports neither). */
+function onPlatform(platform: string) {
+  Object.defineProperty(window.navigator, 'platform', { value: platform, configurable: true });
+}
+afterEach(() => onPlatform(''));
+
 test('shows the title block, path, project and the PDF at the hit page', async () => {
+  onPlatform('MacIntel');
   mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
   renderAt('/dateien/f1?q=holz&seite=7');
   expect(await screen.findByRole('heading', { name: 'Brandschutzkonzept.pdf' })).toBeInTheDocument();
@@ -200,6 +208,76 @@ test('DXF plans show as a drawing that can be zoomed', async () => {
   await user.click(screen.getByRole('button', { name: 'Vergrössern' }));
   expect(img.style.width).toBe('150%');
   expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
+});
+
+test('on Windows the button copies the Explorer path instead of a Finder link', async () => {
+  const user = userEvent.setup();
+  onPlatform('Win32');
+  const writeText = vi.fn(async () => undefined);
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText }, configurable: true });
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  renderAt('/dateien/f1');
+  await user.click(await screen.findByRole('button', { name: 'Pfad für Explorer kopieren' }));
+  expect(writeText).toHaveBeenCalledWith('\\\\nas\\Projekte\\2401_Muster\\04_Ausfuehrung\\Brandschutzkonzept.pdf');
+  expect(await screen.findByText(/im Explorer in die Adresszeile einfügen/)).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Im Finder öffnen' })).not.toBeInTheDocument();
+});
+
+test('the open button per system', () => {
+  expect(detectOs({ platform: 'MacIntel', userAgent: '' })).toBe('mac');
+  expect(detectOs({ platform: 'Win32', userAgent: '' })).toBe('windows');
+  expect(detectOs({ platform: '', userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', userAgentData: { platform: 'Windows' } })).toBe('windows');
+  expect(detectOs({ platform: 'iPad', userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)' })).toBe('other');
+  expect(detectOs({ platform: 'Linux x86_64', userAgent: '' })).toBe('other');
+  expect(toUncPath('smb://nas/Projekte/2401%20M%C3%BCller/a.pdf')).toBe('\\\\nas\\Projekte\\2401 Müller\\a.pdf');
+  expect(toUncPath('/Volumes/Projekte/a.pdf')).toBeNull();
+  const url = 'smb://nas/Projekte/a.pdf';
+  expect(openAction('mac', url, 'Projekte/a.pdf')).toMatchObject({ label: 'Im Finder öffnen', href: url });
+  expect(openAction('windows', url, 'Projekte/a.pdf')).toMatchObject({ label: 'Pfad für Explorer kopieren', href: null, copy: '\\\\nas\\Projekte\\a.pdf' });
+  expect(openAction('other', url, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: url });
+  expect(openAction('mac', null, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: 'Projekte/a.pdf' });
+});
+
+test('images and videos get a viewer, not the search in the file', async () => {
+  const user = userEvent.setup();
+  mockFetch({
+    '/api/files/i1': { ...DETAILS, id: 'i1', name: 'Baustelle.jpg', ext: 'jpg', ocr: false, preview: { kind: 'image', source: null, ready: true } },
+    '/api/files/v1': { ...DETAILS, id: 'v1', name: 'Rundgang.mp4', ext: 'mp4', ocr: false, preview: { kind: 'video', source: null, ready: true } },
+  });
+  renderAt('/dateien/i1?q=holz');
+  const img = await screen.findByRole('img', { name: 'Baustelle.jpg' });
+  expect(screen.queryByRole('search')).not.toBeInTheDocument();
+  expect(screen.getByText('Eingepasst')).toBeInTheDocument();
+  await user.click(img);
+  expect(img.style.width).toBe('200%');
+  await user.click(screen.getByRole('button', { name: 'Einpassen' }));
+  expect(img.style.width).toBe('');
+  cleanup();
+
+  renderAt('/dateien/v1');
+  const video = await screen.findByLabelText('Rundgang.mp4');
+  expect(video.tagName).toBe('VIDEO');
+  expect(video).toHaveAttribute('src', '/api/files/v1/preview');
+  expect(video).toHaveAttribute('controls');
+  expect(screen.queryByRole('search')).not.toBeInTheDocument();
+  expect(screen.getByText('Video')).toBeInTheDocument();
+});
+
+test('a PDF without read text shows why instead of a search that finds nothing', async () => {
+  mockFetch({
+    '/api/files/p1': { ...DETAILS, id: 'p1', status: 'pending', ocr: false, page_count: null, searchable: false },
+    '/api/files/p2': { ...DETAILS, id: 'p2', status: 'indexed', ocr: false, searchable: false },
+  });
+  renderAt('/dateien/p1?q=holz');
+  expect(await screen.findByText('Im Text noch nicht durchsucht.')).toBeInTheDocument();
+  expect(screen.queryByRole('search')).not.toBeInTheDocument();
+  expect(screen.queryByText('In dieser Datei nicht gefunden.')).not.toBeInTheDocument();
+  expect(screen.getByTestId('pdf')).toBeInTheDocument(); // the viewer stays
+  cleanup();
+
+  renderAt('/dateien/p2');
+  expect(await screen.findByText('Kein Text gefunden.')).toBeInTheDocument();
+  expect(screen.queryByRole('search')).not.toBeInTheDocument();
 });
 
 test('markTerms and fileHref', () => {

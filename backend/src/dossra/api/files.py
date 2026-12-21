@@ -13,13 +13,14 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse, Response
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from ..core import audit
 from ..core.access import may_see
 from ..core.auth import Principal
 from ..core.config import get_settings
-from ..core.models import Document, Source
+from ..core.models import DOC_INDEXED, Document, DocumentPage, Source
 from ..modules import files
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
@@ -60,6 +61,9 @@ def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
     pr = files.project_of(s, p, d)
     kind = files.preview_kind(d)
     folder = d.rel_path.rsplit("/", 1)[0] if "/" in d.rel_path else ""
+    # Search in the file only makes sense once Dossra has read some text (a scan without OCR text has none).
+    has_text = d.status == DOC_INDEXED and s.scalar(select(exists().where(
+        DocumentPage.document_id == d.id, func.length(func.trim(DocumentPage.text)) > 0)))
     return {
         "id": str(d.id), "name": d.name, "title": d.title, "ext": d.ext, "size": d.size,
         "modified": d.mtime.isoformat(), "path": d.rel_path, "folder": folder,
@@ -68,6 +72,7 @@ def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
         "project": {"id": str(pr.id), "number": pr.number, "name": pr.name, "phase": pr.phase} if pr else None,
         # Reading status: pending, processing, indexed, error, skipped; note says why (German).
         "status": d.status, "note": d.error, "ocr": d.ocr_used, "page_count": d.page_count,
+        "searchable": bool(has_text),
         "indexed_at": d.indexed_at.isoformat() if d.indexed_at else None,
         "preview": {"kind": kind, "source": files.preview_source(d) if kind == "pdf" else None, "ready": _ready(d, kind)},
     }
@@ -95,7 +100,7 @@ def search_in_file(doc_id: uuid.UUID, q: str = Query("", max_length=500), s: Ses
 @router.get("/{doc_id}/preview")
 def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
     """The file as the viewer shows it: the PDF itself, an Office file converted to PDF, an image, the IFC model
-    (drawn in 3D by the browser), or a DXF drawing as SVG."""
+    (drawn in 3D by the browser), a DXF drawing as SVG, or a video (with range requests, so the player can seek)."""
     d = _visible(s, p, doc_id)
     kind = files.preview_kind(d)
     if kind == "text":
@@ -119,6 +124,10 @@ def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
                 raise HTTPException(422, str(exc)) from exc
         return FileResponse(cached, media_type="image/svg+xml", headers={
             **_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name.rsplit(".", 1)[0] + ".svg")})
+    if kind == "video":
+        cached = files.cached_video(d) or files.cache_video(d, _read(s, d, files.DOWNLOAD_MAX_MB))
+        return FileResponse(cached, media_type=files.VIDEO_MIME[d.ext.lower()], headers={
+            **_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name)})
     data = _read(s, d, get_settings().extract_max_mb)
     if kind == "model":
         return Response(data, media_type="application/octet-stream",

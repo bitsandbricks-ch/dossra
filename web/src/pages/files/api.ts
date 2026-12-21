@@ -21,13 +21,15 @@ export interface FileDetails {
   status: string;
   /** Why a file could not be read (German), or null. */
   note: string | null;
+  /** True once Dossra has read text from the file; otherwise the search in the file is hidden. */
+  searchable: boolean;
   /** The text came from OCR (a scan). */
   ocr: boolean;
   page_count: number;
   indexed_at: string | null;
   preview: {
     /** pdf: pdf.js; model: IFC in 3D; drawing: DXF as SVG; image: as it is; text: the extracted text page by page. */
-    kind: 'pdf' | 'model' | 'drawing' | 'image' | 'text';
+    kind: 'pdf' | 'model' | 'drawing' | 'image' | 'video' | 'text';
     /** For pdf: the original file, or a PDF that LibreOffice made from a Word, Excel or PowerPoint file. */
     source: 'original' | 'converted' | null;
     /** false while a converted PDF has not been made yet (the first view takes a few seconds). */

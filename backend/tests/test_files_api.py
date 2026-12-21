@@ -69,6 +69,8 @@ def env(monkeypatch, tmp_path):
     _docx(share / "Projekte/2401_Muster/Plaene/bericht.docx", "Baubeschrieb Holzelementbau")
     _pdf(share / "_Office/lohn.pdf", ["Lohnliste"])
     _dxf(share / "Projekte/2401_Muster/Plaene/grundriss.dxf")
+    (share / "Projekte/2401_Muster/Fotos").mkdir(parents=True)
+    (share / "Projekte/2401_Muster/Fotos/baustelle.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42" + bytes(range(256)) * 40)
     (share / "Projekte/2401_Muster/Plaene/modell.ifc").write_text("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n")
 
     with session_scope() as s:
@@ -95,13 +97,14 @@ def env(monkeypatch, tmp_path):
         lohn = doc("_Office/lohn.pdf", ["leitung"], ["Lohnliste"])
         plan = doc("Projekte/2401_Muster/Plaene/grundriss.dxf", ["projekte"], ["Gruppenraum"])
         model = doc("Projekte/2401_Muster/Plaene/modell.ifc", ["projekte"], ["IfcSpace Gruppenraum"])
+        video = doc("Projekte/2401_Muster/Fotos/baustelle.mp4", ["projekte"], ["Dauer: 0:12"])
         pr = Project(number="2401", name="Wohnhaus Muster", phase="Ausführung", visibility="buero")
         s.add(pr)
         s.flush()
         s.add(ProjectFolder(project_id=pr.id, source_id=src.id, path_prefix="Projekte/2401_Muster"))
         principals = {k: principal_of(v) for k, v in people.items()}
         ctx = {"konzept": konzept.id, "bericht": bericht.id, "lohn": lohn.id, "plan": plan.id, "model": model.id,
-               "project": pr.id}
+               "video": video.id, "project": pr.id}
 
     app = create_app()
     current = {"who": "mit"}
@@ -203,3 +206,32 @@ def test_ifc_model_is_sent_for_the_3d_view(env):
     assert r.status_code == 200
     assert r.content.startswith(b"ISO-10303-21")
     assert env["as"]("admin_ohne").get(f"/api/files/{env['model']}/preview").status_code == 404
+
+
+def test_video_plays_with_range_requests(env):
+    c = env["as"]("mit")
+    assert c.get(f"/api/files/{env['video']}").json()["preview"]["kind"] == "video"
+    whole = c.get(f"/api/files/{env['video']}/preview")
+    assert whole.status_code == 200
+    assert whole.headers["content-type"] == "video/mp4"
+    assert whole.headers["accept-ranges"] == "bytes"
+    part = c.get(f"/api/files/{env['video']}/preview", headers={"Range": "bytes=100-199"})
+    assert part.status_code == 206
+    assert part.content == whole.content[100:200]
+    assert env["as"]("admin_ohne").get(f"/api/files/{env['video']}/preview").status_code == 404
+
+
+def test_searchable_only_once_text_was_read(env):
+    from sqlalchemy import update
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document, DocumentPage
+
+    c = env["as"]("mit")
+    assert c.get(f"/api/files/{env['konzept']}").json()["searchable"] is True
+    with session_scope() as s:  # a scan whose OCR read nothing
+        s.execute(update(DocumentPage).where(DocumentPage.document_id == env["konzept"]).values(text="  "))
+    assert c.get(f"/api/files/{env['konzept']}").json()["searchable"] is False
+    with session_scope() as s:  # not read yet
+        s.execute(update(Document).where(Document.id == env["bericht"]).values(status="pending"))
+    assert c.get(f"/api/files/{env['bericht']}").json()["searchable"] is False

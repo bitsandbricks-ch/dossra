@@ -9,10 +9,14 @@ Design: board "Dateiansicht mit Viewer" on the Dossra mock canvas.
 
 | Part | What it does |
 | --- | --- |
-| Header | back to the results, project and folder, file name, "Pfad kopieren" (the smb:// address, else the path), "Im Finder öffnen" (when the source has an `open_url`) |
+| Header | back to the results, project and folder, file name, "Pfad kopieren" (the smb:// address, else the path), "Im Finder öffnen" (when the source has an `open_url`); see "Opening on the NAS" below |
 | Left | a search field for this file, "2 / 6 Stellen" with up and down, the pages with hits and a snippet each, and the table of contents of the PDF |
-| Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images as they are. IFC models in 3D (see below), with a switch to the text Dossra read. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
+| Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images in a viewer (fitted, click or + to zoom). Videos (mp4, m4v, mov, webm) in the browser's player. Images and videos have no search card: the viewer gets the room. IFC models in 3D (see below), with a switch to the text Dossra read. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
 | Right | type and pages, size, the element clicked in the 3D view with its property sets, changed, read on, project phase, text layer (original or OCR), the full path, download, the project link |
+
+The search card only shows once Dossra has read text from the file (`searchable` in the details). Before that, or
+when a scan had no text for OCR to read, the card says why ("Im Text noch nicht durchsucht.", "Kein Text gefunden.",
+"Nicht durchsuchbar.") instead of a search that can only find nothing.
 
 Search inside the file runs on the server over the text Dossra read (`document_page`), so it also finds words in scans
 that only have OCR text and no text layer in the PDF. pdf.js then marks the same words in the pages. When pdf.js finds
@@ -22,9 +26,9 @@ nothing (a scan), the up and down buttons step through the pages from the server
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/files/{id}` | details, project, reading status, and `preview.kind` (`pdf`, `model`, `drawing`, `image`, `text`) |
+| `GET /api/files/{id}` | details, project, reading status, and `preview.kind` (`pdf`, `model`, `drawing`, `image`, `video`, `text`) |
 | `GET /api/files/{id}/search?q=` | `terms`, `matches`, and `pages` with `no`, `label`, `count`, `snippet` (escaped, match in `<b>`) |
-| `GET /api/files/{id}/preview` | the PDF, the converted PDF, the image, the DXF drawn as SVG, or the IFC file itself (for the 3D view), `inline`, with `Content-Security-Policy: sandbox` |
+| `GET /api/files/{id}/preview` | the PDF, the converted PDF, the image, the DXF drawn as SVG, the IFC file itself (for the 3D view), or the video (range requests, so the player can jump), `inline`, with `Content-Security-Policy: sandbox` |
 | `GET /api/files/{id}/download` | the original file as a download; written to the audit trail (`file.download`) |
 
 Rules that hold for every call: the NAS groups decide (admins do not bypass them), and a file someone may not see
@@ -43,6 +47,22 @@ fonts (same metrics as Calibri and Cambria, so page breaks stay close to Word's)
 
 Limits: preview reads files up to `DOSSRA_EXTRACT_MAX_MB` (default 200 MB); downloads up to 500 MB
 (`DOWNLOAD_MAX_MB` in `modules/files.py`). Bigger files answer with a German message to open them in the Finder.
+
+## Opening on the NAS
+
+`openOnNas.ts` picks the main button by the person's system:
+
+| System | Button | What it does |
+| --- | --- | --- |
+| macOS | "Im Finder öffnen" | opens the `smb://` link; the Finder connects to the share |
+| Windows | "Pfad für Explorer kopieren" | copies `\\nas\Projekte\...` to paste into the Explorer address bar. Browsers refuse to open network paths from a web page, so a direct link is not possible |
+| Other (Linux, iPad) | "Pfad kopieren" only | copies the `smb://` address (or the path when the source has no `open_url`) |
+
+## Videos
+
+Browsers play mp4/mov (H.264, HEVC on Macs) and webm themselves. To let the player jump without reading the whole
+file from the NAS each time, the first view copies the video to `DATA_DIR/previews/` (up to 500 MB, replaced when the
+file changes) and serves it with HTTP range requests. mkv and avi only show their details (duration, size, codec).
 
 ## IFC in 3D
 

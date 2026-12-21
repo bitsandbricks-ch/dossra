@@ -30,6 +30,8 @@
 .file-page .muted { font-size: 13px; color: var(--d-muted); }
 
 /* Left card: search in the file */
+.not-searchable { font-size: 13px; line-height: 1.5; color: var(--d-muted); background: var(--f-line-soft); border-radius: 10px; padding: 12px 14px; }
+.not-searchable b { color: #27272a; font-weight: 600; }
 .file-search { flex: 0 1 280px; min-width: 240px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .file-search form { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--d-planblau); border-radius: 8px; padding: 7px 10px; color: var(--d-planblau); }
 .file-search input { flex: 1; min-width: 0; border: 0; padding: 0; font: inherit; font-size: 15px; font-weight: 600; background: transparent; color: var(--d-ink); }
@@ -78,6 +80,14 @@
 .image-stage { flex: 1; padding: 24px; display: flex; justify-content: center; align-items: flex-start; overflow: auto; }
 .image-stage img { max-width: 100%; background: #fff; border-radius: 4px; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08), 0 8px 24px -12px rgba(24, 24, 27, 0.2); }
 .drawing-stage { justify-content: flex-start; }
+/* Images and videos: centred on the grey stage, fitted to it until zoomed in */
+.photo-stage { flex: 1; min-height: 0; padding: 24px; display: flex; justify-content: center; align-items: flex-start; overflow: auto; }
+.photo-stage.fit { align-items: center; overflow: hidden; }
+.photo-stage img, .photo-stage video { border-radius: 4px; background: #fff; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08), 0 8px 24px -12px rgba(24, 24, 27, 0.2); }
+.photo-stage img { cursor: zoom-out; max-width: none; }
+.photo-stage.fit img { cursor: zoom-in; }
+.photo-stage.fit img, .photo-stage video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.photo-stage video { background: #18181b; }
 .drawing-stage img { margin: 0 auto; }
 .text-stage { flex: 1; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 20px; overflow: auto; }
 .text-sheet { width: 100%; max-width: 640px; background: #fff; box-sizing: border-box; border-radius: 4px; padding: 36px 44px; font-size: 13px; line-height: 1.6; color: #27272a; white-space: pre-wrap; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08), 0 8px 24px -12px rgba(24, 24, 27, 0.2); }
