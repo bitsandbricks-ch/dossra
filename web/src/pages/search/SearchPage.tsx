@@ -43,6 +43,8 @@ export function SearchPage() {
   const normen = artNorms(filters);
   const withProjects = artProjects(filters);
   const sort = params.get('sort') === 'neu' ? 'neu' : null;
+  // "Trotzdem zeigen": search without the exclusion rules (System › Ausschlüsse).
+  const ausschluss = params.get('ausschluss') === 'aus' ? 'aus' : null;
   const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
   const docId = params.get('doc');
   const pageNo = params.get('seite') ? Number(params.get('seite')) : null;
@@ -92,7 +94,7 @@ export function SearchPage() {
     setFailure(null);
     search({
       q, typ: typesKey ? typesKey.split(',') : [], projekt, quelle: quelleKey ? quelleKey.split(',') : [],
-      jahr, sort, ordner, unterordner, offset: 0, limit: shownRef.current,
+      jahr, sort, ausschluss, ordner, unterordner, offset: 0, limit: shownRef.current,
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
@@ -107,13 +109,13 @@ export function SearchPage() {
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [q, typesKey, quelleKey, jahr, projekt, sort, ordner, unterordner]);
+  }, [q, typesKey, quelleKey, jahr, projekt, sort, ausschluss, ordner, unterordner]);
   useEffect(() => () => setArtCounts(null), []); // leaving the page: the Art menu shows no counts
 
   function loadMore() {
     setLoadingMore(true);
     search({
-      q, typ: extensions, projekt, quelle, jahr, sort, ordner, unterordner, offset: nextOffset, limit: PAGE_SIZE,
+      q, typ: extensions, projekt, quelle, jahr, sort, ausschluss, ordner, unterordner, offset: nextOffset, limit: PAGE_SIZE,
     })
       .then((r) => {
         setMore((m) => {
@@ -257,6 +259,10 @@ export function SearchPage() {
               </>
             )}
           </section>
+          {normen !== 'nur' && (
+            <HiddenNote hidden={result.hidden ?? 0} by={result.hidden_by ?? []} showing={ausschluss === 'aus'}
+              onShow={() => update({ ausschluss: 'aus' })} onHide={() => update({ ausschluss: null })} />
+          )}
           </div>
 
           {docId && (
@@ -268,6 +274,37 @@ export function SearchPage() {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * Under the results: how many files the exclusion rules hid (board "Idee 21"), with a button to show them anyway.
+ * While they are shown, a button to hide them again.
+ */
+export function HiddenNote({ hidden, by, showing, onShow, onHide }: {
+  hidden: number;
+  by: string[];
+  showing: boolean;
+  onShow: () => void;
+  onHide: () => void;
+}) {
+  if (showing) {
+    return (
+      <div className="hidden-note">
+        <span>Ausgeblendete Dateien werden angezeigt.</span>
+        <button type="button" className="link-button" onClick={onHide}>Wieder ausblenden</button>
+      </div>
+    );
+  }
+  if (hidden === 0) return null;
+  return (
+    <div className="hidden-note">
+      <span>
+        {formatNumber(hidden)} {hidden === 1 ? 'Datei' : 'Dateien'} durch Regeln ausgeblendet
+        {by.length > 0 && <> ({by.join(', ')})</>}
+      </span>
+      <button type="button" className="link-button" onClick={onShow}>Trotzdem zeigen</button>
+    </div>
   );
 }
 

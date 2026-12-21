@@ -158,5 +158,5 @@ def run_saved(sid: uuid.UUID, offset: int = Query(0, ge=0, le=10_000), limit: in
     x = _get(s, p, sid)
     result = search_api.search(q=x.query, projekt=x.project_id, typ=saved.extensions_for(x.types) or None, quelle=None, jahr=None,
                                ordner=None, unterordner=True,
-                               offset=offset, limit=limit, sort="relevanz", s=s, p=p)
+                               offset=offset, limit=limit, sort="relevanz", ausschluss="an", s=s, p=p)
     return {**result, "saved": _outs(s, p, [x])[0]}

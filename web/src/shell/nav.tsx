@@ -40,6 +40,7 @@ export const SECTIONS: Section[] = [
   { label: 'Dateien', title: 'Dateien', href: '/dateien', icon: <IconFolders {...icon} /> },
   { label: 'Merkliste', title: 'Gespeicherte Suchen', href: '/gespeichert', icon: <IconBookmark {...icon} /> },
   { label: 'Projekte', title: 'Projekte', href: '/projekte', icon: <IconFolder {...icon} />, area: 'projects' },
+  { label: 'Grundstücke', title: 'Grundstücke', href: '/grundstuecke', icon: <ParcelIcon />, area: 'parcels' },
   { label: 'Grundlagen', title: 'Grundlagen', href: '/grundlagen', icon: <IconFileText {...icon} />, area: 'norms', also: ['/normen'] },
   { label: 'Meldungen', title: 'Meldungen', href: '/meldungen', icon: <IconBell {...icon} />, area: 'norms' },
   SYSTEM,
@@ -80,4 +81,14 @@ export const searchPathFor = (mode: Mode | undefined): string => (mode === 'priv
 
 export function useSearchPath(): string {
   return searchPathFor(useOptionalUser()?.mode);
+}
+
+/** Grundstücke: a parcel outline (board "Idee 16"); Tabler has no matching icon. */
+function ParcelIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden>
+      <path d="M3 20l5-14 6 3 7-5v16zM8 6l6 3" />
+    </svg>
+  );
 }

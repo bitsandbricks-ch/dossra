@@ -9,7 +9,7 @@
 import { useOptionalUser } from './auth';
 
 export type ContentKey = 'text' | 'ocr' | 'photos' | 'videos' | 'plans' | 'music';
-export type AreaKey = 'projects' | 'norms' | 'questions' | 'duplicates' | 'notes' | 'feed';
+export type AreaKey = 'projects' | 'norms' | 'parcels' | 'questions' | 'duplicates' | 'notes' | 'feed';
 export type PresetKey =
   | 'architektur' | 'ingenieur' | 'it' | 'treuhand' | 'immobilien' | 'handwerk' | 'privat' | 'nur_dateisuche' | 'eigene';
 
@@ -35,7 +35,7 @@ export interface Features {
 export const DEFAULT_FEATURES: Features = {
   preset: 'architektur',
   content: { text: true, ocr: true, photos: true, videos: true, plans: true, music: false },
-  areas: { projects: true, norms: true, questions: true, duplicates: true, notes: true, feed: true },
+  areas: { projects: true, norms: true, parcels: true, questions: true, duplicates: true, notes: true, feed: true },
   labels: { project: 'Projekt', projects: 'Projekte', new_project: 'Neues Projekt' },
   setup_done: true,
 };
@@ -66,6 +66,7 @@ export function areaText(labels: Labels): (SwitchText & { key: AreaKey })[] {
   return [
     { key: 'projects', label: labels.projects, help: `${labels.project}seiten, Suche pro ${labels.project}` },
     { key: 'norms', label: 'Normen und Gesetze', help: 'Normenregister, Änderungsmeldungen, Baurecht der Kantone' },
+    { key: 'parcels', label: 'Grundstücke und Gebäude', help: 'Suche nach Adresse, Parzelle, E-GRID, EGID; keine Eigentümerdaten', pill: 'neu' },
     { key: 'questions', label: 'Fragen (KI)', help: 'Antworten aus deinen Dateien mit Quellen', pill: 'später' },
     { key: 'duplicates', label: 'Doppelte Dateien', help: 'Unter System' },
     { key: 'notes', label: 'Notizen und Markierungen', help: 'Team-Notizen an Dateien', pill: 'später' },

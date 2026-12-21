@@ -86,6 +86,7 @@ Mit einem Feld suchst du nur an einer Stelle. Nach dem Doppelpunkt kommt kein Le
 | `inhalt:` | nur im Text, nicht im Namen | `inhalt:Fassade` |
 | `typ:` | Dateityp | `typ:pdf`, `typ:xlsx`, `typ:ifc` |
 | `jahr:` | Jahr der letzten Änderung | `jahr:2023`, `jahr:2020-2023` |
+| `zone:`, `es:`, `egrid:`, `parzelle:`, `baugrundklasse:` | Dateien von Projekten, deren Grundstück passt (Reiter «Grundstück») | `zone:W3`, `es:II Lärm` |
 
 Felder lassen sich kombinieren und verneinen: `projekt:2503 ordner:Protokolle -typ:pdf`.
 Mit Klammern gilt ein Feld für mehrere Wörter: `titel:(Protokoll ODER Notiz)`.
@@ -112,6 +113,24 @@ Englische Namen gehen auch: `project:`, `title:`, `file:`, `folder:`, `text:`, `
 - Eingescannte Dokumente sind erst nach der Texterkennung (OCR) durchsuchbar. Das kann nach dem Einlesen etwas
   dauern.
 - Dateien, die du auf dem NAS nicht öffnen darfst, findest du auch in Dossra nicht.
+
+## Ausschlüsse: Dateien von der Suche ausnehmen
+
+Unter **System › Ausschlüsse** legen Admins Regeln fest, die für alle im Büro gelten. Eine Regel nennt
+
+- **was**: einen Ordner (mit allen Unterordnern, z. B. `99_Archiv/Wettbewerbe`), einen Dateinamen mit Platzhaltern
+  (`*_alt.*`, `Kopie von *`), Dateiendungen (`bak tmp`) oder eine einzelne Datei;
+- **wo**: eine Quelle oder alle;
+- **wann**: *immer* (die Dateien erscheinen nie in der Suche) oder *nur bei bestimmten Wörtern*: z. B. alte
+  Wettbewerbe nur ausblenden, wenn jemand nach «Offerte» sucht. Auch andere Wortformen zählen («Offerten»).
+
+Unter den Treffern steht, wie viele Dateien eine Regel ausgeblendet hat, mit **Trotzdem zeigen**. Admins können eine
+Datei auch direkt per Rechtsklick auf einen Treffer ausnehmen («Von der Suche ausnehmen …»); die Suchwörter sind dann
+schon eingetragen.
+
+Regeln blenden nur aus: die Dateien bleiben auf dem NAS und im Index, eine Regel wirkt sofort, und Ausschalten bringt
+die Dateien zurück. Was die NAS-Rechte verbergen, bleibt verborgen. Normen und der Ordner-Browser (Dateien) sind nicht
+betroffen. Für eine einzelne Suche reicht die Suchsprache: `Offerte -ordner:Archiv`.
 
 ---
 
@@ -149,6 +168,15 @@ the schema in `index.py` (and raise `SCHEMA_VERSION`).
 files and norms alike. Up to `MAX_PAGE_HITS` pages are collected and grouped into documents, best page first.
 Snippets come from Tantivy's highlighter on `content`; when it marks nothing (phrase, wildcard, compound or spelling
 hits) `_fallback_snippet` finds the first match itself and marks whole words in either spelling.
+
+**Exclusion rules** (`modules/exclusions.py`, stored in `app_setting` "search_exclusions"). Applied at query time:
+`Searcher.search(exclude=rules)` picks the switched-on rules that apply (always, or a rule word whose German stem is
+among the search words' stems) and adds each as a MustNot clause; files only, never norms. A rule becomes a regex on
+the raw `relpath` field (`path_key(rel_path)`: folded, lowercase, `/`), or a term set on `ext` for file types, plus
+the `source` term when the rule has a source. `matches()` runs the same regex in Python for the counts and examples
+on the System page. `hidden` counts the files the rules took out (visible ones only, after all other filters);
+`/api/search?ausschluss=aus` ignores the rules. The `relpath` field came with `SCHEMA_VERSION` 3: an older index is
+rebuilt on start.
 
 **Known limits.** Compound and leading-wildcard queries scan the term dictionary; fine for an office archive
 (the demo share answers in a few ms), watch it on very large shares. Document counts are exact up to

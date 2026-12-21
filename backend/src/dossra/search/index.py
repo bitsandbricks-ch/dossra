@@ -22,7 +22,8 @@ from ..core.access import EVERYONE
 
 log = logging.getLogger("dossra.index")
 
-SCHEMA_VERSION = 3  # 2: NFC text, exact fields folded (ä -> ae, ß -> ss, é -> e). 3: folder, folders
+SCHEMA_VERSION = 4  # 2: NFC text, exact fields folded (ä -> ae, ß -> ss, é -> e); 3: relpath for search exclusions;
+# 4: folder, folders ("Nur in" a folder, Idee 7)
 
 _UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue"})
 
@@ -36,6 +37,13 @@ def fold(text: str) -> str:
     """Spelling-neutral form for the exact fields: Ausführung and Ausfuehrung, Strasse and Straße are the same word.
     The exact analyzer then lowercases and folds the rest (ß -> ss, é -> e). Used for indexing and for queries."""
     return clean(text).translate(_UMLAUTS)
+
+
+def path_key(path: str) -> str:
+    """A file's whole path as one lowercase, folded term ("99_Archiv/Wettbewerbe/Abgabe.pdf" ->
+    "99_archiv/wettbewerbe/abgabe.pdf"), for the ``relpath`` field that search exclusion rules match with a regex
+    (modules/exclusions.py). Backslashes become slashes."""
+    return fold(path).replace("\\", "/").lower().strip("/")
 
 
 def folder_and_parents(path: str) -> list[str]:
@@ -69,6 +77,7 @@ def _schema() -> tantivy.Schema:
     sb.add_text_field("content_exact", stored=False, tokenizer_name="exact")
     sb.add_text_field("exact", stored=False, tokenizer_name="exact")  # title + name + path + content, for phrases
     sb.add_text_field("ext", stored=True, tokenizer_name="raw")
+    sb.add_text_field("relpath", stored=False, tokenizer_name="raw")  # path_key(rel_path), files only
     # A file's folder as one term, and that folder with every folder above it: "Nur in" a folder, with or without
     # its subfolders (folder browser, Idee 7).
     sb.add_text_field("folder", stored=False, tokenizer_name="raw")
@@ -95,6 +104,7 @@ class IndexDoc:
     ext: str = ""
     source: str = ""
     projects: list[str] | None = None
+    rel_path: str = ""  # files: the path in the source with the file name, for search exclusion rules
 
 
 class SearchIndex:
@@ -143,6 +153,8 @@ class SearchIndex:
         doc.add_text("content_exact", fold(content))
         doc.add_text("exact", fold("\n".join((title, name, path, content))))
         doc.add_text("ext", d.ext)
+        if d.rel_path:
+            doc.add_text("relpath", path_key(d.rel_path))
         if d.kind == "file":
             doc.add_text("folder", path)
             for f in folder_and_parents(path):

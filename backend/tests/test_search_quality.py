@@ -409,6 +409,22 @@ def test_more_places_in_the_text_rank_higher(tmp_path):
     assert all(500 <= h.score <= 1000 for h in r.hits)
 
 
+def test_grundstueck_fields_find_files_of_matching_projects(tmp_path):
+    """zone:W3, es:II … (modules/site.py): files of projects whose parcel matches; unknown values find nothing."""
+    index = SearchIndex(tmp_path / "index")
+    by_doc: dict[str, list[IndexDoc]] = {}
+    for d in CORPUS:
+        by_doc.setdefault(d.doc_id, []).append(d)
+    index.replace_many(by_doc)
+    site = {("zone", "w3"): ["2503"], ("es", "ii"): ["2104", "2503"]}
+    s = Searcher(index, site_resolver=lambda f, v: site.get((f, v.lower()), []))
+    assert set(ids(s, "zone:W3")) == {"brandschutz", "protokoll", "ausfuehrung"}
+    assert ids(s, "zone:W3 Brandschutz") == ["brandschutz"]
+    assert "gelaender" in ids(s, "es:II") and "haeuser" not in ids(s, "es:II")
+    assert ids(s, "zone:K") == []
+    assert ids(Searcher(index), "zone:W3") == []  # without a resolver: nothing, never everything
+
+
 def test_only_in_folder_with_or_without_subfolders(searcher):
     """"Nur in: Ordner" (Idee 7): only files in that folder, and in its subfolders unless they are switched off."""
     def where(folder, subfolders=True):

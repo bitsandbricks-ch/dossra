@@ -415,3 +415,12 @@ a.ov-kind:hover .ov-bar { background: var(--d-planblau-hover); }
 .ov-tree-share .ov-track { flex: 1; height: 10px; }
 .ov-tree-share .ov-bar { height: 10px; }
 .ov-tree-share .mono { font-family: var(--bnb-font-mono); font-size: 12px; color: var(--d-muted); width: 52px; text-align: right; }
+
+/* System › Ausschlüsse (board "Idee 21") */
+.exclusions tr.off td { opacity: .55; }
+.exclusions tr.off td:last-child { opacity: 1; }
+.exclusion-words { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.exclusion-words .chip { padding: 2px 10px; border-radius: 999px; font-size: 12.5px; background: #e7efe9; border: 1px solid #c4d6ca; color: #234a31; font-weight: 500; }
+.exclusion-label { font-size: 14px; font-weight: 500; margin-bottom: 6px; }
+.exclusion-preview { background: #f4f8f5; border: 1px solid var(--d-waldgruen-line, #d5e2d8); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+.exclusion-examples { margin-top: 4px; line-height: 1.6; white-space: normal; word-break: break-all; color: #3f3f46; }
