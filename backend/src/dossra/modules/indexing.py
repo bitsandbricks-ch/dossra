@@ -54,6 +54,9 @@ from .licence import indexing_allowed
 log = logging.getLogger("dossra.indexing")
 
 BATCH = 25  # files per process_pending run, written to the index with one commit
+# A file that could not be read is tried again when it changes, or after this long (a NAS read error can be
+# temporary). Not on every sync: a broken or password-protected PDF would be read again every 15 minutes.
+ERROR_RETRY = timedelta(days=1)
 HASH_BATCH = 200
 SYNC_LINES = 100  # per kind (new, changed, deleted): files named one by one in the sync job's log
 DOC_PROCESSING = "processing"
@@ -165,6 +168,7 @@ def sync_source(ctx: JobContext) -> dict:
     new = changed = removed = regrouped = 0
     listed: dict[str, list[str]] = {"Neu": [], "Geändert": [], "Gelöscht": []}
     added: list[Document] = []
+    retry_before = datetime.now(UTC) - ERROR_RETRY
     with session_scope() as s:
         src = s.get(Source, sid)
         meta = SourceMeta(s, src)
@@ -172,7 +176,7 @@ def sync_source(ctx: JobContext) -> dict:
         for i, (ref, f) in enumerate(files.items(), 1):
             if i % 500 == 0:
                 joblog.progress(i, len(files), f"{new} neu, {changed} geändert")
-            groups = f.groups if f.groups is not None else meta.groups(f.path)
+            groups = sorted(f.groups) if f.groups is not None else meta.groups(f.path)
             d = existing.get(ref)
             status = DOC_PENDING
             if d is None:
@@ -182,7 +186,8 @@ def sync_source(ctx: JobContext) -> dict:
                 added.append(d)
                 listed["Neu"].append(f.path)
                 new += 1
-            elif d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1 or d.status == DOC_ERROR:
+            elif (d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1
+                  or (d.status == DOC_ERROR and (d.indexed_at is None or d.indexed_at < retry_before))):
                 d.size, d.mtime, d.rel_path, d.name, d.ext = f.size, f.modified_at, f.path, f.name, f.ext
                 d.open_url, d.groups, d.status, d.error = f.open_url, groups, status, None
                 d.sha256 = None
@@ -198,25 +203,28 @@ def sync_source(ctx: JobContext) -> dict:
         if gone:
             s.execute(delete(Document).where(Document.id.in_(gone)))
             removed = len(gone)
-        # Files left in "processing" by a crashed worker go back to the queue.
-        s.execute(update(Document).where(Document.source_id == sid, Document.status == DOC_PROCESSING,
-                                         Document.indexed_at.is_(None) | (Document.indexed_at < datetime.now(UTC)
-                                                                          - timedelta(hours=1)))
-                  .values(status=DOC_PENDING))
+        # Files left in "processing" by a crashed worker go back to the queue. While a reading job runs, its files
+        # are "processing" on purpose (until its index commit): putting them back would read them twice.
+        if not _reading_job_running(s):
+            s.execute(update(Document).where(Document.source_id == sid, Document.status == DOC_PROCESSING)
+                      .values(status=DOC_PENDING))
         # New files are findable by name and folder at once; their text follows when they are read.
         s.flush()
         new_ids = [d.id for d in added]
         for i in range(0, len(new_ids), 500):
             push_documents(s, new_ids[i:i + 500], names_only=True)
-        _log_sync(listed, unchanged=len(files) - new - changed)
+        unchanged = len(files) - new - changed
+        _log_sync(listed, unchanged=unchanged)
         src.last_sync_at = datetime.now(UTC)
-        src.last_status = f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht"
+        src.last_status = (f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht, "
+                           f"{unchanged} unverändert")
         joblog.step("Neue Dateien zum Indexieren einplanen")
         jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}",
                      dedupe_key=jobs.ALL)
     for doc_id in gone:
         get_index().delete_document(str(doc_id))
-    return {"files": len(files), "new": new, "changed": changed, "removed": removed, "regrouped": regrouped}
+    return {"files": len(files), "new": new, "changed": changed, "unchanged": unchanged, "removed": removed,
+            "regrouped": regrouped}
 
 
 def _log_sync(listed: dict[str, list[str]], unchanged: int) -> None:
@@ -241,6 +249,12 @@ def file_line(path: str, outcome: str, detail: str | None = None, level: int = l
 
 
 # --- reading files ------------------------------------------------------------------------------------------------
+
+def _reading_job_running(s: Session) -> bool:
+    """True while an ``index.process_pending`` job runs (its lease has not run out)."""
+    return bool(s.scalar(text("SELECT 1 FROM job WHERE kind = 'index.process_pending' AND status = 'running' "
+                              "AND (lease_until IS NULL OR lease_until > now()) LIMIT 1")))
+
 
 def read_order(ext: str) -> int:
     """Which files to read first, by file type: the quick ones, so that a big archive is searchable soon and a text
@@ -381,6 +395,7 @@ def _process_safely(doc_id: uuid.UUID, meta_only: bool) -> str | None:
             d = s.get(Document, doc_id)
             if d is not None:
                 d.status, d.error = DOC_ERROR, f"{type(exc).__name__}: {exc}"[:1000]
+                d.indexed_at = datetime.now(UTC)
                 file_line(d.rel_path, "Fehler", f"{type(exc).__name__}: {exc}", logging.ERROR)
             else:
                 log.error("document %s failed: %s", doc_id, exc)
