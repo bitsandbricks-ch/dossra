@@ -37,6 +37,7 @@ from ..core.models import (
     TaxItem,
     User,
 )
+from . import features, parcels, project_types
 from .home import ensure_tax_items
 from .indexing import request_refresh
 from .norms import replacement_alerts
@@ -53,12 +54,14 @@ def _norm(s: Session, ref: str) -> Norm | None:
 
 
 def load(s: Session, data: dict[str, Any], source: Source | None) -> dict[str, int]:
-    out = {"projects": 0, "users": 0, "rules": 0, "folders": 0, "norm_links": 0, "missing_norms": 0}
+    out = {"projects": 0, "users": 0, "rules": 0, "folders": 0, "norm_links": 0, "missing_norms": 0, "parcels": 0}
     by_number: dict[str, Project] = {}
     for p in data.get("projects", []):
         x = s.scalar(select(Project).where(Project.number == str(p["number"])))
         if x is None:
-            x = Project(number=str(p["number"]), name=p["name"])
+            # The seed file may name a type; otherwise the office's preset decides (Architekturbüro -> architektur).
+            x = Project(number=str(p["number"]), name=p["name"],
+                        type=p.get("type") or project_types.type_for_preset(features.get(s)["preset"]))
             s.add(x)
             out["projects"] += 1
         for k in ("name", "phase", "status", "address", "municipality", "canton", "egrid", "description", "visibility"):
@@ -82,6 +85,8 @@ def load(s: Session, data: dict[str, Any], source: Source | None) -> dict[str, i
             elif s.get(ProjectNorm, (x.id, n.id)) is None:
                 s.add(ProjectNorm(project_id=x.id, norm_id=n.id))
                 out["norm_links"] += 1
+    # Grundstücke register (demo parcels, public data only).
+    out["parcels"] = parcels.load_demo(s, data.get("parcels", []))
     for u in data.get("users", []):
         email = u["email"].strip().lower()
         x = s.scalar(select(User).where(User.email == email))

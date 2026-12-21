@@ -14,9 +14,11 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { formatBytes, formatDate, snippetParts } from '../../format';
 import { downloadUrl, fileDetails, previewUrl, searchInFile, type FileDetails, type FileSearchResult } from './api';
+import { folderHref } from './folders';
 import { detectOs, openAction } from './openOnNas';
 import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewer';
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
+import { PathCrumbs } from './PathCrumbs';
 import { TextPages } from './TextPages';
 import { useSearchPath } from '../../shell/nav';
 import './files.css';
@@ -147,8 +149,6 @@ export function FilePage() {
   const action = openAction(detectOs(), file.open_url, file.path);
   // Images and videos are looked at, not searched: no search card, the player gets the room.
   const isMedia = kind === 'image' || kind === 'video';
-  const crumbs = [file.project ? `${file.project.number} ${file.project.name}` : file.source?.name, ...file.folder.split('/').slice(-1)]
-    .filter(Boolean).join(' › ');
   const counter = usePdfFind
     ? `${viewMatches.current} / ${viewMatches.total} ${is3d ? (viewMatches.total === 1 ? 'Element' : 'Elemente') : 'Stellen'}`
     : result ? `${hits.length ? hitIndex + 1 : 0} / ${hits.length} ${hits.length === 1 ? 'Seite' : 'Seiten'}` : '';
@@ -159,9 +159,17 @@ export function FilePage() {
       <header className="file-head">
         <Link className="back" to={q ? `${searchPath}?q=${encodeURIComponent(q)}` : searchPath}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
         <span className="sep" aria-hidden="true">|</span>
-        {crumbs && <div className="crumbs">{crumbs} ›</div>}
+        {/* The source and each folder as a link into the folder browser (board "Idee 7b"). */}
+        <div className="file-crumbs">
+          <PathCrumbs sourceId={file.source?.id} sourceName={file.source?.name} path={file.path} fileId={file.id} q={q}
+            variant="nav" withFile={false} />
+          <span className="crumb-sep" aria-hidden="true">›</span>
+        </div>
         <h1 title={file.name}>{file.name}</h1>
         <div className="grow" />
+        {file.source && (
+          <Link className="btn-outline" to={folderHref(file.source.id, file.folder, { datei: file.id, q })}>Im Ordner anzeigen</Link>
+        )}
         {action.label && !action.href ? (
           <button type="button" className="btn-solid" onClick={copyPath}>{copied ? action.copied : action.label}</button>
         ) : (
@@ -314,7 +322,9 @@ export function FilePage() {
               <div><div className="file-label">Phase</div><div className="v">{file.project?.phase || '–'}</div></div>
               <div><div className="file-label">Textebene</div><div className="v">{textLayer(file)}</div></div>
             </div>
-            <div className="info-path">{file.source ? `${file.source.name}/` : ''}{file.path}</div>
+            <div className="info-path">
+              <PathCrumbs sourceId={file.source?.id} sourceName={file.source?.name} path={file.path} fileId={file.id} q={q} />
+            </div>
           </div>
           <div className="info-actions">
             <a href={downloadUrl(file.id)}>Herunterladen</a>

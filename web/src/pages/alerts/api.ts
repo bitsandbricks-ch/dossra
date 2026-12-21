@@ -40,8 +40,33 @@ export interface Watch {
   enabled: boolean;
   last_checked: string | null;
   last_changed: string | null;
-  /** "ok (200)" or "Fehler: ConnectError". */
+  /** "ok (200)", "ok, Fassung gültig ab 01.07.2026" or "Fehler: ConnectError". */
   status: string | null;
+  /** Where the change is found: "fedlex", "eurlex", "rss" (a news feed) or "seite" (the page text). */
+  source: string;
+  /** Added by Dossra for a Grundlagen entry (weekly check). Pause it to stop it; deleting brings it back. */
+  auto: boolean;
+  /** Newest version seen: a date (Fedlex, feeds) or a consolidated CELEX number (EUR-Lex). */
+  version: string | null;
+}
+
+export const WATCH_SOURCES: Record<string, string> = {
+  fedlex: 'Fedlex',
+  eurlex: 'EUR-Lex',
+  rss: 'Newsfeed',
+  seite: 'Seite',
+};
+
+/** "gültig ab 01.07.2026", "konsolidiert 29.05.2026", "letzter Eintrag 24.11.2026", or null. */
+export function versionText(w: Pick<Watch, 'source' | 'version'>): string | null {
+  const v = w.version;
+  if (!v) return null;
+  const m = /(\d{4})-?(\d{2})-?(\d{2})$/.exec(v);
+  const day = m ? `${m[3]}.${m[2]}.${m[1]}` : v;
+  if (w.source === 'fedlex') return `gültig ab ${day}`;
+  if (w.source === 'eurlex') return `konsolidiert ${day}`;
+  if (w.source === 'rss') return `letzter Eintrag ${day}`;
+  return null;
 }
 
 export interface WatchInput {
