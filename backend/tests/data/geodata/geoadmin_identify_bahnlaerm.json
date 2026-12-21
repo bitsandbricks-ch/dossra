@@ -1,0 +1,59 @@
+{
+ "results": [
+  {
+   "layerBodId": "ch.bav.laermbelastung-eisenbahn_effektive_immissionen_tag",
+   "layerName": "Eisenbahnlärm, tats. Immission T",
+   "featureId": 709110,
+   "id": 709110,
+   "attributes": {
+    "de_es": "IV",
+    "fr_es": "IV",
+    "it_es": "IV",
+    "en_es": "IV",
+    "rm_es": null,
+    "de_pointofdetermination": "Fassadenpunkt",
+    "fr_pointofdetermination": "point en façade",
+    "it_pointofdetermination": "punto in facciata",
+    "en_pointofdetermination": "facade",
+    "rm_pointofdetermination": null,
+    "de_operation_status": "Betrieb",
+    "fr_operation_status": "exploitation",
+    "it_operation_status": "esercizio",
+    "en_operation_status": "operation area",
+    "rm_operation_status": null,
+    "floor": "0",
+    "receptor": "2.11A",
+    "lr_night": 44.5,
+    "lr_day": 57.0,
+    "label": 709110
+   }
+  },
+  {
+   "layerBodId": "ch.bav.laermbelastung-eisenbahn_effektive_immissionen_nacht",
+   "layerName": "Eisenbahnlärm, tats. Immission N",
+   "featureId": 709110,
+   "id": 709110,
+   "attributes": {
+    "de_es": "IV",
+    "fr_es": "IV",
+    "it_es": "IV",
+    "en_es": "IV",
+    "rm_es": null,
+    "de_pointofdetermination": "Fassadenpunkt",
+    "fr_pointofdetermination": "point en façade",
+    "it_pointofdetermination": "punto in facciata",
+    "en_pointofdetermination": "facade",
+    "rm_pointofdetermination": null,
+    "de_operation_status": "Betrieb",
+    "fr_operation_status": "exploitation",
+    "it_operation_status": "esercizio",
+    "en_operation_status": "operation area",
+    "rm_operation_status": null,
+    "floor": "0",
+    "receptor": "2.11A",
+    "lr_night": 44.5,
+    "label": 709110
+   }
+  }
+ ]
+}
