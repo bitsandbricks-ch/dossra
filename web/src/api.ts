@@ -221,6 +221,8 @@ export interface Overview {
   errors: number;
   last_sync: string | null;
   sources: number;
+  /** Switched-on sources whose last sync or check failed (header "NAS verbunden"). */
+  source_problems: number;
   alerts: { id: string; title: string; kind: string; created: string }[];
   projects: ProjectRef[];
 }

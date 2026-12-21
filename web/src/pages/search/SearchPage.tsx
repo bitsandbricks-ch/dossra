@@ -4,17 +4,16 @@
  *
  *   /?q=holz UND brandschutz&typ=pdf,word&projekt=<id>&jahr=2023&normen=aus&doc=<id>&seite=3
  *
- * The search field is a normal 16 px input in a card; results come as one list with matching norms
- * first; the opened document sits on the right.
+ * The search field and the filter pills are in the shell (shell/SearchBar.tsx), on every page. This page shows the
+ * results as one list with norms ranked among the files, and the opened document on the right.
  */
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
-import { ApiError, overview, search, searchOptions, type Overview, type SearchHit, type SearchOptions, type SearchResult } from '../../api';
+import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { DocumentViewer } from './DocumentViewer';
-import { FilterBar } from './FilterBar';
-import { extensionsFor, filterParams, readFilters, type Filters } from './filters';
+import { extensionsFor, readFilters } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { ResultsTable } from './ResultsTable';
 
@@ -41,7 +40,6 @@ export function SearchPage() {
   const shownRef = useRef(shown);
   shownRef.current = shown;
 
-  const [draft, setDraft] = useState(q);
   const [result, setResult] = useState<SearchResult | null>(null);
   // "Weitere Treffer laden" appends the next pages here; a new search starts over.
   const [more, setMore] = useState<SearchHit[]>([]);
@@ -50,17 +48,9 @@ export function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [options, setOptions] = useState<SearchOptions | null>(null);
   const me = useOptionalUser();
   // Files show only through NAS groups, for admins too. Without any, every search is empty: say why.
   const noGroups = me !== null && me.nas_groups.length === 0;
-
-  useEffect(() => {
-    searchOptions().then(setOptions, () => setOptions(null));
-  }, []);
-
-  // Keep the field in step when the address changes (back button, ⌘K).
-  useEffect(() => setDraft(q), [q]);
 
   /**
    * Change some address values; null removes one. A new search or filter starts at the first
@@ -126,13 +116,6 @@ export function SearchPage() {
       .finally(() => setLoadingMore(false));
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    update({ q: draft.trim() || null, doc: null, seite: null });
-  }
-
-  const changeFilters = (changes: Partial<Filters>) => update(filterParams(changes));
-
   const select = (hit: SearchHit) => update({ doc: hit.id, seite: null });
   const allHits = result ? [...result.hits, ...more] : [];
   const selectedHit = allHits.find((h) => h.id === docId) ?? null;
@@ -145,14 +128,7 @@ export function SearchPage() {
 
   return (
     <>
-      <form className="search-head" onSubmit={submit} role="search">
-        <div className="row label">
-          <label htmlFor="q">Suche im Büroarchiv</label>
-          <span>Enter sucht</span>
-        </div>
-        <input id="q" className="search-input" value={draft} onChange={(e) => setDraft(e.currentTarget.value)}
-          placeholder="Projekt, Norm oder Stichwort" autoComplete="off" spellCheck={false} autoFocus />
-        <FilterBar filters={filters} options={options} onChange={changeFilters} />
+      {(result || loading) && (
         <div className="search-meta">
           {result && (
             <span className="mono" style={{ textTransform: 'uppercase', letterSpacing: '0.04em' }} aria-live="polite">
@@ -162,21 +138,12 @@ export function SearchPage() {
             </span>
           )}
           {loading && <span className="mono">Sucht …</span>}
-          {result && <span style={{ color: '#a1a1aa' }}>|</span>}
-          <span>
-            Suchsprache: <span className="op">UND</span> <span className="op">ODER</span> <span className="op">NICHT</span>{' '}
-            <span className="op">"Phrase"</span> <span className="op">Holz*</span> <span className="op">projekt:2417</span>{' '}
-            <span className="op">typ:pdf</span>
-          </span>
           <span style={{ flex: 1 }} />
-          <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {q.trim() && (
-              <button type="button" className="chip-add" onClick={() => setSaving(true)}>Suche speichern</button>
-            )}
-          </span>
+          {q.trim() && (
+            <button type="button" className="chip-add" onClick={() => setSaving(true)}>Suche speichern</button>
+          )}
         </div>
-      </form>
-      {/* Outside the form: the dialog has its own form, and React sends submit events up through portals. */}
+      )}
       <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt }} />
 
       {!q.trim() && <StartView onProject={(id) => update({ projekt: id })} onExample={(ex) => update({ q: ex })} />}
