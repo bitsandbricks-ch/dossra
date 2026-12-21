@@ -211,7 +211,8 @@ export function SearchPage() {
     </div>
   );
   // Above the list: how many files, for which words, and the AI. The tabs count the kinds.
-  const metaRow = (
+  const hasMeta = (result?.documents ?? 0) > 0 || asked.length > 0 || (canAsk && onAll);
+  const metaRow = hasMeta && (
     <div className="search-meta result-meta">
       <span aria-live="polite">
         {loading ? 'Sucht …' : result && result.documents > 0 && (

@@ -30,11 +30,22 @@ nothing (a scan), the up and down buttons step through the pages from the server
 | `GET /api/files/{id}` | details, project, reading status, and `preview.kind` (`pdf`, `model`, `drawing`, `image`, `video`, `text`) |
 | `GET /api/files/{id}/search?q=` | `terms`, `matches`, and `pages` with `no`, `label`, `count`, `snippet` (escaped, match in `<b>`) |
 | `GET /api/files/{id}/preview` | the PDF, the converted PDF, the image, the DXF drawn as SVG, the IFC file itself (for the 3D view), or the video (range requests, so the player can jump), `inline`, with `Content-Security-Policy: sandbox` |
+| `GET /api/files/{id}/thumb` | the small picture on a result card (WebP): first page of a PDF, or the image; 404 when there is none |
 | `GET /api/files/{id}/download` | the original file as a download; written to the audit trail (`file.download`) |
 
 Rules that hold for every call: the NAS groups decide (admins do not bypass them), and a file someone may not see
 answers 404, never 403. Preview and download are read through the source with Dossra's read-only account. The
 project is only named when the person may see the project (member-only projects stay hidden).
+
+## Small pictures on result cards
+
+`GET /api/files/{id}/thumb` draws the first page of a PDF or a smaller copy of an image. It runs in its own process
+(`python -m dossra.thumbnail`, 20-second limit, two at a time), so a broken file cannot stop the server. The picture is
+cached in `DATA_DIR/previews/<id>-<mtime>-<size>.webp` until the file changes; an empty file there means it could not be
+drawn. Files over 100 MB get none.
+
+An Office file gets its picture once somebody has opened its preview. Until then, and for text files, the card shows the
+first lines of the text. 3D models, plans in DWG or DXF, and videos keep a drawn icon.
 
 ## Office preview
 

@@ -66,6 +66,8 @@ export const searchInFile = (id: string, q: string, signal?: AbortSignal) =>
 /** Extracted text of one page (existing documents API). */
 export const pageText = (id: string, no: number) => get<PageText>(`/api/documents/${encodeURIComponent(id)}/pages/${no}`);
 export const previewUrl = (id: string) => `${base(id)}/preview`;
+/** The small picture on the result card; 404 when the file has none. */
+export const thumbUrl = (id: string) => `${base(id)}/thumb`;
 export const downloadUrl = (id: string) => `${base(id)}/download`;
 
 /** Address of this page, for links from the search page: /dateien/<id>?q=holz&seite=3 */

@@ -15,6 +15,7 @@ import { NotFoundPage } from '../NotFoundPage';
 import { kindLabel, listAlerts, listWatches, type Alert, type Watch } from '../alerts/api';
 import { deleteNorm, getGrundlage, getNorm, normLabel, updateNorm, type GrundlageDetail, type NormDetail } from './api';
 import { citeHref, OwnCopy, PackTag, TextSwitch, TextTag, textLine } from './GrundlagenPage';
+import { FullText } from './FullText';
 import { NewEditionModal } from './EditionAndImport';
 import { NormForm } from './NormForm';
 import { NormStatus, RegisterNotice, UNVERIFIED_TEXT } from './NormStatus';
@@ -125,6 +126,8 @@ export function NormDetailPage() {
           <RegisterNotice text={g?.text ?? norm.text} />
 
           {g && g.id === norm.id && <SourcesCard g={g} admin={admin} onChanged={load} />}
+
+          {g && g.id === norm.id && (g.document_url || g.file_id || (g.text === 'index' && g.text_pages > 0)) && <FullText g={g} />}
 
           {g && g.id === norm.id && (
             <section className="card">

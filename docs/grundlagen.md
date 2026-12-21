@@ -76,6 +76,18 @@ Admins give an entry the office's own copy in the side panel under **Eigene Kopi
 Order when more than one is set: uploaded PDF, then NAS file or folder, then public link. "Nur Link" works the same
 for all three: the text leaves the index, the file and link stay.
 
+### Reading the full text inline
+
+The details page (`/normen/:id`) has a **Volltext** card with two views:
+
+- **Dokument**: the PDF in the file page's pdf.js viewer. Dossra shows the uploaded copy first, then the copy of the
+  public link (VKF) that the loader keeps in `DATA_DIR/grundlagen/<id>-quelle.pdf` while the text is indexed, then a
+  linked NAS file through the file preview (NAS permissions apply). "Nur Link" deletes the kept copy.
+- **Text**: the text in the index, page by page (20 at a time) with the page label to cite. Pages read from a NAS file
+  you may not open are left out and counted.
+
+Paid standards never get a downloaded copy: only the office's own upload or NAS file is shown.
+
 ### Paid standards
 
 Paid standards (numbers starting with SIA, SN, EN, ISO, DIN, VSS, or publisher SIA, SNV, ISO, DIN, CEN, VSS) get
@@ -144,6 +156,8 @@ The bundled register's Fedlex links (SR 220, 235.1, 700, 151.3) were checked aga
 | Route | What |
 | --- | --- |
 | `GET /api/grundlagen?paket=&status=&herausgeber=&zitiert=ja\|nein&q=` | Rows, plus counts per pack and per provider under the same filters. Without `status`, older editions that have a newer one are left out. |
+| `GET /api/grundlagen/{id}/dokument` | The PDF to show inline (upload, else the kept copy of the public link); 404 if none. |
+| `GET /api/grundlagen/{id}/seiten?von=&anzahl=` | The indexed text page by page; pages from NAS files you may not see are left out (`hidden`). |
 | `GET /api/grundlagen/{id}` | Side panel: source, editions, notes, alerts, citing files, whether a watch exists, full-text state and licence note. |
 | `GET/PUT /api/grundlagen-einstellungen` | `{paid_full_text}`: may paid standards be indexed from own copies (PUT: admins). |
 
