@@ -35,8 +35,8 @@ log = logging.getLogger("dossra.parcel_data")
 SECTIONS: dict[str, tuple[str, ...]] = {
     "baugesuche": ("ch.baugesuche",),
     "ausschreibungen": ("ch.ausschreibungen",),
-    "inventare": ("ch.inventare",),
-    "gefahren": ("ch.gefahren", "ch.altlasten", "ch.laerm"),
+    "inventare": ("ch.inventare", *(k for k in sites.CHECKS if k.endswith(".denkmal"))),
+    "gefahren": ("ch.gefahren", "ch.altlasten", "ch.laerm", *(k for k in sites.CHECKS if k.endswith(".umwelt"))),
     "zonen": ("ch.nutzungsplanung",),
 }
 REFRESH_AFTER = timedelta(days=30)
@@ -44,9 +44,15 @@ RETRY_AFTER = timedelta(hours=1)  # a source that did not answer
 FEED_LIMIT = 10
 
 
-def _checks_on(s: Session) -> list[str]:
+def _covers(key: str, x: Parcel) -> bool:
+    """A canton's own part ("sz.denkmal") is only for parcels in that canton."""
+    module = catalog.MODULE_OF.get(key)
+    return module is None or module.canton is None or module.canton == x.canton
+
+
+def _checks_on(s: Session, x: Parcel) -> list[str]:
     on = service.checker(s)
-    return [k for keys in SECTIONS.values() for k in keys if k in sites.CHECKS and on(k)]
+    return [k for keys in SECTIONS.values() for k in keys if k in sites.CHECKS and _covers(k, x) and on(k)]
 
 
 def _due(row: ParcelCheck | None) -> bool:
@@ -60,7 +66,7 @@ def request(s: Session, x: Parcel, *, force: bool = False, actor_id: str | None 
     if not get_settings().outbound_enabled or x.e is None or x.n is None:
         return
     rows = {r.part_key: r for r in s.scalars(select(ParcelCheck).where(ParcelCheck.parcel_id == x.id))}
-    due = [k for k in _checks_on(s) if force or _due(rows.get(k))]
+    due = [k for k in _checks_on(s, x) if force or _due(rows.get(k))]
     if due:
         jobs.enqueue(s, kind="parcel.checks", payload={"parcel_id": str(x.id), "parts": due}, dedupe_key=str(x.id),
                      actor_id=actor_id)
@@ -76,7 +82,7 @@ def check_job(ctx: JobContext, pause: sites.Pause = time.sleep) -> dict:
         if x is None:
             raise PermanentJobError("Grundstück gelöscht")
         place = sites.Place(str(x.id), x.number, x.municipality, x.e, x.n, x.canton)
-        on = _checks_on(s)
+        on = _checks_on(s, x)
     result = {}
     with sites.client() as c:
         for key in ctx.payload["parts"]:
@@ -140,7 +146,7 @@ def sections(s: Session, x: Parcel) -> list[dict]:
         parts = []
         for key in keys:
             part = catalog.PARTS.get(key)
-            if part is None:  # its reader is not part of this version
+            if part is None or not _covers(key, x):  # its reader is not part of this version, or another canton
                 continue
             d = {"key": key, "name": part.name, "source": part.source, "status": "da", "error": None, "items": [],
                  "total": 0, "scope": None, "note": None, "fetched_at": None}

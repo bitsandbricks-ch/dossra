@@ -24,9 +24,11 @@ To add a check: write ``check_<name>(client, place, pause) -> list[Entry]``, reg
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 
 import httpx
 from defusedxml import ElementTree as ET  # the answer comes from outside: no entity tricks
@@ -318,11 +320,102 @@ def check_nutzungsplanung(c: httpx.Client, place: Place, pause: Pause) -> list[E
     return out
 
 
+# --- checks of one canton (parts "<canton>.…"): they skip places in other cantons -------------------------------------
+
+# What each canton has on geodienste.ch for the Umwelt check, with terms that allow our use (docs/data-modules.md).
+# Topic -> layers. To add a canton: check its terms, then list the topics that are "Frei erhältlich" (WMS).
+WATER_ZONES = "planerischer_gewaesserschutz_v1_2_0"
+WATER_SPACE = "gewaesserraum_v1_1_0"
+FOREST_LINES = "npl_waldabstandslinien_v1_2_0"
+PLANNING_ZONES = "planungszonen_v1_1_0"
+UMWELT_TOPICS: dict[str, tuple[str, ...]] = {
+    "SZ": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
+}
+_UMWELT_KIND = {WATER_ZONES: "Gewässerschutz", WATER_SPACE: "Gewässerraum", FOREST_LINES: "Waldabstand",
+                PLANNING_ZONES: "Planungszone"}
+LEGAL_STATUS = {"inKraft": "in Kraft", "In Kraft": "in Kraft", "laufendeAenderung": "laufende Änderung"}
+
+
+def _umwelt_title(topic: str, layer: str, a: dict) -> str:
+    if topic == WATER_ZONES:
+        return a.get("Typ") or "Gewässerschutz"
+    if topic == WATER_SPACE:
+        name = "Verzicht auf Gewässerraum" if layer.startswith("verzichtsflaechen") else "Gewässerraum"
+        return f"{name}: {a['Gewaessername']}" if a.get("Gewaessername") else name
+    if topic == FOREST_LINES:
+        return a.get("Bezeichnung") or "Waldabstandslinie"
+    name = a.get("Bezeichnung_Typ") or a.get("Bemerkung") or "Planungszone"
+    return name if "planungszone" in name.lower() else f"Planungszone: {name}"
+
+
+def _swiss_date(value: str | None) -> str | None:
+    """2027-11-08 -> 08.11.2027"""
+    return ".".join(reversed(value[:10].split("-"))) if value else None
+
+
+def check_umwelt(c: httpx.Client, place: Place, pause: Pause, canton: str) -> list[Entry]:
+    """Water protection, water space (Gewässerraum), forest distance lines and planning zones at the address, from
+    the canton's data on geodienste.ch."""
+    if (place.canton or "").upper() != canton:
+        return []
+    out: dict[str, Entry] = {}
+    for topic in UMWELT_TOPICS[canton]:
+        service = topic.rsplit("_v", 1)[0]
+        for layer, a in feature_info(c, topic, ["daten"], place, pause):
+            title = _umwelt_title(topic, layer, a)
+            status = a.get("Rechtsstatus", "")
+            until = _swiss_date(a.get("Publiziert_bis"))
+            key = f"{service}:{title}"
+            out[key] = _entry(place, key, title, kind=_UMWELT_KIND[topic],
+                              summary=" · ".join(x for x in (LEGAL_STATUS.get(status, status),
+                                                             until and f"bis {until}", f"Kanton {canton}") if x),
+                              url=f"https://www.geodienste.ch/services/{service}", data={"rechtsstatus": status})
+    return list(out.values())
+
+
+# Geoportal SZ (WFS). Open data licence of the canton (5.12.2018): free, also commercial, with source.
+SZ_WFS = "https://map.geo.sz.ch/mapserv_proxy"
+SZ_INVENTORY = "ch.sz.a133a.kantonales_schutzinventar"
+SZ_ARCHAEOLOGY = "ch.sz.a152a.archaeologische_fundstellen.flaeche"
+SZ_SHEET = re.compile(r"https://data\.geo\.sz\.ch/[^\s\"'<>]+/([\w.-]+)\.pdf")
+
+
+def check_denkmal_sz(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """The canton's inventory of protected buildings (KSI) and archaeological sites within 30 m of the address."""
+    if (place.canton or "").upper() != "SZ":
+        return []
+    e, n, r = place.e, place.n, INVENTORY_RADIUS
+    params = {"ogcserver": "source for image/png", "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature",
+              "TYPENAMES": f"ms:{SZ_INVENTORY},ms:{SZ_ARCHAEOLOGY}", "COUNT": 50,
+              "BBOX": f"{e - r:.1f},{n - r:.1f},{e + r:.1f},{n + r:.1f},urn:ogc:def:crs:EPSG::2056"}
+    try:
+        answer = c.get(SZ_WFS, params=params)
+        answer.raise_for_status()
+        root = ET.fromstring(answer.content)
+    except (httpx.HTTPError, ET.ParseError) as exc:
+        raise FetchError(f"Geoportal Schwyz nicht erreichbar ({type(exc).__name__}).") from exc
+    out: list[Entry] = []
+    ms = "{http://mapserver.gis.umn.edu/mapserver}"
+    for x in root.iter(ms + SZ_INVENTORY):
+        sheet = SZ_SHEET.search(x.findtext(ms + "ksi_link") or "")
+        if sheet:
+            number = sheet.group(1)
+            out.append(_entry(place, f"ksi:{number}", f"Kantonales Schutzinventar Nr. {number}",
+                              kind="Denkmal (Kanton)", summary="Inventar geschützter Bauten, Kanton Schwyz",
+                              url=sheet.group(0), data={"nummer": number}))
+    if root.find(f".//{ms}{SZ_ARCHAEOLOGY}") is not None:
+        out.append(_entry(place, "archaeologie", "Archäologische Fundstelle", kind="Archäologie (Kanton)",
+                          summary="Gebiet mit archäologischen Fundstellen, Kanton Schwyz", url="https://map.geo.sz.ch/"))
+    return out
+
+
 CHECKS: dict[str, Check] = {
     "ch.inventare": check_inventare,
     "ch.gefahren": check_gefahren,
     "ch.altlasten": check_altlasten,
     "ch.nutzungsplanung": check_nutzungsplanung,
+    "sz.denkmal": check_denkmal_sz,
+    **{f"{kt.lower()}.umwelt": partial(check_umwelt, canton=kt) for kt in UMWELT_TOPICS},
 }
 
 # Shown under a part's result group in search.
@@ -335,6 +428,9 @@ NOTES: dict[str, str] = {
                     "BAZL über geo.admin.ch.",
     "ch.nutzungsplanung": f"{_ADDRESS} Quelle: Nutzungsplanung der Kantone über geodienste.ch. Massgebend ist der "
                           "ÖREB-Auszug.",
+    "sz.denkmal": f"{_ADDRESS} Quelle: Geoportal Kanton Schwyz.",
+    **{f"{kt.lower()}.umwelt": f"{_ADDRESS} Quelle: Kanton {kt}, geodienste.ch. Massgebend ist der ÖREB-Auszug."
+       for kt in UMWELT_TOPICS},
 }
 
 

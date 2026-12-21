@@ -8,7 +8,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 | Module | Parts (default on unless noted) |
 | --- | --- |
 | **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR); per project: Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO), Naturgefahren und Baugrund (Gefahrenkarten, Baugrundklassen), Belastete Standorte (Kantone, öV, Militär, Flugplätze), Zonen und Überlagerungen (Nutzungsplanung); Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
-| **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, Umwelt, Denkmal und Archäologie, Amtsblatt, Förderung (off) |
+| **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, eigene Auszüge vom Kanton (upload per parcel, [grundstuecke.md](grundstuecke.md)), Amtsblatt, Förderung (off); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand, Planungszonen), Denkmal und Archäologie |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
@@ -112,6 +112,28 @@ Sources: [FSDI terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi),
 [SZ Geobasisdaten](https://www.sz.ch/public/upload/assets/8203/Nutzungsbestimmungen_Geobasisdaten_Kanton.pdf),
 [SZ Amtsblatt](https://www.sz.ch/kanton/amtsblatt.html/8756-8757-10020),
 [simap API spec](https://www.simap.ch/api/specifications/simap.yaml).
+
+## Per canton: what is allowed (checked 21.12.2026)
+
+Order of work: SZ, UR, LU, OW, NW, ZH, AG, GL, ZG, GR. "Umwelt" is one check for all cantons
+(`check_umwelt` in `geodata/sites.py`): a canton joins by an entry in `UMWELT_TOPICS`. geodienste.ch lists what each
+canton offers at <https://geodienste.ch/info/services.json> (fields `publication_wms`, `opendata_terms_wms`).
+
+| Canton | Building applications | Geodata terms | Umwelt topics on geodienste.ch |
+| --- | --- | --- | --- |
+| SZ | Amtsblattportal `kabsz`, `BA-SZ05` | [Open data licence](https://geodienste.ch/pdfs/SZ/planerischer_gewaesserschutz/portrayal/Open%20Data%20Lizenz%20AFU.pdf): also commercial, cite the source | all four |
+| UR | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht"; hazard maps: commercial use only with permission. [Full terms](https://www.lisag.ch/nutzungsbestimmungen-gis-uri) still to be read | no Gewässerraum yet |
+| LU | not on the portal | [Terms](https://geoportal.lu.ch/geodaten/nutzungsbedingungen): open data also commercial, cite "© <Jahr>, rawi Kanton Luzern"; restricted data needs a permit | no Gewässerraum, no Waldabstandslinien |
+| OW, NW | `kabow` `BA-OW05`, `kabnw` `BA-NW05` | [GIS Daten AG](https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf): commercial use needs written permission, no continuous automated extraction. **Not queried** until they agree | (all four) |
+| ZH | `kabzh`, `BP-ZH01` | "Freie Nutzung"; [full terms](https://geo.zh.ch/terms-of-use) still to be read | all four |
+| AG | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht"; full terms still to be read | no Waldabstandslinien |
+| GL | not on the portal | [OGD terms](https://geodienste.ch/pdfs/GL/planerischer_gewaesserschutz/portrayal/ktgl-ogd-geo-20260622.pdf): also commercial, cite the source | no Planungszonen |
+| ZG | `kabzg`, `BP-ZG10` | [Terms](https://zg.ch/de/planen-bauen/geoinformation/geoinformationen-nutzen/nutzungsbedingungen): also commercial, "Quelle: GIS Kanton Zug" | all four |
+| GR | `kabgr` has `AA-GR10`, but no entries in 60 days | "Freie Nutzung. Quellenangabe ist Pflicht"; full terms still to be read | no Gewässerraum |
+
+The Schwyz heritage check reads the canton's WFS (`https://map.geo.sz.ch/mapserv_proxy`, layers
+`ch.sz.a133a.kantonales_schutzinventar` and `ch.sz.a152a.archaeologische_fundstellen.flaeche`). `wfs.geo.sz.ch` only
+redirects to the list of layers. The inventory gives a number and a PDF sheet, no name of the building.
 
 ## Adding a part or a canton
 
