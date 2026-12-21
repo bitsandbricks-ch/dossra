@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockFetch, renderAt } from '../../test/render';
+import { DEFAULT_FEATURES } from '../../features';
 import { sectionFor, sectionsFor, searchPathFor } from '../../shell/nav';
 import { billLine, money, StartPage } from './StartPage';
 import type { Start } from './api';
@@ -74,10 +75,11 @@ describe('privat Start page', () => {
 
 describe('privat navigation', () => {
   it('has the home sections and moves the search to /suche', () => {
-    expect(sectionsFor('privat').map((s) => s.label)).toEqual(['Start', 'Suche', 'Dateien', 'Fotos', 'Steuern', 'Fristen', 'Grundlagen', 'System']);
-    expect(sectionsFor('buero')[0].label).toBe('Suche');
-    expect(sectionFor('/steuern', 'privat').title).toBe('Steuern');
-    expect(sectionFor('/', 'privat').title).toBe('Start');
+    const privat = sectionsFor(DEFAULT_FEATURES, 'privat');
+    expect(privat.filter((s) => !s.hidden).map((s) => s.label)).toEqual(['Start', 'Suche', 'Dateien', 'Fotos', 'Steuern', 'Fristen', 'Grundlagen', 'System']);
+    expect(sectionsFor(DEFAULT_FEATURES, 'buero')[0].label).toBe('Suche');
+    expect(sectionFor('/steuern', privat).title).toBe('Steuern');
+    expect(sectionFor('/', privat).title).toBe('Start');
     expect(searchPathFor('privat')).toBe('/suche');
     expect(searchPathFor(undefined)).toBe('/');
   });

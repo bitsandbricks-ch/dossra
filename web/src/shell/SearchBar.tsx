@@ -25,7 +25,7 @@ import {
 } from './TypeAhead';
 
 /** Pages that show the search field without the filter pills. */
-const FIELD_ONLY = ['/admin', '/meldungen'];
+const FIELD_ONLY = ['/admin', '/meldungen', '/einrichtung'];
 
 export function SearchBar() {
   const { pathname } = useLocation();

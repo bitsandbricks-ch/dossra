@@ -10,6 +10,7 @@ import {
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { useOptionalUser } from '../auth';
+import type { AreaKey, Features } from '../features';
 
 export type Mode = 'buero' | 'privat';
 
@@ -22,18 +23,24 @@ export interface Section {
   adminOnly?: boolean;
   /** Shown at the bottom of the rail. */
   bottom?: boolean;
+  /** Hidden when this area is switched off under System › Funktionen. */
+  area?: AreaKey;
+  /** Not in the rail, only a title in the top bar (the setup step). */
+  hidden?: boolean;
 }
 
 const icon = { size: 20, stroke: 1.6 };
 const SYSTEM: Section = { label: 'System', title: 'System', href: '/admin', icon: <IconSettings {...icon} />, adminOnly: true, bottom: true };
+const SETUP: Section = { label: 'Einrichtung', title: 'Einrichtung', href: '/einrichtung', icon: null, adminOnly: true, hidden: true };
 
 export const SECTIONS: Section[] = [
   { label: 'Suche', title: 'Suche im Büroarchiv', href: '/', icon: <IconSearch {...icon} /> },
   { label: 'Merkliste', title: 'Gespeicherte Suchen', href: '/gespeichert', icon: <IconBookmark {...icon} /> },
-  { label: 'Projekte', title: 'Projekte', href: '/projekte', icon: <IconFolder {...icon} /> },
-  { label: 'Normen', title: 'Normenregister', href: '/normen', icon: <IconBook2 {...icon} /> },
-  { label: 'Meldungen', title: 'Meldungen', href: '/meldungen', icon: <IconBell {...icon} /> },
+  { label: 'Projekte', title: 'Projekte', href: '/projekte', icon: <IconFolder {...icon} />, area: 'projects' },
+  { label: 'Normen', title: 'Normenregister', href: '/normen', icon: <IconBook2 {...icon} />, area: 'norms' },
+  { label: 'Meldungen', title: 'Meldungen', href: '/meldungen', icon: <IconBell {...icon} />, area: 'norms' },
   SYSTEM,
+  SETUP,
 ];
 
 /** Privat mode: the mock board "Idee 18: Privat-Modus". */
@@ -46,14 +53,21 @@ export const PRIVAT_SECTIONS: Section[] = [
   { label: 'Fristen', title: 'Fristen', href: '/fristen', icon: <IconCalendarEvent {...icon} /> },
   { label: 'Grundlagen', title: 'Grundlagen', href: '/grundlagen', icon: <IconFileText {...icon} /> },
   SYSTEM,
+  SETUP,
 ];
 
-export const sectionsFor = (mode: Mode | undefined): Section[] => (mode === 'privat' ? PRIVAT_SECTIONS : SECTIONS);
+/** The sections with the office's names (Projekte -> Mandanten) and without switched-off areas; at home the
+ * privat set. */
+export function sectionsFor(features: Features, mode?: Mode): Section[] {
+  if (mode === 'privat') return PRIVAT_SECTIONS;
+  return SECTIONS.filter((s) => !s.area || features.areas[s.area]).map((s) =>
+    s.area === 'projects' ? { ...s, label: features.labels.projects, title: features.labels.projects } : s,
+  );
+}
 
 /** The section a path belongs to: "/projekte/12" -> Projekte. */
-export function sectionFor(pathname: string, mode?: Mode): Section {
-  const all = sectionsFor(mode);
-  return all.find((s) => s.href !== '/' && (pathname === s.href || pathname.startsWith(s.href + '/'))) ?? all[0];
+export function sectionFor(pathname: string, sections: Section[] = SECTIONS): Section {
+  return sections.find((s) => s.href !== '/' && (pathname === s.href || pathname.startsWith(s.href + '/'))) ?? sections[0];
 }
 
 /** Where the search page is: "/" in the office, "/suche" at home (Start is "/" there). */

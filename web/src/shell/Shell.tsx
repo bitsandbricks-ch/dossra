@@ -9,7 +9,8 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { LogoMark, Wordmark } from './Logo';
-import { sectionFor, sectionsFor } from './nav';
+import { useFeatures } from '../features';
+import { sectionFor, sectionsFor, type Section } from './nav';
 import { SearchBar } from './SearchBar';
 import { StatusBar, useOverview } from './StatusBar';
 import type { Overview } from '../api';
@@ -26,9 +27,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const { signOut } = useAuth();
   const { pathname } = useLocation();
-  const section = sectionFor(pathname, me.mode);
-  const sections = sectionsFor(me.mode).filter((s) => !s.adminOnly || isAdmin(me));
-  const railLink = (s: (typeof sections)[number]) => (
+  const features = useFeatures();
+  const all = sectionsFor(features, me.mode);
+  const section = sectionFor(pathname, all);
+  const sections = all.filter((s) => !s.hidden && (!s.adminOnly || isAdmin(me)));
+  const railLink = (s: Section) => (
     <NavLink key={s.href} to={s.href} end={s.href === '/'} className={({ isActive }) => 'rail-item' + (isActive ? ' active' : '')}>
       {s.icon}
       <span>{s.label}</span>

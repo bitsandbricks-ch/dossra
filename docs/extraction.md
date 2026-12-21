@@ -29,6 +29,7 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | `office.py` | Word (straight from the XML), Excel (openpyxl), PowerPoint (python-pptx) |
 | `image.py` | EXIF (date, camera, lens, author, description, GPS), IPTC (title, caption, keywords, place), pixel size, OCR |
 | `video.py` | Video metadata with `ffprobe`: duration, resolution, frame rate, codecs, date, camera, GPS, title tags |
+| `audio.py` | Music and audiobook tags with `ffprobe`: title, album, artist, genre, year, track, duration |
 | `ifc.py` | IFC (STEP text): names and property values, no geometry |
 | `dxf.py` | DXF plans with ezdxf: texts, attributes, dimension texts, layer names |
 | `text.py` | txt, csv, md, xml, json, html with encoding detection |
@@ -63,6 +64,7 @@ plain text, Office/IFC/DXF, PDF, images and videos (`indexing.read_order()`).
 | PowerPoint (.pptx) | `Folie 1`, ... | Text boxes, grouped shapes, tables, speaker notes. |
 | Images (.jpg, .png, .tif) | `Bildinfo`, `Bild` (or `S. n` for multi-page TIFF) | EXIF and IPTC as text ("Aufgenommen: 20.09.2025", "GPS: 47.0, 8.6", "Objektiv: ...", "Stichwörter: Holzbau, Fassade", "Ort: Schwyz", "Grösse: 4032 x 3024 Pixel"). OCR for text in the image; junk from photos is dropped. No face recognition. |
 | Videos (.mp4, .m4v, .mov, .mkv, .avi) | `Videoinfo` | Metadata only, see [Videos](#videos). No speech-to-text, no image analysis. |
+| Music, audiobooks (.mp3, .m4a, .m4b, .aac, .flac, .ogg, .opus, .wav, .aiff, .wma) | `Audioinfo` | Tags only, read at both ends like videos. Off by default: System › Funktionen › Musik und Hörbücher. |
 | IFC | `Modell` | `IfcSpace: 0.01 · Gruppenraum`, `IfcPropertySingleValue: FireRating · EI 30`, project, site, storeys, zones, materials, addresses, classifications. |
 | DXF | `Modell`, `Layout <name>` | TEXT, MTEXT, block attributes, changed dimension texts, layer names. Damaged files are repaired where ezdxf can. |
 | Text, CSV, HTML | `Text` | UTF-8, Windows-1252, UTF-16 (Excel "Unicode text"). HTML without tags. |
@@ -163,3 +165,9 @@ DOSSRA_DEMO_DIR=../demo-data/out/ARDE-Demo uv run pytest tests/test_extract_demo
    another Office format). Raise `ExtractError` with a German message for files that cannot be read.
 2. Add the extension to `SUPPORTED` in `__init__.py` and a branch in `_dispatch()`.
 3. Add tests to `tests/test_extract.py` that build a small file in the test, plus a broken one.
+
+## Switched off under System › Funktionen
+
+Each content switch (see [features.md](features.md)) decides whether a file type is read. A file whose switch is off
+is found by name and folder only, with the note "Inhalt ausgeschaltet (System › Funktionen): nur Name und Ordner
+durchsuchbar". With "Fotos" off but OCR on, images are still read for text; only the `Bildinfo` page is dropped.

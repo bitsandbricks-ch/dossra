@@ -5,6 +5,7 @@
  * `pages/projects/api.ts`, built on `get`, `post`, `put` and `del` from here. That way each page
  * owns its own code and this file stays short. The server's full contract is at /api/docs.
  */
+import type { Features } from './features';
 
 /** An answer the server refused. `status` is the HTTP status; `message` is the server's German text. */
 export class ApiError extends Error {
@@ -80,6 +81,8 @@ export interface Me {
   office: string;
   /** buero (default) or privat: Dossra at home (docs/privat.md). */
   mode?: 'buero' | 'privat';
+  /** System › Funktionen: switches, areas and labels (src/features.ts). */
+  features?: Features;
 }
 
 export const login = (email: string, password: string) => post<Me>('/api/auth/login', { email, password });
