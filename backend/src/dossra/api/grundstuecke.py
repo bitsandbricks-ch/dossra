@@ -9,13 +9,16 @@
     POST /api/grundstuecke/{id}/aktualisieren  fetch the public data again
 
 A search for one specific thing (an E-GRID, an EGID, a coordinate, an address or "Gemeinde 1234") that is not in the
-register yet is looked up online once and added (modules/parcels_online.py). Never owner data.
+register yet is looked up online once and added (modules/parcels_online.py). A parcel number that fits several
+municipalities ("877") returns them as ``online.candidates`` to choose from; only the chosen one is stored. Never owner
+data.
 """
 
 from __future__ import annotations
 
 import logging
 import uuid
+from dataclasses import replace
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -69,6 +72,27 @@ def fetch_online(s: Session, query: pc.Query) -> tuple[Parcel | None, str | None
     return pc.upsert(s, data), None
 
 
+def search_number(s: Session, query: pc.Query, f: pc.Filters, stored: set[str]) -> tuple[Parcel | None, dict]:
+    """A parcel number that the register does not settle. Returns the parcel that was fetched and stored (when the
+    municipality makes it unique, or it is a street address), and what to tell the person."""
+    if not _online_allowed(s):
+        return None, {"found": False, "note": "Online-Abfragen sind ausgeschaltet."}
+    if not query.place and len(f.gemeinde) == 1:
+        query = replace(query, place=pc.split_canton(f.gemeinde[0])[0])
+    try:
+        found, more = online.find_parcels(query, [k.upper() for k in f.kanton])
+    except online.LookupError_ as exc:
+        return None, {"found": False, "note": str(exc)}
+    hit = online.exact(query, found)
+    if hit or not found:
+        if not hit and not query.place:
+            return None, {"found": False, "note": "Online nichts gefunden."}
+        x, note = fetch_online(s, pc.Query("egrid", hit["egrid"], egrid=hit["egrid"]) if hit else query)
+        return x, {"found": x is not None, "note": note}
+    return None, {"found": False, "note": None, "more": more,
+                  "candidates": [h for h in found if h["egrid"] not in stored]}
+
+
 @router.get("")
 def search(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters),
            limit: int = Query(50, ge=1, le=pc.PAGE_MAX), offset: int = Query(0, ge=0),
@@ -77,12 +101,15 @@ def search(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters)
     out = pc.search(s, p, query, f, limit, offset)
     out["query"] = {"kind": query.kind, "text": query.text}
     out["online"] = None
-    specific = query.kind != "text" or bool(query.number) or len(query.text) >= 6
-    if q.strip() and out["total"] == 0 and offset == 0 and specific:
+    x = None
+    if offset == 0 and query.number:
+        if not pc.is_stored(query, out["items"]):
+            x, out["online"] = search_number(s, query, f, {i["egrid"] for i in out["items"]})
+    elif offset == 0 and out["total"] == 0 and (query.kind != "text" or len(query.text) >= 6):
         x, note = fetch_online(s, query)
         out["online"] = {"found": x is not None, "note": note}
-        if x is not None:
-            out.update(pc.search(s, p, pc.Query("egrid", x.egrid, egrid=x.egrid), f, limit, 0))
+    if x is not None:
+        out.update(pc.search(s, p, pc.Query("egrid", x.egrid, egrid=x.egrid), f, limit, 0))
     return out
 
 

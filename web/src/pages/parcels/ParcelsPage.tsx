@@ -19,6 +19,7 @@ import {
   readParcelFilters,
   searchParcels,
   swiss,
+  type ParcelCandidate,
   type ParcelDetail,
   type ParcelRow,
   type ParcelSearch,
@@ -61,6 +62,7 @@ export function ParcelsPage() {
   }, [key, limit]);
 
   const items = data?.items ?? [];
+  const candidates = data?.online?.candidates ?? [];
   const selectedId = params.get('sel') ?? items[0]?.id ?? null;
 
   function set(name: string, value: string | null) {
@@ -92,7 +94,7 @@ export function ParcelsPage() {
             <a className="ghost-button" href={exportUrl(q, filters)} download>Als Excel</a>
           </div>
           {error && <p className="parcels-empty">{error}</p>}
-          {!error && data && items.length === 0 && (
+          {!error && data && items.length === 0 && candidates.length === 0 && (
             <p className="parcels-empty">
               Kein Grundstück gefunden.
               {data.online?.note && <> {data.online.note}</>}
@@ -117,12 +119,51 @@ export function ParcelsPage() {
             </div>
           )}
         </section>
+        {!error && candidates.length > 0 && <Candidates items={candidates} more={data?.online?.more ?? false} />}
       </div>
       <aside className="parcels-side">
         {selectedId ? <ParcelSide id={selectedId} /> : <section className="card parcel-card muted">Kein Grundstück gewählt.</section>}
         <ModuleCard parcelId={selectedId} />
       </aside>
     </div>
+  );
+}
+
+/** Parcels with the typed number elsewhere in Switzerland. Choosing one searches its E-GRID, which stores it. */
+function Candidates({ items, more }: { items: ParcelCandidate[]; more: boolean }) {
+  return (
+    <section className="card parcels-results" aria-label="In den öffentlichen Registern">
+      <div className="parcels-head">
+        <b>In den öffentlichen Registern</b>
+        <span className="muted">noch nicht gespeichert, wähle das gesuchte Grundstück</span>
+      </div>
+      {more && (
+        <p className="parcels-online">
+          Diese Nummer gibt es in vielen Gemeinden, hier stehen die ersten {items.length}. Wähle oben einen Kanton oder
+          schreibe die Gemeinde dazu, zum Beispiel "Ingenbohl {items[0].number}".
+        </p>
+      )}
+      <table className="parcel-table">
+        <thead>
+          <tr>
+            <th>Parzelle</th>
+            <th>Kanton</th>
+            <th>E-GRID</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((x) => (
+            <tr key={x.egrid}>
+              <td className="parcel-no">
+                <Link to={`/grundstuecke?q=${x.egrid}`}>{x.municipality} {x.number}</Link>
+              </td>
+              <td>{x.canton}</td>
+              <td className="mono muted">{x.egrid}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   );
 }
 

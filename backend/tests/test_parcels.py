@@ -214,3 +214,67 @@ def test_gwr_codes_become_words():
     assert gwr.label(gwr.CATEGORY, "1020") == "Wohngebäude"
     assert gwr.label(gwr.ENERGY, "Wärmepumpe") == "Wärmepumpe"  # demo data
     assert gwr.label(gwr.ENERGY, "1") is None and gwr.label(gwr.ENERGY, None) is None
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("877", (None, "877", None)),
+    ("877 SZ", (None, "877", "SZ")),
+    ("Küssnacht SZ 877", ("Küssnacht", "877", "SZ")),
+    ("Parzelle 877 Ingenbohl", ("Ingenbohl", "877", None)),
+    ("Ingenbohl GB 877", ("Ingenbohl", "877", None)),
+    ("Zürich AU877", ("Zürich", "AU877", None)),
+])
+def test_parse_parcel_number(text, expected):
+    q = pc.parse_query(text)
+    assert (q.place, q.number, q.canton) == expected
+
+
+def test_same_place():
+    assert pc.same_place("Küssnacht (SZ)", "kuessnacht") and pc.same_place("Biel/Bienne", "Biel")
+    assert not pc.same_place("Fraubrunnen", "Brunnen") and not pc.same_place(None, None)
+
+
+def _hits(*labels: str) -> dict:
+    return {"results": [{"attrs": {"label": x, "y": 2688740.5, "x": 1205463.8, "origin": "parcel"}} for x in labels]}
+
+
+# Labels as geo.admin.ch sends them (recorded 2026-12-21); Liechtenstein has no E-GRID.
+NUMBER_877 = _hits("<b>Birmenstorf AG</b> 877 (CH 2983 7376 9556)", "<b>Ingenbohl SZ</b> 877 (CH 4140 2322 7702)",
+                   "<b>Lausanne VD</b> DP 877 (CH 6534 8308 4582)", "<b>Basel BS</b> 8771 (CH 4989 7012 6773)",
+                   "<b>Vaduz</b> 877 ()")
+
+
+def test_find_parcels_returns_every_canton_and_only_the_exact_number():
+    calls: list[str] = []
+    with httpx.Client(transport=_transport({"SearchServer": NUMBER_877}, calls)) as c:
+        found, more = online.find_parcels(pc.parse_query("Parzelle 877"), client=c)
+        assert [(x["canton"], x["egrid"]) for x in found] == [("AG", "CH298373769556"), ("SZ", "CH414023227702")]
+        assert not more and len(calls) == 1
+        assert "searchText=877&" in calls[0] and "origins=parcel" in calls[0]  # "Parzelle" would match addresses
+        only_sz, _ = online.find_parcels(pc.parse_query("877"), ["SZ"], client=c)
+        assert [x["municipality"] for x in only_sz] == ["Ingenbohl"] and "searchText=877+SZ" in calls[1]
+
+
+def test_exact_needs_the_municipality():
+    found = [{"municipality": "Ingenbohl", "egrid": "A"}, {"municipality": "Fraubrunnen", "egrid": "B"}]
+    assert online.exact(pc.parse_query("Ingenbohl 877"), found)["egrid"] == "A"
+    assert online.exact(pc.parse_query("877"), found) is None
+    assert online.exact(pc.parse_query("Brunnen 877"), found) is None
+    assert online.exact(pc.parse_query("Ingenbohl 877"), [*found, found[0]]) is None  # same number twice: choose
+
+
+def test_address_fallback_ignores_fuzzy_hits():
+    routes = {"SearchServer": _hits("Chamm 877.1 <b>8877 Murg</b>")}
+    with httpx.Client(transport=_transport(routes, [])) as c:
+        assert online.locate(c, pc.parse_query("Basel 877")) is None
+        assert online.locate(c, pc.parse_query("Chamm 877")) == (2688740.5, 1205463.8)
+
+
+def test_municipality_is_todays():
+    old = {"properties": {"gemname": "Birgisch", "is_current_jahr": False}}
+    now = {"properties": {"gemname": "Naters", "is_current_jahr": True}}
+    routes = {**ROUTES, "layers=all%3Ach.bfs": {"results": []},
+              "layers=all%3Ach.swisstopo.swissboundaries3d": {"results": [old, now]}}
+    routes.pop("layers=all%3Ach.bfs.gebaeude_wohnungs_register")
+    with httpx.Client(transport=_transport(routes, [])) as c:
+        assert online.parcel_at(c, 2687420, 1220315)["municipality"] == "Naters"

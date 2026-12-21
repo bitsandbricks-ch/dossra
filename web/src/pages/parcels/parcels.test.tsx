@@ -108,6 +108,23 @@ describe('Grundstücke', () => {
     expect(screen.getByTestId('where').textContent).toContain('sel=b');
   });
 
+  it('offers parcels with the same number in other cantons', async () => {
+    const candidates = [
+      { egrid: 'CH298373769556', canton: 'AG', municipality: 'Birmenstorf', number: '877' },
+      { egrid: 'CH414023227702', canton: 'SZ', municipality: 'Ingenbohl', number: '877' },
+    ];
+    routes['GET /api/grundstuecke'] = () => ({
+      total: 0, items: [], query: { kind: 'text', text: '877' }, online: { found: false, note: null, candidates, more: true },
+    });
+    show('/grundstuecke?q=877');
+    const card = await screen.findByRole('region', { name: 'In den öffentlichen Registern' });
+    expect(within(card).getByText('Birmenstorf 877')).toBeInTheDocument();
+    expect(within(card).getByText(/Wähle oben einen Kanton/)).toBeInTheDocument();
+    expect(screen.queryByText(/Kein Grundstück gefunden/)).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('link', { name: 'Ingenbohl 877' }));
+    expect(screen.getByTestId('where').textContent).toBe('/grundstuecke?q=CH414023227702');
+  });
+
   it('passes the search and filters to the server and the Excel link', async () => {
     show('/grundstuecke?q=Lindenstrasse&kanton=ZG,SZ&zone=W2,W3&flaeche=800-2000');
     await screen.findByText('2 Grundstücke');

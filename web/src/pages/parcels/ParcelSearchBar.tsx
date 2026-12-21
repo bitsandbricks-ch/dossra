@@ -64,13 +64,14 @@ export function ParcelSearchBar() {
       </form>
       <div className="filter-bar" role="group" aria-label="Filter">
         <Pill name="Kanton" value={filters.kanton.join(', ') || null} onClear={() => change({ kanton: [] })} keepOpen>
-          {(options?.cantons ?? []).map((c) => (
-            <Menu.Item key={c.value} onClick={() => change({ kanton: toggle(filters.kanton, c.value) })}
-              rightSection={filters.kanton.includes(c.value) ? '✓' : <span className="count">{c.count}</span>}>
-              {c.value}
-            </Menu.Item>
-          ))}
-          {!options?.cantons.length && <Menu.Label>Noch keine Grundstücke</Menu.Label>}
+          <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+            {(options?.cantons ?? []).map((c) => (
+              <Menu.Item key={c.value} onClick={() => change({ kanton: toggle(filters.kanton, c.value) })}
+                rightSection={filters.kanton.includes(c.value) ? '✓' : c.count > 0 && <span className="count">{c.count}</span>}>
+                {c.value}
+              </Menu.Item>
+            ))}
+          </div>
         </Pill>
         <Pill name="Gemeinde" value={summary(filters.gemeinde)} onClear={() => change({ gemeinde: [] })} keepOpen>
           <div style={{ maxHeight: 300, overflowY: 'auto' }}>
@@ -207,7 +208,7 @@ function SearchHelp() {
           <dt><span className="op">Lindenstrasse 12 Oberägeri</span></dt>
           <dd>Adresse, auch nur Strasse oder Gemeinde.</dd>
           <dt><span className="op">Oberägeri 1234</span></dt>
-          <dd>Parzelle: Gemeinde und Nummer.</dd>
+          <dd>Parzelle: Gemeinde und Nummer. Nur die Nummer sucht in der ganzen Schweiz, "877 SZ" in einem Kanton.</dd>
           <dt><span className="op">CH607465170666</span></dt>
           <dd>E-GRID (eidg. Grundstücksnummer).</dd>
           <dt><span className="op">EGID 190123456</span></dt>

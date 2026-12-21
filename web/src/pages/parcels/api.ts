@@ -36,12 +36,23 @@ export interface ParcelRow {
   project: ParcelProject | null;
 }
 
+/** A parcel in the public registers that is not stored yet. */
+export interface ParcelCandidate {
+  egrid: string;
+  canton: string;
+  municipality: string;
+  number: string;
+}
+
 export interface ParcelSearch {
   total: number;
   items: ParcelRow[];
   query: { kind: 'egrid' | 'egid' | 'coord' | 'text'; text: string };
-  /** Set when nothing was in the register and the server looked online. */
-  online: { found: boolean; note: string | null } | null;
+  /**
+   * Set when the server looked online. `candidates`: a parcel number that fits several municipalities; `more`: there
+   * are more than geo.admin.ch lists at once.
+   */
+  online: { found: boolean; note: string | null; candidates?: ParcelCandidate[]; more?: boolean } | null;
 }
 
 export interface Building {
