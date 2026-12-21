@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from ..core.access import EVERYONE
 from ..core.auth import Principal
 from ..core.models import Document, Parcel, ParcelBuilding, Project, ProjectFolder
+from ..geo import gwr
 from ..search.index import fold
 from . import projects as proj
 
@@ -331,7 +332,8 @@ def detail(s: Session, p: Principal, x: Parcel) -> dict:
         "bfs_nr": x.bfs_nr, "zone_text": x.zone_text, "noise_level": x.noise_level, "oereb_note": x.oereb_note,
         "source": x.source, "fetched_at": x.fetched_at.isoformat() if x.fetched_at else None,
         "buildings": [{"egid": b.egid, "address": b.address, "year": b.year, "dwellings": b.dwellings,
-                       "category": b.category, "heating": b.heating} for b in buildings],
+                       "category": gwr.label(gwr.CATEGORY, b.category), "heating": gwr.label(gwr.ENERGY, b.heating)}
+                      for b in buildings],
         "projects": [{"id": str(y.id), "number": y.number, "name": y.name, "status": y.status} for y in projects],
         "grundbuch": {
             "blatt": f"{x.municipality} GB {x.number}",
@@ -381,6 +383,20 @@ def upsert(s: Session, data: dict[str, Any], fetched_at: datetime | None = None)
                 s.delete(y)
         s.flush()
     return x
+
+
+def add_register(s: Session, p: Principal, items: list[dict]) -> list[dict]:
+    """Add what the register knows (id, zone, our project) to parcels just read for the map (parcels_online)."""
+    egrids = [x["egrid"] for x in items]
+    known = {x.egrid: x for x in s.scalars(select(Parcel).where(Parcel.egrid.in_(egrids)))}
+    projects = projects_by_egrid(s, p, egrids)
+    for item in items:
+        x, project = known.get(item["egrid"]), projects.get(item["egrid"])
+        item["id"] = str(x.id) if x else None
+        item["zone"] = x.zone if x else None
+        item["project"] = ({"id": str(project.id), "number": project.number, "name": project.name}
+                           if project else None)
+    return items
 
 
 def needs_refresh(x: Parcel) -> bool:

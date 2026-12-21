@@ -45,6 +45,8 @@
 .file-search input { flex: 1; min-width: 0; border: 0; padding: 0; font: inherit; font-size: 16px; font-weight: 600; background: transparent; color: var(--d-ink); }
 .file-search input:focus { outline: none; }
 .file-search form:focus-within { box-shadow: 0 0 0 3px #eef2f7; }
+.file-search .find-clear { border: 0; padding: 0 4px; background: transparent; color: var(--d-muted); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.file-search .find-clear:hover { color: var(--d-ink); }
 .file-search input::placeholder { color: #a1a1aa; font-weight: 500; }
 .find-count { display: flex; justify-content: space-between; align-items: center; font-family: var(--bnb-font-mono); font-size: 12px; color: var(--d-muted); }
 .find-count .arrows { display: flex; gap: 4px; }

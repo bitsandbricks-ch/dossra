@@ -3,6 +3,8 @@
     GET  /api/grundstuecke?q=&kanton=ZG,SZ&gemeinde=&zone=W2,W3&flaeche=800-2000&baujahr=1950-1980&projekt=mit|ohne
     GET  /api/grundstuecke/optionen          choices for the filter menus
     GET  /api/grundstuecke/export.xlsx       the same filters, as Excel
+    GET  /api/grundstuecke/karte?bbox=w,s,e,n  every parcel on the visible part of the map (WGS84), not stored
+    POST /api/grundstuecke/holen             add the parcel clicked on the map to the register
     GET  /api/grundstuecke/{id}              summary, buildings, our projects, Grundbuch card
     POST /api/grundstuecke/{id}/aktualisieren  fetch the public data again
 
@@ -21,6 +23,8 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..core.auth import Principal
@@ -121,6 +125,51 @@ def export(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters)
     name = f"Grundstuecke {date.today().isoformat()}.xlsx"
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/karte")
+def on_map(bbox: str = Query(max_length=100), s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    try:
+        west, south, east, north = (float(v) for v in bbox.split(","))
+    except ValueError as exc:
+        raise HTTPException(422, "Kartenausschnitt nicht lesbar.") from exc
+    if not (45 < south < north < 48.5 and 5 < west < east < 11.5):
+        raise HTTPException(422, "Der Kartenausschnitt liegt ausserhalb der Schweiz.")
+    x1, y1 = pc.wgs84_to_lv95(south, west)
+    x2, y2 = pc.wgs84_to_lv95(north, east)
+    if max(x2 - x1, y2 - y1) > online.VIEW_MAX_M:
+        raise HTTPException(422, "Der Kartenausschnitt ist zu gross.")
+    if not _online_allowed(s):
+        raise HTTPException(503, "Online-Abfragen sind ausgeschaltet.")
+    try:
+        found = online.parcels_in((x1, y1, x2, y2))
+    except online.LookupError_ as exc:
+        raise HTTPException(502, str(exc)) from exc
+    return {"items": pc.add_register(s, p, found["items"]), "truncated": found["truncated"]}
+
+
+class Clicked(BaseModel):
+    egrid: str = Field(max_length=20)
+    lat: float = Field(gt=45, lt=48.5)
+    lon: float = Field(gt=5, lt=11.5)
+
+
+@router.post("/holen")
+def add_clicked(body: Clicked, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    """The parcel under a click on the map: from the register, or looked up once and stored."""
+    x = s.scalar(select(Parcel).where(Parcel.egrid == body.egrid.upper()))
+    if x is None:
+        if not _online_allowed(s):
+            raise HTTPException(503, "Online-Abfragen sind ausgeschaltet.")
+        e, n = pc.wgs84_to_lv95(body.lat, body.lon)
+        try:
+            data = online.lookup(pc.Query("coord", e=e, n=n))
+        except online.LookupError_ as exc:
+            raise HTTPException(502, str(exc)) from exc
+        if not data or data["egrid"] != body.egrid.upper():
+            raise HTTPException(404, "Parzelle nicht gefunden. Klick weiter in ihre Mitte.")
+        x = pc.upsert(s, data)
+    return pc.detail(s, p, x)
 
 
 def _get(s: Session, pid: uuid.UUID) -> Parcel:

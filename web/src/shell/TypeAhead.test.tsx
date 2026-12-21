@@ -82,6 +82,18 @@ test('Enter on other pages still opens all results; Esc closes the suggestions',
   expect(recentSearches()).toEqual(['holzel']);
 });
 
+test('in a folder the field searches that folder and stays there; emptying it ends the search', async () => {
+  mockFetch({});
+  at('/dateien/ordner/s1?pfad=A&q=Holz&nur=treffer');
+  const field = screen.getByLabelText('Suche in diesem Ordner');
+  expect(field).toHaveValue('Holz');
+  await userEvent.clear(field);
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/dateien\/ordner\/s1\?pfad=A$/));
+  expect(field).toHaveValue('');
+  await userEvent.type(field, 'Beton{Enter}');
+  expect(screen.getByTestId('where')).toHaveTextContent('/dateien/ordner/s1?pfad=A&q=Beton');
+});
+
 test('word completions come from the results', () => {
   expect(completions('Fassade holzel', RESULT)).toEqual(['Holzelementbau']);
   expect(completions('h', RESULT)).toEqual([]);

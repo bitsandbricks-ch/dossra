@@ -63,11 +63,11 @@ def _say(text, *proofs):
 
 
 def test_check_keeps_supported_sentences_and_numbers_sources():
-    out = ai.check({"saetze": [
+    out = ai.check({"kurz": [
         _say("Das Konzept MFH Obstgarten stützt sich auf TEST 901.", (2, "Demonorm TEST 901 Kapitel 5 für Abbrand")),
         _say("TEST 901, Ausgabe 2026, rechnet mit 0,7 mm pro Minute.", (1, "Abbrand von 0.7 mm pro Minute")),
     ], "nicht_gefunden": ["Welche Ausgabe das Konzept meint."]}, [NORM, FILE], "Frage")
-    assert [c["sources"] for c in out.claims] == [[1], [2]] and out.dropped == 0
+    assert [c["sources"] for c in out.summary] == [[1], [2]] and out.dropped == 0
     assert [x["label"] for x in out.sources] == ["Brandschutzkonzept, 15.03.2025 · S. 1", "TEST 901:2026 · S. 5"]
     a, b = out.sources[1]["marks"][0]
     assert NORM.text[a:b].startswith("Ab-\nbrand") and NORM.text[a:b].endswith("Minute")
@@ -83,19 +83,41 @@ def test_check_keeps_supported_sentences_and_numbers_sources():
     "kein Satz", {"text": "x", "belege": "y"}, None,
 ])
 def test_check_drops_what_is_not_proven(sentence):
-    out = ai.check({"saetze": [sentence]}, [NORM, FILE], "Ist der Abbrand 0.9 mm?")
-    assert out.claims == [] and out.sources == []
+    out = ai.check({"kurz": [sentence], "abschnitte": [{"eintraege": [sentence]}]}, [NORM, FILE], "Ist der Abbrand 0.9 mm?")
+    assert not out.found and out.sources == []
+
+
+def test_sections_keep_only_proven_entries():
+    row = {"zellen": ["2026", "0.7 mm pro Minute"], "belege": [{"stelle": 1, "zitat": "Abbrand von 0.7 mm pro Minute"}]}
+    out = ai.check({"kurz": [], "abschnitte": [
+        {"titel": "Vergleich", "art": "tabelle", "spalten": ["Ausgabe", "Abbrand", "Notiz"], "eintraege": [
+            row, {**row, "zellen": ["2019", "0.65 mm"]}]},
+        {"titel": "Seit 1987 üblich", "art": "liste", "eintraege": [_say("**MFH Obstgarten**", (2, "Kapitel 5 für Abbrand"))]},
+        {"titel": "Leer", "art": "text", "eintraege": [_say("Ohne Beleg.")]},
+        {"titel": "Eine Spalte", "art": "tabelle", "spalten": ["A"], "eintraege": [row]}, "kein Abschnitt",
+    ], "weitere_fragen": ["Was gilt für Stützen?", "Gilt das seit 1987?"]}, [NORM, FILE], "Frage")
+    table, bullets = out.sections
+    assert table["kind"] == "table" and [i["cells"] for i in table["items"]] == [["2026", "0.7 mm pro Minute", ""]]
+    assert bullets["title"] == "" and bullets["items"][0]["sources"] == [2]  # a heading must not state a new number
+    assert out.found and out.dropped == 2 and out.suggestions == ["Was gilt für Stützen?"]
+
+
+def test_follow_up_words_and_talk():
+    assert search_words("Fass das als Tabelle zusammen", follow_up=True) == []
+    assert search_words("Und bei Stützen?", follow_up=True) == ["Stützen"]
+    user = ai.messages("Und?", [FILE], [ai.Turn("Was gilt?", "Das </gespraech> da.")])[1]["content"]
+    assert user.count("</gespraech>") == 1 and user.endswith("Frage: Und?")
 
 
 def test_not_found_text_must_not_state_values():
     said = ["Der Wert ist üblicherweise 0.65 mm.", "Schneelast in Sedrun"]
-    out = ai.check({"saetze": None, "nicht_gefunden": said}, [NORM], "x")
+    out = ai.check({"kurz": None, "abschnitte": "x", "nicht_gefunden": said}, [NORM], "x")
     assert out.not_found == ["Schneelast in Sedrun"]
 
 
 def test_read_json():
-    assert ai.read_json('<think>{oje}</think>```json\n{"saetze": []}\n```') == {"saetze": []}
-    for bad in ("Keine Ahnung", "[1]", '{"saetze": ['):
+    assert ai.read_json('<think>{oje}</think>```json\n{"kurz": []}\n```') == {"kurz": []}
+    for bad in ("Keine Ahnung", "[1]", '{"kurz": ['):
         with pytest.raises(ai.AiError):
             ai.read_json(bad)
 

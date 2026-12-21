@@ -3,6 +3,7 @@
  *
  *   /grundstuecke?q=Lindenstrasse&kanton=ZG,SZ&gemeinde=Oberägeri&zone=W2,W3&flaeche=800-2000&baujahr=1950-1980
  *                 &projekt=mit|ohne&sel=<parcel id>&ansicht=karte&karte=osm (map background; default geo.admin.ch)
+ *   /grundstuecke/<parcel id>#gwr   everything about one parcel (ParcelPage.tsx)
  *
  * Public data only. The server never sends owner names: the Grundbuch card links to the canton's own lookup.
  */
@@ -27,6 +28,9 @@ export interface ParcelRow {
   area_m2: number | null;
   /** Construction year of the oldest building. */
   year: number | null;
+  /** LV95 easting and northing. */
+  e?: number | null;
+  n?: number | null;
   lat: number | null;
   lon: number | null;
   project: ParcelProject | null;
@@ -76,6 +80,24 @@ export interface ParcelDetail extends ParcelRow {
   };
 }
 
+/** A parcel on the visible part of the map, read live and not stored. `id` is set when it is in the register. */
+export interface MapParcel {
+  id: string | null;
+  egrid: string;
+  number: string;
+  canton: string;
+  label: string;
+  address: string | null;
+  area_m2: number | null;
+  year: number | null;
+  buildings: number;
+  dwellings: number | null;
+  zone: string | null;
+  project: ParcelProject | null;
+  /** Outer rings as [lat, lon]. */
+  outline: [number, number][][];
+}
+
 export interface ParcelOptions {
   cantons: { value: string; count: number }[];
   municipalities: { value: string; canton: string; count: number }[];
@@ -120,6 +142,12 @@ export const searchParcels = (q: string, f: ParcelFilters, limit = 50, signal?: 
   get<ParcelSearch>('/api/grundstuecke', { ...apiParams(q, f), limit }, signal);
 export const parcelOptions = () => get<ParcelOptions>('/api/grundstuecke/optionen');
 export const parcelDetail = (id: string) => get<ParcelDetail>(`/api/grundstuecke/${id}`);
+/** Every parcel in a map section; bbox is "west,south,east,north" (WGS84). */
+export const parcelsOnMap = (bbox: string, signal?: AbortSignal) =>
+  get<{ items: MapParcel[]; truncated: boolean }>('/api/grundstuecke/karte', { bbox }, signal);
+/** The parcel clicked on the map: the server looks it up once and adds it to the register. */
+export const addClickedParcel = (egrid: string, lat: number, lon: number) =>
+  post<ParcelDetail>('/api/grundstuecke/holen', { egrid, lat, lon });
 export const refreshParcel = (id: string) => post<ParcelDetail>(`/api/grundstuecke/${id}/aktualisieren`);
 export const exportUrl = (q: string, f: ParcelFilters) => withParams('/api/grundstuecke/export.xlsx', apiParams(q, f));
 
