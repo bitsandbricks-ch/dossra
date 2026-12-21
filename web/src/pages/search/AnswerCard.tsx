@@ -104,7 +104,7 @@ export function AnswerCard({ answer, error, open, onOpen, onHide, onRetry }: {
             Nur aus Dateien, die du auf dem NAS öffnen darfst.{' '}
             {answer.sent.length === 0 ? 'Keine passende Textstelle, darum wurde nichts an die KI gesendet.' : (
               <>
-                Schweizer KI ({answer.provider}), gesendet: deine Frage und {passages(answer.sent.length)}.{' '}
+                KI: {answer.provider}, {answer.place}. Gesendet: deine Frage und {passages(answer.sent.length)}.{' '}
                 <button type="button" className="link-button" onClick={() => setShowSent(true)}>Ansehen</button>
               </>
             )}
