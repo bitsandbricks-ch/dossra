@@ -104,3 +104,14 @@
 .gl-sources { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
 .gl-sources dt { color: var(--d-faint); }
 .gl-sources dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* Details page: the full text inline */
+.gl-fulltext { gap: 12px; }
+.gl-tabs { display: inline-flex; border: 1px solid var(--d-card-line); border-radius: 999px; padding: 2px; }
+.gl-tabs button { border: 0; background: none; font: inherit; font-size: 13px; padding: 4px 14px; border-radius: 999px; cursor: pointer; color: var(--d-muted); }
+.gl-tabs button[aria-selected='true'] { background: var(--d-chip); color: var(--d-chip-text); }
+.gl-doc { position: relative; height: 75vh; min-height: 480px; display: flex; flex-direction: column; background: #f4f4f5; border-radius: 10px; overflow: hidden; }
+.gl-text { display: grid; gap: 12px; max-height: 75vh; overflow: auto; padding-right: 4px; }
+.gl-text-page { border-left: 3px solid var(--d-card-line); padding: 2px 0 2px 12px; }
+.gl-text-label { font-family: var(--d-mono, ui-monospace, monospace); font-size: 12px; color: var(--d-faint); margin-bottom: 4px; }
+.gl-text-body { white-space: pre-wrap; font-size: 14px; line-height: 1.55; }

@@ -12,6 +12,7 @@ from datetime import date
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -188,9 +189,42 @@ def get_grundlage(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(princi
     alerts = _open_alerts(s, p, [n.id]).get(n.id, [])
     watched = s.scalar(select(func.count()).select_from(Watch).where(Watch.norm_id == n.id)) or 0
     return {**card, "pack_label": gl.PACK_LABELS.get(n.pack, n.pack), "source": source, "file_id": file_id,
-            "folder": folder, "text_files": text_files, "upload_url": f"/api/norms/{n.id}/datei" if gl.has_upload(n) else None,
+            "folder": folder, "text_files": text_files,
+            "document_url": f"/api/grundlagen/{n.id}/dokument" if gl.document_path(n) else None,
+            "upload_url": f"/api/norms/{n.id}/datei" if gl.has_upload(n) else None,
             "previous": f"{previous.code} {previous.edition}" if previous else None,
             "newer": {"id": str(newer.id), "edition": newer.edition} if newer else None,
             "cited": {"count": r.total_documents, "files": files},
             "alerts": [{"id": str(a.id), "title": a.title, "kind": a.kind} for a in alerts],
             "note": _note(n, alerts, date.today()), "watched": watched > 0}
+
+
+@router.get("/grundlagen/{nid}/dokument")
+def document(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> FileResponse:
+    """The entry's PDF to show inline: the office's uploaded copy, or the kept copy of its public link (VKF)."""
+    n = s.get(Norm, nid)
+    path = gl.document_path(n) if n is not None else None
+    if path is None:
+        raise HTTPException(404, "Kein Dokument zum Anzeigen.")
+    name = n.upload_name if path == gl.upload_path(n.id) else f"{n.code} {n.edition}.pdf"
+    return FileResponse(path, media_type="application/pdf", filename=name, content_disposition_type="inline",
+                        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/grundlagen/{nid}/seiten")
+def text_pages(nid: uuid.UUID, von: int = Query(1, ge=1), anzahl: int = Query(20, ge=1, le=100), s: Session = DB,
+               p: Principal = Depends(principal)) -> dict:
+    """The full text Dossra holds for the entry, page by page. Pages read from a NAS file only for people whose NAS
+    groups may see that file."""
+    n = s.get(Norm, nid)
+    if n is None:
+        raise HTTPException(404, "Eintrag nicht gefunden.")
+    pages = list(s.scalars(select(NormPage).where(NormPage.norm_id == n.id).order_by(NormPage.page_no)))
+    doc_ids = {x.document_id for x in pages if x.document_id}
+    groups = dict(s.execute(select(Document.id, Document.groups).where(Document.id.in_(doc_ids))).all()) if doc_ids \
+        else {}
+    visible = [x for x in pages if x.document_id is None or may_see(p.nas_groups, groups.get(x.document_id) or [])]
+    part = visible[von - 1:von - 1 + anzahl]
+    return {"total": len(visible), "hidden": len(pages) - len(visible), "edition": n.edition,
+            "pages": [{"no": x.page_no, "label": x.label, "text": x.text,
+                       "file_id": str(x.document_id) if x.document_id else None} for x in part]}
