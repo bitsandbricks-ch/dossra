@@ -231,7 +231,8 @@ def test_module_off_turns_its_parts_off_but_keeps_their_switches(env):
     assert all(not p["enabled"] for p in ch["parts"])
     assert next(p for p in ch["parts"] if p["key"] == "ch.gwr")["switched_on"] is True
     assert env("member").get("/api/daten/arten").json() == [
-        {"key": "sz.zonen", "name": "Zonen und Bauvorschriften"}, {"key": "sz.grundstuecke", "name": "Grundstücke"}]
+        {"key": "sz.zonen", "name": "Zonen und Bauvorschriften"}, {"key": "sz.grundstuecke", "name": "Grundstücke"},
+        {"key": "sz.umwelt", "name": "Umwelt"}, {"key": "sz.denkmal", "name": "Denkmal und Archäologie"}]
     from dossra.core.db import session_scope
     from dossra.geodata import is_enabled
 
@@ -292,7 +293,8 @@ def test_fetch_job_respects_outbound_switch_and_stores(env, monkeypatch):
 def test_search_options_offer_the_art_filter(env):
     kinds = env("member").get("/api/search/options").json()["kinds"]
     assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "ch.altlasten",
-                                         "ch.nutzungsplanung", "ch.laerm", "sz.zonen", "sz.grundstuecke"]
+                                         "ch.nutzungsplanung", "ch.laerm", "sz.zonen", "sz.grundstuecke",
+                                         "sz.umwelt", "sz.denkmal"]
 
 
 @needs_db
