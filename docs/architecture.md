@@ -23,8 +23,12 @@ functions, which use SQLAlchemy sessions directly.
 1. The scheduler enqueues `sources.sync_all` every 15 minutes, which enqueues `sources.sync` per source.
 2. `sources.sync` lists the source through its connector, stores new or changed files as `document` rows
    (status `pending`), and removes files that are gone.
-3. `index.process_pending` reads each file through the connector, extracts text per page (OCR when a PDF has no
-   text layer), stores the pages in `document_page`, and writes them to the Tantivy index.
+3. `index.process_pending` takes 25 pending files, reads them through the connector `DOSSRA_INDEX_WORKERS` at a
+   time (default 2), extracts text per page (OCR when a PDF has no text layer), stores the pages in
+   `document_page`, and writes the whole batch to the Tantivy index with one commit.
+
+A file whose size and modified time are unchanged since the last sync is not read again; only files with an error
+are retried on every sync. To measure a full run on the demo share, see `tools/bench_indexing.py`.
 
 Postgres is the source of truth. The index can always be rebuilt from it (`index.rebuild`), without reading the NAS.
 
