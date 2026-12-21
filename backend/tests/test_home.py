@@ -10,12 +10,19 @@ import io
 import os
 import zipfile
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from conftest import reset_database
 
 from dossra.modules import home, zuhause
+
+
+def swiss_today() -> date:
+    """The app's "today". The test machine runs in UTC, where it is still yesterday just after midnight in Zurich."""
+    return datetime.now(ZoneInfo("Europe/Zurich")).date()
+
 
 TEST_DB = os.environ.get("DOSSRA_TEST_DATABASE_URL")
 needs_db = pytest.mark.skipif(not TEST_DB, reason="DOSSRA_TEST_DATABASE_URL not set")
@@ -222,7 +229,7 @@ def test_start_tax_folder(family):
     r = client(family, "lea").get("/api/home/start")
     assert r.status_code == 200, r.text
     tax = r.json()["tax"]
-    assert tax["year"] == home.tax_year(date.today())
+    assert tax["year"] == home.tax_year(swiss_today())
     items = {i["label"]: i for i in tax["items"]}
     if tax["year"] != 2026:
         pytest.skip("demo files are for tax year 2026")
@@ -265,7 +272,7 @@ def test_tax_zip_has_only_found_files(family):
     assert r.status_code == 200
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
     assert "LIESMICH.txt" in names
-    if home.tax_year(date.today()) == 2026:
+    if home.tax_year(swiss_today()) == 2026:
         assert any(n.endswith("Säule 3a 2026.pdf") for n in names)
     assert not any("2025" in n for n in names)
 
@@ -287,7 +294,7 @@ def test_bills_open_then_paid(family):
 @needs_db
 def test_deadlines_crud(family):
     c = client(family, "lea")
-    due = date.today() + timedelta(days=69)
+    due = swiss_today() + timedelta(days=69)
     r = c.post("/api/home/fristen", json={"kind": "vertrag", "title": "Handyabo", "due": due.isoformat()})
     assert r.status_code == 200, r.text
     x = r.json()
