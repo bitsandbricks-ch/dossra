@@ -199,6 +199,54 @@
 .dup-more { padding: 12px 16px; border-top: 1px solid var(--d-line-soft); display: flex; justify-content: center; }
 .dup-note { padding: 10px 16px; border-top: 1px solid var(--d-line-soft); font-size: 12.5px; color: var(--d-faint); }
 
+/* ── Module und Lizenz (/admin/lizenz), board "Idee 20" ─────────────────── */
+.mod-page { display: flex; flex-direction: column; gap: 14px; }
+.mod-basis { padding: 14px 18px; display: flex; gap: 18px; align-items: center; }
+.mod-basis > svg { flex: none; }
+.mod-basis-text { flex: 1; min-width: 0; }
+.mod-basis-head { display: flex; gap: 8px; align-items: center; }
+.mod-basis-head b { font-weight: 600; font-size: 16px; }
+.mod-basis-licence { text-align: right; font-size: 13px; color: var(--d-muted); }
+.mod-muted { font-size: 13px; color: var(--d-muted); }
+.mod-chip { font-size: 12px; padding: 1px 9px; border-radius: 999px; font-weight: 500; white-space: nowrap; }
+.mod-chip.tone-green { background: #e7efe9; color: #234a31; }
+.mod-chip.tone-blue { background: #e8edf4; color: var(--d-planblau); }
+.mod-chip.tone-grey { background: #f3f3f5; color: var(--d-faint); }
+.mod-chip.tone-amber { background: #fdf6e7; color: #8a5700; }
+.mod-chip.tone-red { background: #fbeaea; color: #b91c1c; }
+.mod-layout { display: flex; gap: 14px; align-items: flex-start; }
+.mod-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.mod-side { width: 330px; flex: 0 0 330px; display: flex; flex-direction: column; gap: 12px; }
+.mod-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.mod-card.on { border: 1.5px solid var(--d-waldgruen); }
+.mod-card-head { display: flex; align-items: center; gap: 8px; }
+.mod-card-head h2 { margin: 0; font-weight: 600; font-size: 15.5px; flex: 1; }
+.mod-label { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--d-faint); }
+.mod-includes { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; flex-wrap: wrap; }
+.mod-includes li { font-size: 12px; padding: 1px 9px; border-radius: 999px; background: #f3f3f5; color: #3f3f46; font-weight: 500; white-space: nowrap; }
+.mod-addons { list-style: none; margin: 0; padding: 0; }
+.mod-addons li { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.mod-box { width: 14px; height: 14px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid #a1a1aa; flex: none; }
+.mod-box.on { border-color: var(--d-planblau); background: var(--d-planblau); }
+.mod-addon-label { flex: 1; }
+.mod-addon-note { font-size: 12px; color: var(--d-faint); }
+.mod-card-foot { display: flex; justify-content: flex-end; }
+.primary-button.small { height: 32px; padding: 0 12px; font-size: 13px; }
+.mod-how, .mod-key { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.mod-how h2, .mod-key h2 { margin: 0 0 2px; font-weight: 600; font-size: 15px; }
+.mod-how > div { font-size: 13.5px; color: #3f3f46; }
+.mod-key { font-size: 13.5px; }
+.mod-key .licence-facts { font-size: 13px; margin-top: 4px; }
+.mod-dialog { display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+@media (max-width: 1280px) { .mod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) {
+  .mod-layout { flex-direction: column; }
+  .mod-side { width: auto; flex: none; align-self: stretch; }
+  .mod-basis { flex-wrap: wrap; }
+  .mod-basis-licence { text-align: left; }
+}
+@media (max-width: 640px) { .mod-grid { grid-template-columns: minmax(0, 1fr); } }
+
 /* ── Übersicht: "Was liegt auf meinem NAS?" (/admin), board "Idee 13" ───── */
 .admin-title > .filter-pill { white-space: nowrap; }
 .ov-page { display: flex; flex-direction: column; gap: 14px; }

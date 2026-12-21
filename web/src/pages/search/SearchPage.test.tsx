@@ -89,8 +89,9 @@ describe('search page', () => {
     page('/?q=Holzelementbau');
     await screen.findByRole('listitem', { name: /Brandschutzkonzept/ });
     await userEvent.click(screen.getByRole('button', { name: /Sortieren: Relevanz/ }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Neueste zuerst' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('sort=neu');
+    // The menu can take over a second to open when the whole suite runs in parallel.
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Neueste zuerst' }, { timeout: 3000 }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('sort=neu'));
     expect(await screen.findByRole('button', { name: /Sortieren: Neueste/ })).toBeInTheDocument();
     expect(calls.some((x) => x.url.pathname === '/api/search' && x.url.searchParams.get('sort') === 'neu')).toBe(true);
   });
