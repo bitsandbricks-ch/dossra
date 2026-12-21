@@ -4,11 +4,13 @@
  */
 .admin { display: flex; flex-direction: column; gap: 20px; }
 
-/* Tabs: a white card with rounded highlights, like the rail. */
-.admin-tabs { display: flex; gap: 4px; padding: 4px; background: #fff; border: 1px solid var(--d-card-line); border-radius: 12px; flex-wrap: wrap; align-self: flex-start; }
-.admin-tabs a { padding: 6px 14px; border-radius: 8px; text-decoration: none; color: var(--d-muted); font-size: 13px; font-weight: 500; }
-.admin-tabs a:hover { color: var(--d-ink); background: #f4f4f5; }
-.admin-tabs a.active { color: var(--d-planblau); background: #e8edf4; }
+/* Title row: "System" left, tabs right; the open tab is a small white card (board "Idee 4"). */
+.admin-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-left: 8px; }
+.admin-title h1 { margin: 0; font-size: 22px; font-weight: 600; flex: 1; }
+.admin-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.admin-tabs a { padding: 6px 14px; border-radius: 8px; border: 1px solid transparent; text-decoration: none; color: var(--d-muted); font-size: 14px; }
+.admin-tabs a:hover { color: var(--d-ink); }
+.admin-tabs a.active { color: var(--d-planblau); background: #fff; border-color: var(--d-card-line); font-weight: 600; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.05); }
 
 /* A card with a head and a body (used with .card). */
 .admin-panel-head { padding: 12px 18px; border-bottom: 1px solid var(--d-line-soft); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -113,3 +115,44 @@
 .weekday-picker span { display: inline-flex; width: 40px; height: 34px; align-items: center; justify-content: center; border: 1px solid var(--d-card-line); border-radius: 8px; font-size: 13px; color: var(--d-muted); background: #fff; }
 .weekday-picker input:checked + span { background: #e8edf4; border-color: var(--d-planblau); color: var(--d-planblau); font-weight: 600; }
 .weekday-picker input:focus-visible + span { outline: 2px solid var(--d-planblau); outline-offset: 2px; }
+
+/* ── Doppelte Dateien (/admin/doppelte), board "Idee 11" ─────────────────── */
+.dup-stats > div { padding: 10px 14px !important; }
+.dup-stats .value { font-size: 18px !important; font-weight: 400; color: var(--d-ink); }
+.dup-stats .value.amber { color: #8a5700; }
+.dup-stats .label { font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--d-faint); }
+.dup-filters { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.dup-pill-set { display: inline-flex; align-items: stretch; }
+.dup-pill-set .filter-pill { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 0; padding-right: 6px; font-weight: 500; }
+.dup-clear { padding: 0 10px 0 4px; border: 1px solid var(--d-chip-line); border-left: 0; border-radius: 0 999px 999px 0; background: var(--d-chip); color: var(--d-chip-text); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+.dup-clear:hover { color: var(--d-ink); }
+.dup-missing { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border: 1px solid #f0dcb0; background: #fdf6e7; color: #5c3b00; border-radius: 12px; font-size: 13px; }
+.dup-list { overflow: hidden; }
+.dup-list > .admin-panel-head { padding: 12px 16px; border-bottom: 0; font-size: 14px; }
+.dup-head { display: inline-flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.dup-head b { font-weight: 500; }
+.dup-muted { color: var(--d-muted); }
+.dup-sort { border: 0; background: none; font: inherit; font-size: 13px; color: var(--d-muted); cursor: pointer; padding: 0; }
+.dup-sort b { font-weight: 500; color: var(--d-planblau); }
+.dup-groups, .dup-files { list-style: none; margin: 0; padding: 0; }
+.dup-group { border-top: 1px solid var(--d-line-soft); }
+.dup-row { display: grid; grid-template-columns: 10px auto minmax(0, 1fr) auto 80px 90px; gap: 10px; align-items: center; width: 100%; padding: 12px 16px; border: 0; background: none; font: inherit; font-size: 15px; text-align: left; cursor: pointer; color: var(--d-ink); }
+.dup-row:hover { background: #fafafb; }
+.dup-caret { color: #a1a1aa; }
+.dup-ext { font-size: 11px; border: 1px solid #e0e0e4; border-radius: 4px; background: #fafafb; padding: 0 5px; color: var(--d-faint); }
+.dup-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dup-count { font-size: 13px; color: var(--d-muted); white-space: nowrap; }
+.dup-size { font-size: 12px; text-align: right; color: var(--d-muted); }
+.dup-wasted { font-size: 12px; text-align: right; color: #8a5700; }
+.dup-files { display: flex; flex-direction: column; gap: 4px; padding: 0 16px 12px 36px; margin-top: -4px; }
+.dup-files li { display: flex; gap: 10px; align-items: center; padding: 4px 8px; border-radius: 6px; font-size: 13px; }
+.dup-files li.original { background: #f4f8f5; }
+.dup-path { flex: 1; min-width: 0; font-size: 12px; color: #3f3f46; text-decoration: none; word-break: break-all; }
+.dup-path:hover { text-decoration: underline; color: var(--d-planblau); }
+.dup-source { font-size: 12px; color: var(--d-faint); white-space: nowrap; }
+.dup-date { font-size: 12px; color: var(--d-faint); }
+.dup-original { padding: 1px 9px; border-radius: 999px; background: var(--d-chip); color: var(--d-chip-text); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.dup-original-slot { width: 0; }
+.dup-empty { padding: 16px; border-top: 1px solid var(--d-line-soft); color: var(--d-muted); font-size: 14px; }
+.dup-more { padding: 12px 16px; border-top: 1px solid var(--d-line-soft); display: flex; justify-content: center; }
+.dup-note { padding: 10px 16px; border-top: 1px solid var(--d-line-soft); font-size: 12.5px; color: var(--d-faint); }

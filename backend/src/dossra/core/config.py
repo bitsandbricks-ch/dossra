@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # (extract/ocr.py), so 2 suits a 4-core server that also answers searches; raise it on a bigger machine.
     index_workers: int = 2
     extract_max_mb: int = 200
+    # Content hash (SHA-256) for System › Doppelte Dateien: files up to this size are read once to hash them,
+    # also those Dossra doesn't extract (DWG, ZIP, PLN). 0 = no hashing beyond the files read for text anyway.
+    hash_max_mb: int = 4096
     # Text kept per document (characters); the rest is not indexed.
     max_text_chars: int = 2_000_000
     # Outbound lookups (geo.admin.ch, norm watch pages). Off = no outbound calls at all.

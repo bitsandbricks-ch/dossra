@@ -113,6 +113,9 @@ DOC_ERROR = "error"
 DOC_SKIPPED = "skipped"
 
 
+NO_HASH = ""  # Document.sha256 for files that were not hashed (too large, unreadable)
+
+
 class Document(Base):
     __tablename__ = "document"
     id: Mapped[uuid.UUID] = pk()
@@ -131,11 +134,15 @@ class Document(Base):
     ocr_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     page_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     groups: Mapped[list[str]] = str_array()
+    # SHA-256 of the content (System › Doppelte Dateien). None = not read yet; NO_HASH = not hashed (too large or
+    # unreadable), so the backfill job doesn't try again until the file changes.
+    sha256: Mapped[str | None] = mapped_column(String(64))
     indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created()
     __table_args__ = (
         UniqueConstraint("source_id", "ref", name="uq_document_ref"),
         Index("ix_document_status", "status"),
+        Index("ix_document_sha256", "sha256"),
     )
 
 

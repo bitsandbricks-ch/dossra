@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import fnmatch
+import hashlib
 import json
 import unicodedata
 from collections.abc import AsyncIterator, Iterator
@@ -36,7 +37,7 @@ from ..sdk import (
     SecretField,
     TransientError,
 )
-from .local_folder import DEFAULT_EXCLUDES
+from .local_folder import CHUNK, DEFAULT_EXCLUDES
 
 PAGE_SIZE = 5000
 CONNECT_TIMEOUT = 20
@@ -209,6 +210,28 @@ class SmbShareProvider(Provider, FileSource):
             return data
 
         return await asyncio.to_thread(read)
+
+    async def sha256(self, ref: str, max_bytes: int) -> str:
+        if not ref or ".." in ref.split("/") or "\\" in ref:
+            raise NotFound("invalid path")
+
+        def digest() -> str:
+            h, total = hashlib.sha256(), 0
+            with self._connection() as kw:
+                try:
+                    with smbclient.open_file(self._unc(ref), mode="rb", share_access="rwd", **kw) as fh:
+                        while chunk := fh.read(CHUNK):
+                            total += len(chunk)
+                            if total > max_bytes:
+                                raise InvalidData("Datei zu gross")
+                            h.update(chunk)
+                except SMBOSError as exc:
+                    if exc.ntstatus not in SKIP_STATUSES:
+                        raise
+                    raise NotFound(ref) from exc
+            return h.hexdigest()
+
+        return await asyncio.to_thread(digest)
 
     async def read_ends(self, ref: str, size: int, n: int) -> tuple[bytes, bytes]:
         if not ref or ".." in ref.split("/") or "\\" in ref:

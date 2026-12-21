@@ -2,7 +2,7 @@
  * Calls for the System pages (/api/admin/*). Admins only: the server answers 403 to everyone else.
  * Passwords and other secrets are write-only: the server never sends them back, only whether one is set.
  */
-import { del, get, patch, post, put } from '../../api';
+import { del, get, patch, post, put, withParams } from '../../api';
 
 // ── People ──────────────────────────────────────────────────────────────────
 
@@ -218,3 +218,63 @@ export const updateSchedule = (id: string, body: { enabled?: boolean; interval_s
 export const runSchedule = (id: string) => post<{ job_id: string | null; queued: boolean }>(`/api/admin/schedules/${id}/run`);
 export const rebuildIndex = () => post<{ queued: boolean }>('/api/admin/index/rebuild');
 export const systemStatus = () => get<SystemStatus>('/api/admin/status');
+
+// ── Doppelte Dateien (/admin/doppelte) ──────────────────────────────────────
+
+export interface DuplicateFile {
+  id: string;
+  source: string;
+  path: string;
+  name: string;
+  modified: string;
+  open_url: string | null;
+  /** The oldest file of the group. */
+  original: boolean;
+}
+
+export interface DuplicateGroup {
+  sha256: string;
+  name: string;
+  ext: string;
+  size: number;
+  count: number;
+  /** Bytes the copies take twice: size × (count − 1). */
+  wasted: number;
+  files: DuplicateFile[];
+}
+
+export interface DuplicateFilters {
+  source?: string | null;
+  min_mb?: number | null;
+  typ?: string[];
+  projekt?: string | null;
+  sort?: 'platz' | 'anzahl' | 'name';
+}
+
+export interface DuplicateList {
+  totals: { groups: number; extra_files: number; wasted: number; archive: number; share: number };
+  /** Files Dossra has not hashed yet (indexed before hashes existed). */
+  missing_hash: number;
+  hashing: boolean;
+  groups: DuplicateGroup[];
+  options: {
+    sources: { id: string; name: string }[];
+    types: string[];
+    projects: { id: string; number: string; name: string }[];
+  };
+}
+
+function duplicateParams(f: DuplicateFilters) {
+  return {
+    source: f.source ?? undefined,
+    min_mb: f.min_mb ?? undefined,
+    typ: f.typ?.length ? f.typ.join(',') : undefined,
+    projekt: f.projekt ?? undefined,
+    sort: f.sort && f.sort !== 'platz' ? f.sort : undefined,
+  };
+}
+
+export const listDuplicates = (f: DuplicateFilters, limit = 50) =>
+  get<DuplicateList>('/api/admin/duplicates', { ...duplicateParams(f), limit });
+export const duplicatesCsvUrl = (f: DuplicateFilters) => withParams('/api/admin/duplicates.csv', duplicateParams(f));
+export const hashMissing = () => post<{ queued: boolean; job_id: string | null }>('/api/admin/duplicates/hash');
