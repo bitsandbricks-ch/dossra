@@ -156,6 +156,6 @@ def run_saved(sid: uuid.UUID, offset: int = Query(0, ge=0, le=10_000), limit: in
               s: Session = DB, p: Principal = Depends(principal)) -> dict:
     """Run a saved search as the person asking: the same answer as /api/search, filtered by their own NAS groups."""
     x = _get(s, p, sid)
-    result = search_api.search(q=x.query, projekt=x.project_id, typ=saved.extensions_for(x.types) or None,
+    result = search_api.search(q=x.query, projekt=x.project_id, typ=saved.extensions_for(x.types) or None, quelle=None, jahr=None,
                                offset=offset, limit=limit, s=s, p=p)
     return {**result, "saved": _outs(s, p, [x])[0]}

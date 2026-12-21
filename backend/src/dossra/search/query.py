@@ -354,7 +354,7 @@ class Builder:
             if fld in ("ext", "source"):
                 return tantivy.Query.term_query(self.schema, fld, t.text.lower().lstrip("."))
             if fld == "year":
-                return self._year(t.text)
+                return self.year_range(t.text)
             if wildcard:
                 return self._wildcard(fld + "_exact", t.text)
             if t.fuzzy:
@@ -384,7 +384,7 @@ class Builder:
                 subs.append(tantivy.Query.boost_query(tantivy.Query.regex_query(self.schema, f, rx), b * COMPOUND_WEIGHT))
         return tantivy.Query.disjunction_max_query(subs, 0.1)
 
-    def _year(self, text: str) -> tantivy.Query:
+    def year_range(self, text: str) -> tantivy.Query:
         m = re.fullmatch(r"(\d{4})(?:\s*-\s*(\d{4}))?", text.strip())
         if not m:
             raise QueryError("jahr: erwartet z. B. 2023 oder 2020-2023")

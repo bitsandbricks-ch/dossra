@@ -1,7 +1,9 @@
 /**
- * The results list: matching norms from the register first, then the files. Number, document, project and phase,
+ * The results list: norms from the register and files, by relevance. A norm sits above the first file that scores
+ * lower than it; without scores (older server) norms come first. Number, document, project and phase,
  * where in the file, date.
  */
+import { Fragment } from 'react';
 import { documentFileUrl, type NormCard, type SearchHit } from '../../api';
 import { formatDate, snippetParts, trimToHit } from '../../format';
 import { Parts } from './Parts';
@@ -15,14 +17,47 @@ export function whereLabel(hit: SearchHit): string {
   return parts.join(' · ');
 }
 
-export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect }: {
+/** At most this many norm rows above the first file, so files stay in view. */
+export const MAX_LEADING_NORMS = 2;
+
+type Row = { norm: NormCard } | { hit: SearchHit; index: number };
+
+/**
+ * Norms and files in one list, by score. Files keep their order (the server's), norms slot in between. With files
+ * in the list, at most MAX_LEADING_NORMS norms come before the first one; the rest are returned as `hidden`.
+ */
+export function mixByScore(norms: NormCard[], hits: SearchHit[]): { rows: Row[]; hidden: number } {
+  const rows: Row[] = [];
+  const left = [...norms];
+  let hidden = 0;
+  hits.forEach((hit, index) => {
+    while (left.length && (left[0].score === undefined || hit.score === undefined || left[0].score >= hit.score)) {
+      const norm = left.shift()!;
+      if (index === 0 && rows.length >= MAX_LEADING_NORMS) hidden += 1;
+      else rows.push({ norm });
+    }
+    rows.push({ hit, index });
+  });
+  left.forEach((norm) => rows.push({ norm }));
+  return { rows, hidden };
+}
+
+/** "Lignum-Dokumentation Brandschutz (Holzbau)" under code "Lignum-Dokumentation Brandschutz" -> "(Holzbau)". */
+export function titleAfterCode(code: string, title: string): string {
+  return title.toLowerCase().startsWith(code.toLowerCase()) ? title.slice(code.length).trim() : title;
+}
+
+export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, onMoreNorms }: {
   hits: SearchHit[];
   /** Norms from the register that match the query. Register only: never norm text. */
   norms?: NormCard[];
   offset: number;
   selectedId: string | null;
   onSelect: (hit: SearchHit) => void;
+  /** Show all norms (the Normen filter "Nur Normen"); offered when norms were left out to keep files in view. */
+  onMoreNorms?: () => void;
 }) {
+  const { rows, hidden } = mixByScore(norms, hits);
   return (
     <table className="planliste">
       <thead>
@@ -38,51 +73,65 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect }:
         </tr>
       </thead>
       <tbody>
-        {norms.map((n) => <NormRow key={n.id} norm={n} />)}
-        {hits.map((h, i) => (
-          <tr key={h.id} className={h.id === selectedId ? 'selected' : undefined} onClick={() => onSelect(h)}
-            aria-selected={h.id === selectedId}>
-            <td className="cell-mono" style={{ color: 'var(--d-faint)' }}>
-              {String(offset + i + 1).padStart(2, '0')}
-            </td>
-            <td>
-              <div className="doc-name">
-                {/* A real button, so the row can be opened with the keyboard too. */}
-                <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(h); }}
-                  style={{ all: 'unset', cursor: 'pointer' }}>
-                  {h.title || h.name}
-                </button>
-                <span className="ext">{h.ext}</span>
-              </div>
-              {h.snippet && (
-                <div className="snippet">
-                  <Parts parts={trimToHit(snippetParts(h.snippet))} />
+        {rows.map((row) => {
+          if ('norm' in row) return <NormRow key={row.norm.id} norm={row.norm} />;
+          const { hit: h, index: i } = row;
+          return (
+            <Fragment key={h.id}>
+            {i === 0 && hidden > 0 && (
+              <tr className="norm-more">
+                <td colSpan={6}>
+                  <button type="button" className="filter-reset" onClick={onMoreNorms}>
+                    {hidden === 1 ? 'Eine weitere Norm' : `${hidden} weitere Normen`} im Register
+                  </button>
+                </td>
+              </tr>
+            )}
+            <tr className={h.id === selectedId ? 'selected' : undefined} onClick={() => onSelect(h)}
+              aria-selected={h.id === selectedId}>
+              <td className="cell-mono" style={{ color: 'var(--d-faint)' }}>
+                {String(offset + i + 1).padStart(2, '0')}
+              </td>
+              <td>
+                <div className="doc-name">
+                  {/* A real button, so the row can be opened with the keyboard too. */}
+                  <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(h); }}
+                    style={{ all: 'unset', cursor: 'pointer' }}>
+                    {h.title || h.name}
+                  </button>
+                  <span className="ext">{h.ext}</span>
                 </div>
-              )}
-              <div className="path">
-                {h.source ? `${h.source}/` : ''}
-                {h.path}
-              </div>
-            </td>
-            <td>
-              {h.project ? (
-                <>
-                  <div style={{ whiteSpace: 'nowrap' }}>
-                    <span className="pnr">{h.project.number}</span> {h.project.name}
+                {h.snippet && (
+                  <div className="snippet">
+                    <Parts parts={trimToHit(snippetParts(h.snippet))} />
                   </div>
-                  {h.project.phase && <div style={{ fontSize: 12, color: 'var(--d-faint)' }}>{h.project.phase}</div>}
-                </>
-              ) : (
-                <span style={{ color: 'var(--d-faint)' }}>–</span>
-              )}
-            </td>
-            <td className="cell-mono">{whereLabel(h)}</td>
-            <td className="cell-mono">{formatDate(h.modified)}</td>
-            <td style={{ paddingTop: 13 }} onClick={(e) => e.stopPropagation()}>
-              <OpenButton hit={h} />
-            </td>
-          </tr>
-        ))}
+                )}
+                <div className="path">
+                  {h.source ? `${h.source}/` : ''}
+                  {h.path}
+                </div>
+              </td>
+              <td>
+                {h.project ? (
+                  <>
+                    <div style={{ whiteSpace: 'nowrap' }}>
+                      <span className="pnr">{h.project.number}</span> {h.project.name}
+                    </div>
+                    {h.project.phase && <div style={{ fontSize: 12, color: 'var(--d-faint)' }}>{h.project.phase}</div>}
+                  </>
+                ) : (
+                  <span style={{ color: 'var(--d-faint)' }}>–</span>
+                )}
+              </td>
+              <td className="cell-mono">{whereLabel(h)}</td>
+              <td className="cell-mono">{formatDate(h.modified)}</td>
+              <td style={{ paddingTop: 13 }} onClick={(e) => e.stopPropagation()}>
+                <OpenButton hit={h} />
+              </td>
+            </tr>
+            </Fragment>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -111,7 +160,7 @@ export function NormRow({ norm }: { norm: NormCard }) {
       <td className="cell-mono" style={{ color: 'var(--d-faint)' }}>Norm</td>
       <td>
         <div className="doc-name">
-          <span className="norm-code">{norm.code}</span> {norm.title}
+          <span className="norm-code">{norm.code}</span> {titleAfterCode(norm.code, norm.title)}
           <span className="tag" style={{ marginLeft: 6 }}>Nur Verweis</span>
         </div>
         {norm.office_note && <div className="snippet">{norm.office_note}</div>}
@@ -130,7 +179,8 @@ export function NormRow({ norm }: { norm: NormCard }) {
       <td style={{ paddingTop: 13 }}>
         {norm.viewer_url ? (
           <a className="open-button" href={norm.viewer_url} target="_blank" rel="noreferrer">
-            {norm.publisher === 'SIA' ? 'SIA-Viewer' : 'Volltext'}
+            {/* Register only: the link opens the publisher's page, not text indexed here. */}
+            {norm.publisher === 'SIA' ? 'SIA-Viewer' : 'Beim Herausgeber'}
           </a>
         ) : null}
       </td>

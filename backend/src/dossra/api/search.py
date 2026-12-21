@@ -36,6 +36,7 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
 
 @router.get("/search")
 def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
+           quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=100),
            s: Session = DB, p: Principal = Depends(principal)) -> dict:
     numbers = None
@@ -47,7 +48,7 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         numbers, scope = [pr.number.lower()], {"id": str(pr.id), "number": pr.number, "name": pr.name}
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t))
     r = searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers, hidden_projects=proj.hidden_numbers(s, p),
-                        ext=typ, offset=offset, limit=limit)
+                        ext=typ, sources=[str(x) for x in quelle or []], year=jahr, offset=offset, limit=limit)
     ids = [uuid.UUID(h.doc_id) for h in r.hits]
     docs = {d.id: d for d in s.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
     sources = {x.id: x.name for x in s.scalars(select(Source))}
@@ -113,6 +114,23 @@ def document_file(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(pri
     return Response(data, media_type=mime, headers={
         "Content-Disposition": f"inline; filename*=UTF-8''{quote(d.name)}", "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "sandbox"})
+
+
+@router.get("/search/options")
+def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    """Choices for the filter dropdowns on the search page: projects, sources and years this person can see.
+    A source or year shows only if the person can see at least one file in it, so the list hides nothing new."""
+    visible = Document.groups.overlap(list(p.nas_groups) + ["*"])
+    projects = s.scalars(proj.visible_query(p).order_by(Project.status != "aktiv", Project.number.desc()))
+    sources = s.execute(select(Source.id, Source.name).where(select(Document.id).where(
+        Document.source_id == Source.id, visible).exists()).order_by(Source.name)).all()
+    year = func.extract("year", Document.mtime)
+    years = s.scalars(select(year).where(visible).group_by(year).order_by(year.desc())).all()
+    return {
+        "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status} for x in projects],
+        "sources": [{"id": str(i), "name": n} for i, n in sources],
+        "years": [int(y) for y in years],
+    }
 
 
 @router.get("/overview")
