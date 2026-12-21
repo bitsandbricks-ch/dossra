@@ -65,6 +65,9 @@ def test_list_has_packs_text_mode_and_counts(env):
 
     only = env["as"]("mit").get("/api/grundlagen", params={"paket": "recht_ch"}).json()
     assert [r["id"] for r in only["rows"]] == [ids["SR 235.1"]] and only["total"] == 4  # counts stay for all packs
+    assert data["publishers"] == {"Büro": 1, "Fedlex": 1, "ISO": 1, "SIA": 1}
+    by_sia = env["as"]("mit").get("/api/grundlagen", params={"herausgeber": "SIA"}).json()
+    assert [r["code"] for r in by_sia["rows"]] == ["SIA 265"] and by_sia["publishers"]["Fedlex"] == 1
     cited = env["as"]("mit").get("/api/grundlagen", params={"zitiert": "ja"}).json()
     assert [r["code"] for r in cited["rows"]] == ["SIA 265"] and cited["packs"]["bau_ch"] == 1
 

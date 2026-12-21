@@ -39,6 +39,11 @@
 .gl-table .code { font-family: var(--bnb-font-mono); font-size: 13px; min-width: 96px; max-width: 170px; overflow-wrap: break-word; }
 .gl-table .code a { color: var(--d-planblau); text-decoration: none; }
 .gl-table .title { font-weight: 500; }
+.gl-table .provider { font-family: var(--bnb-font-sans); font-size: 11px; color: var(--d-faint); margin-top: 1px; }
+.gl-table tr.gl-group { cursor: default; background: #fafafb; }
+.gl-table tr.gl-group:hover { background: #fafafb; }
+.gl-table tr.gl-group th { padding: 8px 16px; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--d-ink); text-align: left; }
+.gl-table tr.gl-group th span { font-family: var(--bnb-font-mono); font-weight: 400; color: var(--d-faint); margin-left: 6px; }
 .gl-table .edition { font-size: 13px; color: var(--d-muted); white-space: nowrap; }
 .gl-table th.num { text-align: right; }
 .gl-table td.num { text-align: right; font-family: var(--bnb-font-mono); font-size: 12px; color: var(--d-muted); }

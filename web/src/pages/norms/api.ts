@@ -142,6 +142,8 @@ export interface GrundlagenList {
   /** Entries under the current text, status and "zitiert" filter, before the pack filter. */
   total: number;
   packs: Record<string, number>;
+  /** Providers (publishers: SIA, VKF, Fedlex, a canton ...) in the chosen pack, with their counts. */
+  publishers: Record<string, number>;
   rows: GrundlageRow[];
 }
 
@@ -163,11 +165,12 @@ export interface GrundlagenFilter {
   paket?: string | null;
   status?: string | null;
   zitiert?: string | null;
+  herausgeber?: string | null;
   q?: string | null;
 }
 
 export const listGrundlagen = (f: GrundlagenFilter = {}) =>
-  get<GrundlagenList>('/api/grundlagen', { paket: f.paket, status: f.status, zitiert: f.zitiert, q: f.q });
+  get<GrundlagenList>('/api/grundlagen', { paket: f.paket, status: f.status, zitiert: f.zitiert, herausgeber: f.herausgeber, q: f.q });
 export const getGrundlage = (id: string) => get<GrundlageDetail>(`/api/grundlagen/${encodeURIComponent(id)}`);
 export const watchEntry = (body: { name: string; url: string; norm_id: string }) => post<{ id: string }>('/api/watches', body);
 

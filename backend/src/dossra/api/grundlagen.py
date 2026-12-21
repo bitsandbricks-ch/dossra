@@ -49,9 +49,11 @@ def _note(n: Norm, alerts: list[Alert], today: date) -> str | None:
 
 @router.get("/grundlagen")
 def list_grundlagen(q: str | None = Query(None, max_length=200), paket: str | None = None,
-                    status: str | None = None, zitiert: str | None = Query(None, pattern="^(ja|nein)$"),
+                    status: str | None = None, herausgeber: str | None = Query(None, max_length=60),
+                    zitiert: str | None = Query(None, pattern="^(ja|nein)$"),
                     s: Session = DB, p: Principal = Depends(principal)) -> dict:
-    """Rows for the list, plus how many entries each pack has under the same text, status and "zitiert" filter."""
+    """Rows for the list, plus how many entries each pack and each provider (publisher) has under the same text,
+    status and "zitiert" filter. `herausgeber` narrows to one provider (SIA, VKF, Fedlex, a canton ...)."""
     query = select(Norm)
     if q:
         like = f"%{q.lower()}%"
@@ -73,6 +75,11 @@ def list_grundlagen(q: str | None = Query(None, max_length=200), paket: str | No
     total = len(norms)
     if paket:
         norms = [n for n in norms if n.pack == paket]
+    publishers: dict[str, int] = {}
+    for n in norms:  # providers within the chosen pack, so the menu offers only what can match
+        publishers[n.publisher] = publishers.get(n.publisher, 0) + 1
+    if herausgeber:
+        norms = [n for n in norms if n.publisher == herausgeber]
     alerts = _open_alerts(s, p, [n.id for n in norms])
     today = date.today()
     rows = [{"id": str(n.id), "code": n.code, "edition": n.edition, "title": n.title, "publisher": n.publisher,
@@ -80,7 +87,8 @@ def list_grundlagen(q: str | None = Query(None, max_length=200), paket: str | No
              "cited": cited.get(n.code, 0), "note": _note(n, alerts.get(n.id, []), today),
              "deadline": n.deadline.isoformat() if n.deadline else None}
             for n in norms]
-    return {"total": total, "packs": packs, "rows": rows}
+    return {"total": total, "packs": packs, "publishers": dict(sorted(publishers.items(), key=lambda kv: kv[0].lower())),
+            "rows": rows}
 
 
 def _host(url: str | None) -> str | None:

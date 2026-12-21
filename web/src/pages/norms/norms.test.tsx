@@ -1,8 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { normLabel, splitList } from './api';
+import { normLabel, splitList, type GrundlageRow } from './api';
 import { NormDetailPage } from './NormDetailPage';
-import { GrundlagenPage } from './GrundlagenPage';
+import { GrundlagenPage, groupRows } from './GrundlagenPage';
 import { fakeServer, renderAt, SAMPLE_NORM, type Call } from './testing';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -21,6 +21,7 @@ describe('helpers', () => {
 const LIST = {
   total: 3,
   packs: { bau_ch: 1, recht_ch: 1, technik: 0, eu_recht: 0, eigene: 0, vertraege: 1 },
+  publishers: { Büro: 1, Fedlex: 1, SIA: 1 },
   rows: [
     { id: 'n1', code: 'SIA 265', edition: '2021', title: 'Holzbau', publisher: 'SIA', pack: 'bau_ch', status: 'gültig',
       text: 'register', verified: false, cited: 48, note: null, deadline: null },
@@ -96,14 +97,35 @@ describe('GrundlagenPage', () => {
       norm_id: 'n2', url: 'https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de' }));
   });
 
+  it('filters by provider and groups the rows under provider headings', async () => {
+    const calls = fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': DETAIL });
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByText('Fedlex')).toBeInTheDocument(); // the provider under the number
+    fireEvent.click(screen.getByRole('button', { name: 'Gruppieren' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Nach Herausgeber' }));
+    const headings = await screen.findAllByRole('rowheader');
+    expect(headings.map((h) => h.textContent)).toEqual(['Büro 1', 'Fedlex 1', 'SIA 1']);
+    fireEvent.click(screen.getByRole('button', { name: 'Herausgeber' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^SIA/ }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('herausgeber=SIA'))).toBe(true));
+  });
+
+  it('groups rows by provider or pack', () => {
+    const rows = LIST.rows as unknown as GrundlageRow[];
+    expect(groupRows(rows, null)).toEqual([[null, rows]]);
+    expect(groupRows(rows, 'herausgeber').map(([h]) => h)).toEqual(['Büro', 'Fedlex', 'SIA']);
+    expect(groupRows(rows, 'paket').map(([h]) => h)).toEqual(['Bau CH', 'Recht CH', 'Verträge und Fristen']);
+  });
+
   it('says "not found" when nothing matches', async () => {
-    fakeServer({ 'GET /api/grundlagen': { total: 0, packs: {}, rows: [] } });
+    fakeServer({ 'GET /api/grundlagen': { total: 0, packs: {}, publishers: {}, rows: [] } });
     renderAt('/grundlagen?zitiert=ja', '/grundlagen', <GrundlagenPage />);
     expect(await screen.findByText('Kein Eintrag passt zu diesem Filter.')).toBeInTheDocument();
   });
 
   it('registers a new entry with its pack and sections (admins)', async () => {
-    const calls = fakeServer({ 'GET /api/grundlagen': { total: 0, packs: {}, rows: [] },
+    const calls = fakeServer({ 'GET /api/grundlagen': { total: 0, packs: {}, publishers: {}, rows: [] },
       'POST /api/norms': (c: Call) => ({ ...SAMPLE_NORM, ...(c.body as object), id: 'n9' }) });
     renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Eintrag erfassen' }));

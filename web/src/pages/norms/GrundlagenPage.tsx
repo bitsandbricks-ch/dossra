@@ -4,11 +4,12 @@
  * register entry exists, how many of your files cite it, and an open alert or a deadline under the title. Clicking
  * a row opens the side panel. Paid standards (SIA, SN, EN, ISO, DIN) stay register-only: never their text.
  *
- * Filters live in the URL: paket, status, zitiert (ja | nein), eintrag (the selected row).
+ * Filters live in the URL: paket, status, herausgeber (provider: SIA, VKF, Fedlex ...), zitiert (ja | nein),
+ * gruppe (herausgeber | paket: group the rows under headings), eintrag (the selected row).
  * Admins also get "Eintrag erfassen" and "CSV importieren"; editing an entry happens on /normen/:id.
  */
 import { Menu } from '@mantine/core';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
@@ -20,6 +21,23 @@ import {
 import { ImportModal } from './EditionAndImport';
 import { NormForm } from './NormForm';
 import './grundlagen.css';
+
+const GROUPS = [
+  { key: 'herausgeber', label: 'Herausgeber' },
+  { key: 'paket', label: 'Paket' },
+] as const;
+
+/** Rows under headings, in list order: [["SIA", rows], ["VKF", rows]]. Without a grouping: one group with no heading. */
+export function groupRows(rows: GrundlageRow[], by: string | null): [string | null, GrundlageRow[]][] {
+  if (by !== 'herausgeber' && by !== 'paket') return [[null, rows]];
+  const groups = new Map<string, GrundlageRow[]>();
+  for (const r of rows) {
+    const key = by === 'paket' ? packOf(r.pack)?.label ?? r.pack : r.publisher;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const out = [...groups.entries()];
+  return by === 'herausgeber' ? out.sort(([a], [b]) => a.localeCompare(b, 'de')) : out;
+}
 
 const CITED = [
   { key: 'ja', label: 'Zitiert' },
@@ -42,6 +60,8 @@ export function GrundlagenPage() {
   const paket = params.get('paket');
   const status = params.get('status');
   const zitiert = params.get('zitiert');
+  const herausgeber = params.get('herausgeber');
+  const gruppe = params.get('gruppe');
   const q = params.get('q');
   const selected = params.get('eintrag');
   const [list, setList] = useState<GrundlagenList | null>(null);
@@ -61,14 +81,14 @@ export function GrundlagenPage() {
 
   useEffect(() => {
     let live = true;
-    listGrundlagen({ paket, status, zitiert, q }).then(
+    listGrundlagen({ paket, status, zitiert, herausgeber, q }).then(
       (r) => live && (setList(r), setError(null)),
       (e: Error) => live && setError(e.message),
     );
     return () => {
       live = false;
     };
-  }, [paket, status, zitiert, q, reload]);
+  }, [paket, status, zitiert, herausgeber, q, reload]);
 
   const rows = list?.rows ?? [];
   // Nothing picked yet: show the first row, so the panel is never empty while there are entries.
@@ -105,6 +125,24 @@ export function GrundlagenPage() {
               <Menu.Item key={s} onClick={() => setParam('status', s)} rightSection={status === s ? '✓' : null}>{s}</Menu.Item>
             ))}
           </PillMenu>
+          <PillMenu name="Herausgeber" value={herausgeber}>
+            <Menu.Item onClick={() => setParam('herausgeber', null)} rightSection={!herausgeber ? '✓' : null}>Alle</Menu.Item>
+            <Menu.Divider />
+            {Object.entries(list?.publishers ?? {}).map(([name, n]) => (
+              <Menu.Item key={name} onClick={() => setParam('herausgeber', name)} rightSection={herausgeber === name ? '✓' : formatNumber(n)}>
+                {name}
+              </Menu.Item>
+            ))}
+          </PillMenu>
+          <PillMenu name="Gruppieren" value={GROUPS.find((g) => g.key === gruppe)?.label ?? null}>
+            <Menu.Item onClick={() => setParam('gruppe', null)} rightSection={!gruppe ? '✓' : null}>Nicht gruppieren</Menu.Item>
+            <Menu.Divider />
+            {GROUPS.map((g) => (
+              <Menu.Item key={g.key} onClick={() => setParam('gruppe', g.key)} rightSection={gruppe === g.key ? '✓' : null}>
+                Nach {g.label}
+              </Menu.Item>
+            ))}
+          </PillMenu>
           <PillMenu name="Zitiert in meinen Dateien" value={CITED.find((c) => c.key === zitiert)?.label ?? null}>
             <Menu.Item onClick={() => setParam('zitiert', null)} rightSection={!zitiert ? '✓' : null}>Alle</Menu.Item>
             <Menu.Divider />
@@ -138,8 +176,19 @@ export function GrundlagenPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <Row key={r.id} row={r} selected={r.id === current} onSelect={() => setParam('eintrag', r.id)} />
+                {groupRows(rows, gruppe).map(([heading, group]) => (
+                  <Fragment key={heading ?? 'alle'}>
+                    {heading && (
+                      <tr className="gl-group">
+                        <th colSpan={6} scope="rowgroup">
+                          {heading} <span>{formatNumber(group.length)}</span>
+                        </th>
+                      </tr>
+                    )}
+                    {group.map((r) => (
+                      <Row key={r.id} row={r} selected={r.id === current} onSelect={() => setParam('eintrag', r.id)} />
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -214,6 +263,7 @@ function Row({ row, selected, onSelect }: { row: GrundlageRow; selected: boolean
           }}>
           {row.code}
         </a>
+        <div className="provider">{row.publisher}</div>
       </td>
       <td>
         <div className="title">{row.title}</div>
@@ -280,6 +330,7 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
       <b className="gl-panel-title">{d.title}</b>
       {d.note && <div className="gl-note">● {d.note}</div>}
       <div className="gl-facts">
+        <span>Herausgeber</span><span>{d.publisher}</span>
         {d.source && <><span>Quelle</span><span>{d.source}</span></>}
         <span>Ausgabe</span><span>{d.edition} · {d.status}</span>
         {d.valid_from && <><span>In Kraft</span><span>{formatDate(d.valid_from)}</span></>}

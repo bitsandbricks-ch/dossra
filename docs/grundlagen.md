@@ -18,6 +18,12 @@
 An entry without a pack gets one from its number (`modules/grundlagen.py`, `default_pack`). Admins can change it in
 the entry form, or with the `pack` column of a CSV import.
 
+## Providers
+
+Every entry carries its provider (`publisher`: SIA, VKF, SNV, ISO, Fedlex, EU, Büro, a canton) next to its number.
+The list shows it under the number, the "Herausgeber" pill filters by it (the menu lists the providers in the chosen
+pack with their counts), and "Gruppieren" puts the rows under provider or pack headings (`gruppe=herausgeber|paket`).
+
 ## Full text or register only
 
 The "Text" column says whether Dossra can open the full text:
@@ -55,7 +61,7 @@ before its `deadline`.
 
 | Route | What |
 | --- | --- |
-| `GET /api/grundlagen?paket=&status=&zitiert=ja\|nein&q=` | Rows, plus counts per pack under the same filters. Without `status`, older editions that have a newer one are left out. |
+| `GET /api/grundlagen?paket=&status=&herausgeber=&zitiert=ja\|nein&q=` | Rows, plus counts per pack and per provider under the same filters. Without `status`, older editions that have a newer one are left out. |
 | `GET /api/grundlagen/{id}` | Side panel: source, editions, notes, alerts, citing files, whether a watch exists. |
 
 Writing goes through `/api/norms` (fields `pack`, `full_text_url`, `file_path`, `deadline`) and `/api/watches`
