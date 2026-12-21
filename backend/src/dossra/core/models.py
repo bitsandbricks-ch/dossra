@@ -393,6 +393,20 @@ class AuditEvent(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
 
+# --- settings -------------------------------------------------------------------------------------------------------
+
+class AppSetting(Base):
+    """Office-wide settings that admins change in the web UI, one JSON value per key (modules/features.py uses
+    "features"). Settings from the environment (core/config.py) stay there; this is only for what changes at runtime."""
+
+    __tablename__ = "app_setting"
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
+                                                 nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
 # --- saved searches -------------------------------------------------------------------------------------------------
 
 SAVED_SCOPES = ("privat", "gruppe", "projekt", "buero")

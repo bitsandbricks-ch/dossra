@@ -3,6 +3,7 @@
  * Passwords and other secrets are write-only: the server never sends them back, only whether one is set.
  */
 import { del, get, patch, post, put, withParams } from '../../api';
+import type { AreaKey, ContentKey, Features, PresetKey } from '../../features';
 
 // ── People ──────────────────────────────────────────────────────────────────
 
@@ -202,6 +203,9 @@ export interface Schedule {
 
 export interface SystemStatus {
   jobs: Record<string, number>;
+  /** Files of all sources by reading state (from the database). Every file is findable by name from its first sync. */
+  files: { total: number; indexed: number; pending: number; error: number };
+  /** Entries in the search index: one per page, slide, sheet and norm, so more than the number of files. */
   index_docs: number;
   handlers: string[];
 }
@@ -330,3 +334,20 @@ export interface DataOverview {
 export const dataOverview = () => get<DataOverview>('/api/admin/daten');
 export const switchData = (key: string, enabled: boolean) => put<{ key: string; enabled: boolean }>(`/api/admin/daten/${key}`, { enabled });
 export const fetchDataNow = (key: string) => post<{ queued: boolean }>(`/api/admin/daten/${key}/abfragen`, {});
+// ── Funktionen (System › Funktionen, setup step) ────────────────────────────
+
+export interface FeaturesState extends Features {
+  /** Every preset with its switches and labels (not "eigene"). */
+  presets: Record<string, Pick<Features, 'content' | 'areas' | 'labels'>>;
+  /** After a change: the file endings Dossra reads again. */
+  reread?: string[];
+}
+
+export interface FeaturesInput {
+  preset?: PresetKey;
+  content?: Partial<Record<ContentKey, boolean>>;
+  areas?: Partial<Record<AreaKey, boolean>>;
+}
+
+export const getFeatures = () => get<FeaturesState>('/api/admin/features');
+export const saveFeatures = (f: FeaturesInput) => put<FeaturesState>('/api/admin/features', f);

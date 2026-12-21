@@ -1,8 +1,8 @@
 """Tables for public data modules (Idee 17): `data_setting` (on/off and last query per module or part) and `data_item`
 (entries fetched from public sources, for search).
 
-Revision ID: 0004
-Revises: 0003
+Revision ID: 0005
+Revises: 0004
 Create Date: 2026-12-21 15:13:26.233090
 """
 
@@ -12,8 +12,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = '0004'
-down_revision = '0003'
+revision = '0005'
+down_revision = '0004'
 branch_labels = None
 depends_on = None
 

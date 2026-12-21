@@ -5,7 +5,7 @@ The System section is for admins only. `App.tsx` shows it to admins, and every `
 
 | Page | Path | What it does |
 |---|---|---|
-| Übersicht | `/admin` | Sources, documents in the index, job counts, "Index neu aufbauen" |
+| Übersicht | `/admin` | Sources; files read / all files (from the database; every file is findable by name from its first sync) and the number of index entries (one per page, slide, sheet and norm, so more than files); job counts; "Index neu aufbauen" |
 | Datenquellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
 | Quelle hinzufügen | `/admin/quellen/neu` | Pick a connector, fill in its form, "Verbindung testen", save |
 | Quelle | `/admin/quellen/:id` | Test, "Jetzt lesen", folder rules, edit connection, unreadable files, remove |

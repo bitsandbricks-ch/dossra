@@ -22,8 +22,15 @@ export function AdminHome() {
           <div className="schild-head"><span className="label">Systemstand</span></div>
           <div className="schild-grid admin-stats">
             <div><div className="label">Quellen</div><div className="value mono">{sources.data.length}</div></div>
-            <div><div className="label">Im Index</div><div className="value mono">{formatNumber(status.data.index_docs)}</div></div>
-            <div><div className="label">Nicht lesbar</div><div className="value mono">{formatNumber(sources.data.reduce((n, s) => n + s.errors, 0))}</div></div>
+            <div>
+              <div className="label">Dateien gelesen</div>
+              <div className="value mono">{formatNumber(status.data.files.indexed)} / {formatNumber(status.data.files.total)}</div>
+              <div style={{ fontSize: 12 }}>
+                {status.data.files.pending > 0 && `${formatNumber(status.data.files.pending)} in Arbeit · `}
+                {formatNumber(status.data.index_docs)} Einträge im Index (Seiten, Folien, Normen)
+              </div>
+            </div>
+            <div><div className="label">Nicht lesbar</div><div className="value mono">{formatNumber(status.data.files.error)}</div></div>
             <div>
               <div className="label">Aufträge</div>
               <div className="value mono" style={{ fontSize: 13 }}>

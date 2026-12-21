@@ -4,17 +4,21 @@
  */
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { LicencePage } from '../licence/LicencePage';
+import { useFeatures } from '../../features';
+import { AreaOffPage } from '../AreaOffPage';
 import { NotFoundPage } from '../NotFoundPage';
 import './admin.css';
 import { AdminHome } from './AdminHome';
 import { DataModulesPage } from './DataModulesPage';
 import { DuplicatesPage } from './DuplicatesPage';
+import { FeaturesPage } from './FeaturesPage';
 import { SourceDetailPage } from './SourceDetailPage';
 import { NewSourcePage, SourcesPage } from './SourcesPage';
 import { TasksPage } from './TasksPage';
 import { UsersPage } from './UsersPage';
 
 export default function AdminRoutes() {
+  const features = useFeatures();
   return (
     <div className="admin">
       <Routes>
@@ -22,10 +26,9 @@ export default function AdminRoutes() {
         <Route path="quellen" element={<SourcesPage />} />
         <Route path="quellen/neu" element={<NewSourcePage />} />
         <Route path="quellen/:id" element={<SourceDetailPage />} />
-        {/* The Funktionen overview (board "Idee 12") is its own page; until it is there, it opens this one. */}
-        <Route path="funktionen" element={<Navigate to="/admin/funktionen/daten" replace />} />
+        <Route path="funktionen" element={<FeaturesPage />} />
+        <Route path="doppelte" element={features.areas.duplicates ? <DuplicatesPage /> : <AreaOffPage area="duplicates" />} />
         <Route path="funktionen/daten" element={<DataModulesPage />} />
-        <Route path="doppelte" element={<DuplicatesPage />} />
         <Route path="personen" element={<UsersPage />} />
         <Route path="aufgaben" element={<TasksPage />} />
         {/* Old addresses from before the Aufgaben page. */}

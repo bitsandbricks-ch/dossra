@@ -2,15 +2,17 @@
 import { Loader } from '@mantine/core';
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { useFeatures, type AreaKey } from '../../features';
 import { formatNumber } from '../../format';
 import type { CheckResult } from './api';
 import type { Tone } from './tasks';
 
-const TABS = [
+const TABS: { to: string; label: string; end?: boolean; area?: AreaKey }[] = [
   { to: '/admin', label: 'Übersicht', end: true },
   { to: '/admin/quellen', label: 'Datenquellen' },
+  // No `end`: /admin/funktionen/daten (data from federal and cantonal offices) keeps this tab highlighted.
   { to: '/admin/funktionen', label: 'Funktionen' },
-  { to: '/admin/doppelte', label: 'Doppelte Dateien' },
+  { to: '/admin/doppelte', label: 'Doppelte Dateien', area: 'duplicates' },
   { to: '/admin/personen', label: 'Personen und Rechte' },
   { to: '/admin/aufgaben', label: 'Aufgaben' },
   { to: '/admin/lizenz', label: 'Lizenz' },
@@ -21,12 +23,13 @@ const TABS = [
  * `crumb` names a sub-page next to the title (board "Idee 17": "Funktionen › Daten aus Bund und Kantonen").
  */
 export function AdminTabs({ crumb }: { crumb?: string } = {}) {
+  const features = useFeatures();
   return (
     <div className={crumb ? 'admin-title with-crumb' : 'admin-title'}>
       <h1>System</h1>
       {crumb && <span className="admin-crumb">{crumb}</span>}
       <nav className="admin-tabs" aria-label="System">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !t.area || features.areas[t.area]).map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'active' : '')}>
             {t.label}
           </NavLink>

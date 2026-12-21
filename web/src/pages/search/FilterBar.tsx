@@ -3,12 +3,16 @@
  * Dateityp, Projekt, Quelle and Geändert (year). Each is a pill that opens a
  * menu. An applied filter turns the pill green (Waldgrün = what is applied) and names its value.
  *
+ * Projekt and Normen are left out when their area is switched off under System › Funktionen; Projekt takes the
+ * office's name for projects (Mandant, Liegenschaft …).
+ *
  * The choices come from /api/search/options, which lists only what the person may see. The values live in the
  * address (see filters.ts), so the page passes them in and gets changes back through `onChange`.
  */
 import { Checkbox, Menu, Popover, TextInput } from '@mantine/core';
 import { useState, type ReactNode } from 'react';
 import type { SearchOptions } from '../../api';
+import { useFeatures, type Labels } from '../../features';
 import { ART_KINDS, TYPE_FILTERS, type Filters } from './filters';
 
 /** More projects than this: the menu gets a search box. */
@@ -22,6 +26,7 @@ export function FilterBar({ filters, options, onChange, counts }: {
   /** Changed values only; null removes a filter. */
   onChange: (changes: Partial<Filters>) => void;
 }) {
+  const { areas, labels } = useFeatures();
   const projects = options?.projects ?? [];
   const sources = options?.sources ?? [];
   const years = options?.years ?? [];
@@ -47,8 +52,10 @@ export function FilterBar({ filters, options, onChange, counts }: {
         ))}
       </FilterMenu>
 
-      <ProjectMenu value={filters.projekt} label={project ? `${project.number} ${project.name}` : filters.projekt ? 'Projekt' : null}
-        projects={projects} onChange={(projekt) => onChange({ projekt })} />
+      {areas.projects && (
+        <ProjectMenu value={filters.projekt} label={project ? `${project.number} ${project.name}` : filters.projekt ? labels.project : null}
+          projects={projects} labels={labels} onChange={(projekt) => onChange({ projekt })} />
+      )}
 
       {(
         <FilterMenu name="Quelle" value={summary(sourceNames) ?? (filters.quelle.length ? `${filters.quelle.length}` : null)} keepOpen>
@@ -122,22 +129,23 @@ function FilterMenu({ name, value, keepOpen = false, children }: {
   );
 }
 
-function ProjectMenu({ value, label, projects, onChange }: {
+function ProjectMenu({ value, label, projects, labels, onChange }: {
   value: string | null;
   label: string | null;
   projects: SearchOptions['projects'];
+  labels: Labels;
   onChange: (id: string | null) => void;
 }) {
   const [find, setFind] = useState('');
   const f = find.trim().toLowerCase();
   const shown = f ? projects.filter((p) => `${p.number} ${p.name}`.toLowerCase().includes(f)) : projects;
   return (
-    <FilterMenu name="Projekt" value={label}>
+    <FilterMenu name={labels.project} value={label}>
       {projects.length > PROJECT_SEARCH_FROM && (
-        <TextInput size="xs" placeholder="Projekt suchen" value={find} aria-label="Projekt suchen"
+        <TextInput size="xs" placeholder={`${labels.project} suchen`} value={find} aria-label={`${labels.project} suchen`}
           onChange={(e) => setFind(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} mb={4} />
       )}
-      <Menu.Item onClick={() => onChange(null)} rightSection={!value ? '✓' : null}>Alle Projekte</Menu.Item>
+      <Menu.Item onClick={() => onChange(null)} rightSection={!value ? '✓' : null}>Alle {labels.projects}</Menu.Item>
       <Menu.Divider />
       <div style={{ maxHeight: 300, overflowY: 'auto' }}>
         {shown.map((p) => (
@@ -146,7 +154,7 @@ function ProjectMenu({ value, label, projects, onChange }: {
             {p.status !== 'aktiv' && <span style={{ color: 'var(--d-faint)' }}> · {p.status}</span>}
           </Menu.Item>
         ))}
-        {shown.length === 0 && <Menu.Label>{projects.length ? 'Kein Projekt gefunden' : 'Keine Projekte'}</Menu.Label>}
+        {shown.length === 0 && <Menu.Label>{projects.length ? 'Nichts gefunden' : `Keine ${labels.projects}`}</Menu.Label>}
       </div>
     </FilterMenu>
   );
@@ -165,8 +173,12 @@ function ArtMenu({ value, legacyNorms, counts, data, onApply }: {
   counts: Record<string, number> | null;
   onApply: (art: string[] | null) => void;
 }) {
+  // System › Funktionen: no Normen or Projekte kind when that area is off; Projekte takes the office's name.
+  const { areas, labels: names } = useFeatures();
+  const fileKinds = ART_KINDS.filter((k) => (k.key !== 'normen' || areas.norms) && (k.key !== 'projekte' || areas.projects))
+    .map((k) => (k.key === 'projekte' ? { ...k, label: names.projects } : k));
   const kinds: { key: string; label: string; hint?: string; data?: boolean }[] = [
-    ...ART_KINDS, ...data.map((d) => ({ key: d.key, label: d.name, data: true }))];
+    ...fileKinds, ...data.map((d) => ({ key: d.key, label: d.name, data: true }))];
   const all = kinds.map((k) => k.key);
   const current = value ?? (legacyNorms === 'aus' ? all.filter((k) => k !== 'normen') : legacyNorms === 'nur' ? ['normen'] : all);
   const [opened, setOpened] = useState(false);

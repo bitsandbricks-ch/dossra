@@ -37,7 +37,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Daten aus Bund und Kantonen', () => {
   it('shows modules, parts with source and access, status, other cantons and the access card', async () => {
     mockServer({ 'GET /api/admin/daten': DATA_OVERVIEW });
-    show('/admin/funktionen');
+    show('/admin/funktionen/daten');
     const ch = await screen.findByRole('region', { name: 'Schweiz' });
     expect(within(ch).getByRole('switch', { name: 'Schweiz' })).toHaveAttribute('aria-checked', 'true');
     expect(within(ch).getByRole('switch', { name: 'Klima' })).toHaveAttribute('aria-checked', 'false');
