@@ -194,14 +194,15 @@ def test_overview_lists_modules_parts_access_and_other_cantons(env):
     r = admin.get("/api/admin/daten")
     assert r.status_code == 200
     body = r.json()
-    assert [m["key"] for m in body["modules"]] == ["ch", "sz"]
+    assert [m["key"] for m in body["modules"]] == [m.key for m in catalog.MODULES]
     parts = {p["key"]: p for m in body["modules"] for p in m["parts"]}
     assert parts["ch.ausschreibungen"]["access"]["label"] == "Fair use"
     assert parts["ch.ausschreibungen"]["status"] == "Noch nicht abgefragt"
     assert parts["ch.klima"]["enabled"] is False and parts["ch.gwr"]["enabled"] is True
     assert parts["ch.baugesuche"]["access"]["key"] == "anfrage"
     codes = [c["code"] for c in body["cantons"]]
-    assert codes[:3] == ["UR", "LU", "OW"] and "SZ" not in codes and len(codes) == 25
+    built = {m.canton for m in catalog.MODULES if m.canton}
+    assert codes == [code for code, _ in catalog.CANTONS if code not in built]
     assert {a["key"] for a in body["access"]} == {"download", "kartendienst", "fair_use", "anfrage"}
     assert env("member").get("/api/admin/daten").status_code == 403
 
@@ -230,9 +231,11 @@ def test_module_off_turns_its_parts_off_but_keeps_their_switches(env):
     assert ch["enabled"] is False
     assert all(not p["enabled"] for p in ch["parts"])
     assert next(p for p in ch["parts"] if p["key"] == "ch.gwr")["switched_on"] is True
-    assert env("member").get("/api/daten/arten").json() == [
+    kinds = env("member").get("/api/daten/arten").json()
+    assert [k for k in kinds if k["key"].startswith("sz.")] == [
         {"key": "sz.zonen", "name": "Zonen und Bauvorschriften"}, {"key": "sz.grundstuecke", "name": "Grundstücke"},
         {"key": "sz.umwelt", "name": "Umwelt"}, {"key": "sz.denkmal", "name": "Denkmal und Archäologie"}]
+    assert not any(k["key"].startswith("ch.") for k in kinds)
     from dossra.core.db import session_scope
     from dossra.geodata import is_enabled
 
@@ -284,7 +287,7 @@ def test_fetch_job_respects_outbound_switch_and_stores(env, monkeypatch):
     monkeypatch.setitem(fetchers.FETCHERS, "ch.ausschreibungen", fake)
     monkeypatch.setitem(service.FETCHERS, "ch.ausschreibungen", fake)
     assert service.fetch_part(ctx) == {"fetched": 1, "stored": 1}
-    assert seen["cantons"] == ["SZ"]
+    assert seen["cantons"] == [m.canton for m in catalog.MODULES if m.canton]
     part = env("admin").get("/api/admin/daten").json()["modules"][0]["parts"][1]
     assert part["items"] == 1 and part["last_ok"] is True and part["status"] == "1 abgerufen, 1 gespeichert"
 
@@ -294,7 +297,7 @@ def test_search_options_offer_the_art_filter(env):
     kinds = env("member").get("/api/search/options").json()["kinds"]
     assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "ch.altlasten",
                                          "ch.nutzungsplanung", "ch.laerm", "sz.zonen", "sz.grundstuecke",
-                                         "sz.umwelt", "sz.denkmal"]
+                                         "sz.umwelt", "sz.denkmal", "ur.grundstuecke", "ur.umwelt", "ur.denkmal"]
 
 
 @needs_db
