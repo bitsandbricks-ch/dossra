@@ -23,6 +23,7 @@ import { artCounts, setArtCounts } from './counts';
 import { DataGroups } from './DataGroups';
 import { artNorms, artProjects, dataKinds, fileExtensions, readFilters, wantsData } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
+import { rememberLastSearch } from './lastSearch';
 import { ResultCards } from './ResultCards';
 import { ResultsTable } from './ResultsTable';
 import { SourcePanel } from './SourcePanel';
@@ -167,6 +168,10 @@ export function SearchPage() {
   // A question is searched by its words, so those are what to mark in a file.
   const asked = result?.question_words ?? [];
   const words = asked.length > 0 ? asked.map((w) => (w.includes(' ') ? `"${w}"` : w)).join(' ') : q;
+  // A file or folder opened from here leads back to this search, filters and view included.
+  useEffect(() => {
+    if (settled) rememberLastSearch(words, params);
+  }, [settled, words, params]);
 
   const select = (hit: SearchHit) => {
     setOpenSource(null);
