@@ -7,7 +7,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 
 | Module | Parts (default on unless noted) |
 | --- | --- |
-| **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR), Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO; per project), Gefahren/Lärm/Altlasten, Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
+| **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR); per project: Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO), Naturgefahren und Baugrund (Gefahrenkarten, Baugrundklassen); Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
 | **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, Umwelt, Denkmal und Archäologie, Amtsblatt, Förderung (off) |
 
 Other cantons are listed as "folgt" until someone builds their module.
@@ -19,13 +19,17 @@ Other cantons are listed as "folgt" until someone builds their module.
 - Parts marked **eigene Suche** get a value in the search filter "Art" and their own result group in search.
   - `feed` parts (now: simap.ch tenders) are fetched by the job `daten.fetch` and stored; search reads only the
     stored entries, so a search sends nothing out of the office.
-  - `site` parts (now: Ortsbilder und Inventare) look up what lies at each **project's address** and store one entry
+  - `site` parts (now: Ortsbilder und Inventare, Naturgefahren und Baugrund) look up what lies at each **project's address** and store one entry
     per hit, see [Site parts](#site-parts-what-lies-at-the-project-address) below.
   - `link` parts (GWR, Grundstücke, Zonen) show one line of links that carry the search text to the
     Grundstücke page. The office person clicks; Dossra does not send the query itself.
 - `later` parts are used per parcel on the Grundstück tab and the maps; `pending` parts are not queried at all until
   access is cleared.
 - Other code asks `geodata.is_enabled(session, "ch.gwr")` before it queries the source of a part.
+  For several keys, or in a job, take `on = geodata.checker(session)` once and ask `on("ch.gwr")`.
+- Every canton has a switch, also one without a module yet (key `zh`): it stops parcel and ÖREB lookups there. The
+  licence decides first: an unlicensed canton is off whatever its switch says ([licensing.md](licensing.md)). The
+  canton switches are on the module's settings page, `/admin/lizenz/architektur`.
 - `DOSSRA_OUTBOUND_ENABLED=false` stops every fetch; the part shows why.
 
 ## Jobs

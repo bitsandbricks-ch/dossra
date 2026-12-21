@@ -212,14 +212,65 @@ def check_inventare(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
     return out
 
 
+# Cantons whose hazard maps on geodienste.ch we may not use or that have none yet (terms checked 21.12.2026,
+# docs/data-modules.md). UR and FL: commercial use only with permission. BS: "Im Aufbau", no data.
+HAZARD_SKIP = {"UR", "FL", "BS"}
+LEVEL = {"nicht_gefaehrdet": "nicht gefährdet", "gering": "geringe Gefährdung", "mittel": "mittlere Gefährdung",
+         "erheblich": "erhebliche Gefährdung", "restgefaehrdung": "Restgefährdung"}
+LEVEL_ORDER = ["nicht_gefaehrdet", "restgefaehrdung", "gering", "mittel", "erheblich"]
+PROCESSES = ("Wasser", "Rutschung", "Sturz", "Lawine")
+
+
+def _canton_ok(place: Place, skip: set[str], what: str) -> bool:
+    if not place.canton:
+        log.warning("Projekt %s: Kanton unbekannt, %s nicht abgefragt.", place.number, what)
+        return False
+    return place.canton.upper() not in skip
+
+
+def check_gefahren(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """The canton's hazard map (synoptic: the highest level of water, landslide, rockfall, avalanche) at the
+    address, and the seismic ground class (BAFU, SIA 261) where it is mapped."""
+    out: list[Entry] = []
+    if _canton_ok(place, HAZARD_SKIP, "Gefahrenkarte"):
+        worst: dict | None = None
+        for _layer, a in feature_info(c, "gefahrenkarten_v1_3_0", ["synoptisches_gefahrengebiet"], place, pause):
+            level = a.get("Maximale_Gefahrenstufe", "")
+            if level in LEVEL_ORDER and (worst is None or LEVEL_ORDER.index(level) >
+                                         LEVEL_ORDER.index(worst["Maximale_Gefahrenstufe"])):
+                worst = a
+        if worst:
+            level = worst["Maximale_Gefahrenstufe"]
+            by = [f"{p}: {LEVEL.get(worst.get(p, ''), worst.get(p))}" for p in PROCESSES
+                  if worst.get(p) and worst.get(p) != "nicht_gefaehrdet"]
+            out.append(_entry(place, "gefahrenkarte", f"Gefahrenkarte: {LEVEL[level]}", kind="Naturgefahren",
+                              summary=" · ".join([*by, f"Kanton {worst.get('Kanton') or place.canton}"]),
+                              url="https://www.geodienste.ch/services/gefahrenkarten",
+                              data={"stufe": level, **{p.lower(): worst.get(p) for p in PROCESSES}}))
+    classes = sorted({(a.get("bgk"), a.get("referenz")) for r in identify(c, ["ch.bafu.gefahren-baugrundklassen"],
+                                                                           place, 10.0)
+                      for a in [r.get("attributes") or r.get("properties") or {}] if a.get("bgk")})
+    for bgk, ref in classes:
+        out.append(_entry(place, f"baugrund:{bgk}", f"Baugrundklasse {bgk}", kind="Erdbeben",
+                          summary=" · ".join(x for x in ("Seismische Baugrundklasse", (ref or "").replace(":", " "))
+                                             if x),
+                          url=f"https://map.geo.admin.ch/?lang=de&layers=ch.bafu.gefahren-baugrundklassen"
+                              f"&E={place.e:.0f}&N={place.n:.0f}&zoom=10",
+                          data={"bgk": bgk, "referenz": ref}))
+    return out
+
+
 CHECKS: dict[str, Check] = {
     "ch.inventare": check_inventare,
+    "ch.gefahren": check_gefahren,
 }
 
 # Shown under a part's result group in search.
+_ADDRESS = "Geprüft wird die Adresse des Projekts, nicht die ganze Parzelle. Hilfsmittel für die Recherche, keine Prüfung."
 NOTES: dict[str, str] = {
-    "ch.inventare": "Geprüft wird die Adresse des Projekts (±30 m), nicht die ganze Parzelle. Quelle: BAK, BABS, ASTRA, "
-                    "BAFU über geo.admin.ch.",
+    "ch.inventare": f"{_ADDRESS} Quelle: BAK, BABS, ASTRA, BAFU über geo.admin.ch.",
+    "ch.gefahren": f"{_ADDRESS} Quelle: Gefahrenkarten der Kantone über geodienste.ch; Baugrundklassen BAFU über "
+                   "geo.admin.ch. Massgebend sind die Gefahrenzonen im Zonenplan.",
 }
 
 

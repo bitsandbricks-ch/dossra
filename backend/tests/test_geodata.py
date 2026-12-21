@@ -291,14 +291,20 @@ def test_fetch_job_respects_outbound_switch_and_stores(env, monkeypatch):
 @needs_db
 def test_search_options_offer_the_art_filter(env):
     kinds = env("member").get("/api/search/options").json()["kinds"]
-    assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "sz.zonen", "sz.grundstuecke"]
+    assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "sz.zonen",
+                                         "sz.grundstuecke"]
 
 
-def test_unbuilt_canton_keys_stay_on_without_db():
-    from dossra.geodata import service
+@needs_db
+def test_a_canton_without_a_module_has_its_own_switch(env):
+    from dossra.core.db import session_scope
+    from dossra.geodata import is_enabled
 
-    assert service._unbuilt_canton("zh.grundstuecke")
-    assert service._unbuilt_canton("ag")
-    assert not service._unbuilt_canton("sz.grundstuecke")  # built: follows its switch
-    assert not service._unbuilt_canton("xx.grundstuecke")
-    assert not service._unbuilt_canton("ch.nichts")
+    admin = env("admin")
+    with session_scope() as s:
+        assert is_enabled(s, "zh") and is_enabled(s, "zh.grundstuecke")
+        assert not is_enabled(s, "xx.grundstuecke") and not is_enabled(s, "ch.nichts")
+    assert admin.put("/api/admin/daten/zh", json={"enabled": False}).json() == {"key": "zh", "enabled": False}
+    with session_scope() as s:
+        assert not is_enabled(s, "zh.grundstuecke") and is_enabled(s, "ag.grundstuecke")
+    assert admin.put("/api/admin/daten/zh", json={"enabled": True}).json()["enabled"] is True

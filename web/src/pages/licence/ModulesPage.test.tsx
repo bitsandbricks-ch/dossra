@@ -69,7 +69,7 @@ describe('ModulesPage', () => {
 
     const arch = screen.getByRole('region', { name: 'Modul Architektur' });
     expect(within(arch).getByText('Aktiv')).toBeInTheDocument();
-    expect(within(arch).getByRole('button', { name: 'Einstellungen' })).toBeInTheDocument();
+    expect(within(arch).getByRole('link', { name: 'Einstellungen' })).toBeInTheDocument();
     expect(within(arch).getByText('lizenziert:')).toBeInTheDocument();
     expect(within(arch).getByText('Kantone SZ, ZG')).toBeInTheDocument();
     expect(within(arch).getByText('nicht lizenziert:')).toBeInTheDocument();
