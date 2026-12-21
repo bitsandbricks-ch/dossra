@@ -171,6 +171,7 @@ MODULE_OF: dict[str, Module] = {p.key: m for m in MODULES for p in m.parts}
 MODULE_BY_KEY: dict[str, Module] = {m.key: m for m in MODULES}
 
 
+<<<<<<< HEAD
 CANTON_NAMES = dict(CANTONS)
 CANTON_KEYS = frozenset(code.lower() for code, _ in CANTONS)
 
@@ -178,12 +179,16 @@ CANTON_KEYS = frozenset(code.lower() for code, _ in CANTONS)
 def default_on(key: str) -> bool:
     if key in CANTON_KEYS and key not in MODULE_BY_KEY:
         return True
+=======
+def default_on(key: str) -> bool:
+>>>>>>> origin/main
     if key in MODULE_BY_KEY:
         return MODULE_BY_KEY[key].default_on
     return PARTS[key].default_on
 
 
 def known(key: str) -> bool:
+<<<<<<< HEAD
     """Whether the key has a switch: a module, a part, or a canton (also one whose module is not built yet)."""
     return key in MODULE_BY_KEY or key in PARTS or key in CANTON_KEYS
 
@@ -192,3 +197,6 @@ def canton_of(key: str) -> str | None:
     """"sz.zonen" and "sz" -> "SZ"; "ch.gwr" -> None."""
     code = key.split(".", 1)[0]
     return code.upper() if code in CANTON_KEYS else None
+=======
+    return key in MODULE_BY_KEY or key in PARTS
+>>>>>>> origin/main
