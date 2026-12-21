@@ -3,8 +3,9 @@
  * column below the header. Enter opens the search page with the query; the pills filter it.
  *
  * On the search page ("/") the field and the pills show and change the address (q, art, typ, projekt, quelle, jahr),
- * and the results follow the field as you type. On any other page they start empty, typing opens suggestions
- * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page.
+ * and the results follow the field as you type. On any other page typing opens suggestions (TypeAhead.tsx, board
+ * "Tippen"), and Enter takes you to the search page. A file or folder opened from a search keeps that search in the
+ * field; emptying the field in a folder ends the search there. Elsewhere the field starts empty.
  *
  * ⌘K (Ctrl+K) or "/" puts the cursor in the field from anywhere. On System and Meldungen only the field shows: the
  * filter pills would only be in the way there.
@@ -18,6 +19,7 @@ import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
 import { useArtCounts } from '../pages/search/counts';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
+import { lastSearch } from '../pages/search/lastSearch';
 import { useOptionalUser } from '../auth';
 import { searchPathFor } from './nav';
 import {
@@ -36,7 +38,9 @@ export function SearchBar() {
   const fieldOnly = (mode === 'privat' && !onSearchPage) || FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const q = onSearchPage ? params.get('q') ?? '' : '';
+  const inFolder = /^\/dateien\/ordner\/([^/]+)/.exec(pathname);
+  const words = onSearchPage || pathname.startsWith('/dateien/') ? params.get('q') ?? '' : '';
+  const q = onSearchPage || !words ? words : lastSearch(words).get('q') ?? words;
   const filters = readFilters(onSearchPage ? params : new URLSearchParams());
   const [draft, setDraft] = useState(q);
   const [options, setOptions] = useState<SearchOptions | null>(null);
@@ -91,7 +95,6 @@ export function SearchBar() {
   function go(changes: Record<string, string | null>, replace = false) {
     const next = new URLSearchParams(onSearchPage ? params : undefined);
     // In the folder browser a search stays in that folder ("Nur in", Idee 7); the chip on the search page removes it.
-    const inFolder = /^\/dateien\/ordner\/([^/]+)/.exec(pathname);
     if (inFolder) {
       next.set('quelle', decodeURIComponent(inFolder[1]));
       if (params.get('pfad')) next.set('ordner', params.get('pfad')!);
@@ -160,6 +163,12 @@ export function SearchBar() {
             onChange={(e) => {
               setDraft(e.currentTarget.value);
               setPanelOpen(true);
+              if (inFolder && q && !e.currentTarget.value) {
+                const next = new URLSearchParams(params);
+                next.delete('q');
+                next.delete('nur');
+                setParams(next, { replace: true });
+              }
             }}
             onKeyDown={onKeyDown} onBlur={() => setPanelOpen(false)}
             role="combobox" aria-expanded={showPanel} aria-controls={showPanel ? 'ta-list' : undefined}

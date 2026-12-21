@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, search } from '../../api';
 import { formatDate, formatNumber } from '../../format';
 import { useSearchPath } from '../../shell/nav';
+import { lastSearch } from '../search/lastSearch';
 import { fileHref } from './api';
 import { crumbs, folder as loadFolder, folderHref, folderOf, folderSources, type Folder, type FolderSource } from './folders';
 import './files.css';
@@ -174,7 +175,7 @@ export function FolderPage() {
           </Link>
         )}
         <button type="button" className="btn-outline quiet" onClick={() => void copyPath()}>{copied ? 'Kopiert' : 'NAS-Pfad kopieren'}</button>
-        {q && <Link className="btn-outline" to={`${searchPath}?q=${encodeURIComponent(q)}`}>← Zurück zu den Treffern</Link>}
+        {q && <Link className="btn-outline" to={`${searchPath}?${lastSearch(q)}`}>← Zurück zu den Treffern</Link>}
       </div>
 
       <div className="folder-cols">

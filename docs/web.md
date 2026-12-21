@@ -72,6 +72,8 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   ↑ ↓ move (↓ on the last row loads more), Enter opens, Ctrl+Enter new tab, Space toggles the preview, Shift+F10 or the
   menu key opens the menu, Ctrl+Shift+C copies the NAS path, Esc closes the preview, then goes to the search field.
   Never hide the focus ring: for a bare-looking button use the `link-reset` class, not an inline `all: unset`.
+- **Back to the search** (`pages/search/lastSearch.ts`). The last search of the tab is kept in sessionStorage. "Zurück zu
+  den Treffern" on the file and folder page restores its text, filters and view, and the search field keeps showing it.
 - **Folders** (spec boards "Idee 7" and "Idee 7b"). `/dateien` lists the sources, `/dateien/ordner/<source id>?pfad=…`
   one folder: the way down as links, the folder tree on the left, subfolders and files on the right
   (`pages/files/FolderPage.tsx`, API `/api/folders`). With `q` (kept from the results) it counts matches per file and

@@ -23,6 +23,7 @@ import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewe
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
 import { PathCrumbs } from './PathCrumbs';
 import { TextPages } from './TextPages';
+import { lastSearch } from '../search/lastSearch';
 import { useSearchPath } from '../../shell/nav';
 import './files.css';
 
@@ -148,7 +149,7 @@ export function FilePage() {
       <div className="notice">
         <span className="label">Datei</span>
         <div>{error}</div>
-        <Link to={q ? `${searchPath}?q=${encodeURIComponent(q)}` : searchPath}>Zurück zur Suche</Link>
+        <Link to={q ? `${searchPath}?${lastSearch(q)}` : searchPath}>Zurück zur Suche</Link>
       </div>
     );
   }
@@ -165,7 +166,7 @@ export function FilePage() {
   return (
     <div className="file-page fade">
       <header className="file-head">
-        <Link className="back" to={q ? `${searchPath}?q=${encodeURIComponent(q)}` : searchPath}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
+        <Link className="back" to={q ? `${searchPath}?${lastSearch(q)}` : searchPath}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
         <span className="sep" aria-hidden="true">|</span>
         {/* The source and each folder as a link into the folder browser (board "Idee 7b"). */}
         <div className="file-crumbs">

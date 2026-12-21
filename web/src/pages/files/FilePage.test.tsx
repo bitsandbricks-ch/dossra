@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { theme } from '../../theme';
 import { FilePage } from './FilePage';
+import { rememberLastSearch } from '../search/lastSearch';
 import { fileHref } from './api';
 import { markTerms } from './TextPages';
 import { detectOs, openAction, toUncPath } from './openOnNas';
@@ -166,6 +167,18 @@ test('the search in the file stays in the file: folders and results keep the sea
   expect(input).toHaveValue('');
   expect(screen.queryByRole('button', { name: /S\. 9/ })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=holz');
+});
+
+test('the way back leads to the search as it was: the text as typed, the filters and the view', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  const typed = new URLSearchParams({ q: 'Wo steht etwas zu Holz?', typ: 'pdf', ansicht: 'liste' });
+  rememberLastSearch('holz', typed);
+  renderAt('/dateien/f1?q=holz');
+  expect(await screen.findByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', `/?${typed}`);
+  cleanup();
+  renderAt('/dateien/f1?q=beton'); // another search: only its words are known
+  expect(await screen.findByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=beton');
+  sessionStorage.clear();
 });
 
 test('without a search before, a word searched in the file does not filter the folder', async () => {
