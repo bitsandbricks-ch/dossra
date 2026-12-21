@@ -15,6 +15,8 @@ import {
 } from './api';
 import { FolderPicker } from './FolderPicker';
 import { ProjectSearch } from './ProjectSearch';
+import { ProjectTabs } from './ProjectTabs';
+import './grundstueck.css';
 
 const ROLE_OPTIONS = Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }));
 
@@ -67,9 +69,15 @@ export function ProjectDetailPage() {
               {p.number}
             </span>
             {p.name}
+            {p.type !== 'allgemein' && (
+              <span className="pj-type" title="Projekttyp">
+                {p.type_info.label}
+              </span>
+            )}
           </h1>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <ProjectTabs projectId={p.id} parts={p.type_info.parts} />
           {p.can_edit && (
             <Link to={`/projekte/${p.id}/bearbeiten`} className="open-button">
               Bearbeiten
@@ -99,6 +107,12 @@ export function ProjectDetailPage() {
         </div>
       )}
 
+      {!p.type_info.writable && (
+        <div className="warn-note" role="status">
+          Modul {p.type_info.label} abgelaufen: Reiter und Daten bleiben lesbar, Abrufen und Ändern sind aus.
+        </div>
+      )}
+
       {p.alerts.map((a) => (
         <div key={a.id} className="warn-note">
           <b>{a.title}</b> · {formatDate(a.created)}
@@ -122,7 +136,7 @@ export function ProjectDetailPage() {
               <Field label="Status">{STATUS_LABEL[p.status] ?? p.status}</Field>
               <Field label="Phase">{p.phase}</Field>
               <Field label="Gemeinde">{[p.municipality, p.canton].filter(Boolean).join(' ')}</Field>
-              <Field label="E-GRID">{p.egrid}</Field>
+              {p.type_info.parts.includes('grundstueck') && <Field label="E-GRID">{p.egrid}</Field>}
               <Field label="Sichtbar für">{VISIBILITY_LABEL[p.visibility]}</Field>
               <Field label="Deine Rolle">{p.my_role ? ROLE_LABEL[p.my_role] : isAdmin(me) ? 'Administration' : '–'}</Field>
             </div>

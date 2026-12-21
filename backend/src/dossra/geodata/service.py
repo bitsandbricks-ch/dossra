@@ -49,13 +49,21 @@ def _switch(rows: dict[str, DataSetting], key: str) -> bool:
 
 
 def is_enabled(s: Session, key: str, rows: dict[str, DataSetting] | None = None) -> bool:
-    """True if this module, or this part and its module, are switched on. Unknown keys are off."""
+    """True if this module, or this part and its module, are switched on. Unknown keys are off.
+
+    A key of a canton whose module is not built yet (e.g. "zh.grundstuecke") has no switch, so it stays on.
+    """
     if not catalog.known(key):
-        return False
+        return _unbuilt_canton(key)
     rows = settings(s) if rows is None else rows
     if key in MODULE_BY_KEY:
         return _switch(rows, key)
     return _switch(rows, MODULE_OF[key].key) and _switch(rows, key)
+
+
+def _unbuilt_canton(key: str) -> bool:
+    code = key.split(".", 1)[0].upper()
+    return code.lower() not in MODULE_BY_KEY and any(c == code for c, _ in catalog.CANTONS)
 
 
 def enabled_cantons(s: Session, rows: dict[str, DataSetting] | None = None) -> list[str]:

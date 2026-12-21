@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..core.access import EVERYONE, norm_prefix
 from ..core.auth import Principal
-from ..core.models import Document, Project, ProjectMember, Source
+from ..core.models import Document, Project, ProjectFolder, ProjectMember, Source
 from ..search.index import fold
 
 
@@ -63,13 +63,27 @@ def like_under(prefix: str) -> str:
     return esc + "/%"
 
 
-def visible_docs(p: Principal, source_id: uuid.UUID, prefix: str):
-    """Documents of one source below ``prefix`` that this person may see. Admins do not bypass the NAS groups."""
+def visible_docs(p: Principal, source_id: uuid.UUID, prefix: str, exclude: list[str] | None = None):
+    """Documents of one source below ``prefix`` that this person may see. Admins do not bypass the NAS groups.
+    ``exclude``: folders to leave out (those of member-only projects the person is not in, see hidden_folders)."""
     pre = norm_prefix(prefix)
     q = select(Document).where(Document.source_id == source_id, Document.groups.overlap(list(p.nas_groups) + [EVERYONE]))
     if pre:
         q = q.where(or_(Document.rel_path.like(like_under(pre), escape="\\"), Document.rel_path == pre))
+    for folder in exclude or []:
+        q = q.where(Document.rel_path.not_like(like_under(folder), escape="\\"))
     return q
+
+
+def hidden_folders(s: Session, p: Principal, source_id: uuid.UUID) -> list[str]:
+    """Folders of one source linked to member-only projects this person is not in: like in a search, their files
+    stay out of the folder browser."""
+    numbers = hidden_numbers(s, p)
+    if not numbers:
+        return []
+    rows = s.scalars(select(ProjectFolder.path_prefix).join(Project, Project.id == ProjectFolder.project_id).where(
+        ProjectFolder.source_id == source_id, func.lower(Project.number).in_(numbers)))
+    return [norm_prefix(x) for x in rows]
 
 
 def visible_file_count(s: Session, p: Principal, source_id: uuid.UUID, prefix: str) -> int:
@@ -77,11 +91,12 @@ def visible_file_count(s: Session, p: Principal, source_id: uuid.UUID, prefix: s
     return s.scalar(select(func.count()).select_from(sub)) or 0
 
 
-def folder_options(s: Session, p: Principal, source_id: uuid.UUID, prefix: str) -> list[dict]:
+def folder_options(s: Session, p: Principal, source_id: uuid.UUID, prefix: str,
+                   exclude: list[str] | None = None) -> list[dict]:
     """Subfolders directly below ``prefix`` that hold at least one file this person may see, with a file count.
     Built from the index, not from the NAS, so a folder the person cannot see never shows up."""
     pre = norm_prefix(prefix)
-    sub = visible_docs(p, source_id, pre).subquery()
+    sub = visible_docs(p, source_id, pre, exclude).subquery()
     rest = func.substr(sub.c.rel_path, len(pre) + 2) if pre else sub.c.rel_path
     child = func.split_part(rest, "/", 1).label("child")
     rows = s.execute(select(child, func.count()).where(rest.like("%/%")).group_by(child).order_by(child)).all()

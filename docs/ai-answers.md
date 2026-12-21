@@ -1,0 +1,109 @@
+# KI-Antworten in search
+
+Mock boards "Idee 23" and "Idee 23b". Ask a question in the search field and an AI answers above the results, only from
+the office's files and Grundlagen, with document, page and edition for every sentence, or says "Nicht gefunden".
+
+## Setting it up
+
+1. Get access to a provider. Infomaniak (default): open "AI Services", note the product number, create an API token.
+   Proton: create a key in Lumo under "API keys" (needs a plan that includes the API, and credits). Both bill by usage.
+   To compare: OpenAI (platform.openai.com) or Anthropic (platform.claude.com), see "Test providers".
+2. System > KI-Antworten: enter key and product number, "Speichern und prüfen", then switch KI-Antworten on.
+3. The server needs HTTPS to `api.infomaniak.com`, `lumo-api.proton.me`, `api.openai.com` or
+   `api.anthropic.com`, whichever is chosen.
+
+Off by default. Also off when "Fragen (KI)" is off in System > Funktionen, or with `DOSSRA_OUTBOUND_ENABLED=false`.
+
+| Provider | Data centre | What it says about data (checked 2026-12-21) |
+|---|---|---|
+| [Infomaniak](https://www.infomaniak.com/en/hosting/ai-services) | Switzerland | queries are not stored and not used for training |
+| [Proton Lumo API](https://proton.me/de/blog/lumo-code-api) | Switzerland and EU | not used for training; whether the API keeps logs is unclear |
+| [OpenAI](https://developers.openai.com/api/docs/guides/your-data) (test) | USA | not used for training; kept up to 30 days |
+| [Anthropic](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) (test) | USA | not used for training; deleted within 30 days |
+
+## Test providers
+
+ChatGPT and Claude are there to compare the Swiss models with. The page marks them "Zum Testen", because questions and
+pieces of office files then go to the USA. Every rule below stays the same for them, also the lock on paid standards.
+A ChatGPT or Claude subscription is not enough: the API has its own account and credit.
+
+Prices per million tokens on 2026-12-21. A question sends up to about 10,000 tokens and gets back 1,000 to 3,000,
+thinking included, so the balanced models cost roughly 3 to 5 US cents per question (an estimate, not measured).
+
+| Use | OpenAI | Anthropic | In / out |
+|---|---|---|---|
+| Start here, balanced | `gpt-6.2-sol` | `claude-sonnet-5-6` | $2 / $10 |
+| Best quality, to see what is possible | `gpt-6.3-astra` ($8 / $40) | `claude-opus-5-6` ($4 / $20) | |
+| Fast and cheap | `gpt-6-luna` | `claude-haiku-5-5` | $0.10 / $0.50 |
+
+## When the AI is asked
+
+- A question that ends with "?" is asked by itself. Search follows every key, so an unfinished question is never sent.
+- Everything else (plain words, a question without "?") shows the button "Mit KI beantworten".
+- `search/question.py` decides what a question is and which words to search. This works without AI too: a question is
+  searched by its words, all of them or, if no file has them all, any of them.
+
+## What leaves the office
+
+The question and up to 10 pieces of text, at most 2400 characters each and 2 per document, with title, date, edition,
+page and project. The answer card shows exactly what was sent ("Ansehen"). Whole files, folders and the index stay.
+The audit log records who asked, the provider and how many pieces were sent, not the question.
+
+## What the AI may read
+
+| Text | Rule |
+|---|---|
+| Office files | switch, on. Only with the asker's NAS groups (checked in the index and again in the database), without member-only projects they are not in, and without files hidden by System > Ausschlüsse |
+| Laws (packs Recht CH, EU-Recht) | switch, on |
+| VKF rules | switch, off: free to read, but no reuse licence |
+| Paid standards (SIA, SN, EN, ISO, DIN, VSS) | **never**, and no switch, until the SIA agrees in writing |
+| Other public texts (Lignum, MuKEn) | never: nobody has checked their terms |
+
+Copies of paid standards on the NAS are ordinary files, so Dossra has to recognise them (`_blocked_files`). A file is
+left out when
+
+- its name starts with a standard's number (`SIA 265.pdf`), it lies in a folder named after a publisher (`Normen/SIA/`),
+  or it lies in a Normen folder and names a number,
+- the register uses it as a paid standard's text, or it is an identical copy of such a file (SHA-256),
+- a page carries the publisher's copyright mark ("Copyright © 2012 by SIA Zurich").
+
+A scan with a neutral name and no readable mark can slip through. Link it in Grundlagen, or add an exclusion rule. An
+office document that quotes a standard is an office document and is sent. A working file named like a standard, such as
+`SIA 118 Abnahme.docx`, is left out by mistake: rename it if the AI should read it.
+
+## How an answer is checked
+
+The AI must return each sentence with the number of a piece and a literal quote. `check()` then drops every sentence
+
+- whose quote is not in that piece (spaces, line breaks and hyphens may differ; words and numbers may not be cut), or
+- with a number that is not in its quotes, the document's own data or a norm number on the cited page.
+
+With no sentence left, the answer is "Nicht gefunden". **This proves that the quote is real, not that the sentence reads
+it correctly**, for example a "not" or a unit. So the panel marks the quoted words, and the card says that the original
+counts. It is a research aid, not a compliance check.
+
+Text in a file may try to give the AI orders. It has no tools and sees only what the asker may open, so the worst
+result is a bad answer to that one question.
+
+## Limits
+
+- 60 questions per person and hour (`MAX_PER_HOUR`), counted in memory.
+- The AI reads the best 10 pieces, not everything. "Which projects ..." can miss some; the card says so and the results
+  below list them all.
+
+## Code
+
+| What | File |
+|---|---|
+| Question or search words | `backend/src/dossra/search/question.py` |
+| Best pages for the words, with the search filters | `Searcher.pages()` in `search/service.py` |
+| What may be read, prompt, checks | `modules/ai_answers.py` |
+| Settings and sealed key (`app_setting`, key `ai`) | `modules/ai_settings.py` |
+| Providers and the HTTP call | `modules/ai_provider.py` |
+| API | `api/ai.py` (`POST /api/ai/answer`), `api/admin_ai.py` (`/api/admin/ai`) |
+| Answer card, source panel | `web/src/pages/search/AnswerCard.tsx`, `SourcePanel.tsx`, `ai.ts` |
+| Settings page | `web/src/pages/admin/AiPage.tsx` |
+| Tests | `backend/tests/test_ai_answers.py`, `test_ai_api.py`, `test_ai_provider.py`, `AnswerCard.test.tsx`, `AiPage.test.tsx` |
+
+To add a provider that speaks the OpenAI chat format, add it to `PROVIDERS` in `ai_provider.py` and to `PROVIDERS` in
+`AiPage.tsx`. Another format needs a branch in `chat()`, as for Anthropic. The tests use a fake service. The MCP server for other AI apps is issue #169.

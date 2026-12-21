@@ -74,6 +74,8 @@ export function artOf(ext: string): string {
 
 /** The norm rows for the chosen Art: hidden ("aus"), alone ("nur") or with the files (null). */
 export function artNorms(f: Filters): NormMode {
+  // A file type asks for files: norm rows are register entries, not files of that type (Mike: they still showed).
+  if (f.typ.length > 0) return 'aus';
   if (f.art === null) return f.normen;
   if (!f.art.includes('normen')) return 'aus';
   return FILE_KINDS.some((k) => f.art!.includes(k.key)) ? null : 'nur';
@@ -98,7 +100,7 @@ export const dataKinds = (f: Filters) => (f.art === null ? [] : f.art.filter(isD
 export const wantsData = (f: Filters) => f.art === null || f.art.some(isDataKind);
 
 /** Show project cards among the results. */
-export const artProjects = (f: Filters) => f.art === null || f.art.includes('projekte');
+export const artProjects = (f: Filters) => f.typ.length === 0 && (f.art === null || f.art.includes('projekte'));
 
 /** Every filter on the search page, as read from the address. */
 export interface Filters {
@@ -112,6 +114,10 @@ export interface Filters {
   normen: NormMode;
   /** Art kinds ticked (ART_KINDS keys and public data part keys); null: all. */
   art: string[] | null;
+  /** "Nur in" a folder (Idee 7): its path below the source root, with one source in `quelle`. */
+  ordner: string | null;
+  /** With the folder's subfolders (default); `unterordner=nein` in the address turns them off. */
+  unterordner: boolean;
 }
 
 /** The address (?projekt=&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus) -> filters. Unknown values are dropped. */
@@ -127,12 +133,17 @@ export function readFilters(params: URLSearchParams): Filters {
     art: params.has('art')
       ? (params.get('art') ?? '').split(',').filter((k) => ART_KINDS.some((a) => a.key === k) || isDataKind(k))
       : null,
+    ordner: params.get('ordner') || null,
+    unterordner: params.get('unterordner') !== 'nein',
   };
 }
 
 /** Filter changes -> address values (null removes one). */
 export function filterParams(changes: Partial<Filters>): Record<string, string | null> {
   const out: Record<string, string | null> = {};
-  for (const [k, v] of Object.entries(changes)) out[k] = Array.isArray(v) ? v.join(',') || null : (v ?? null);
+  for (const [k, v] of Object.entries(changes)) {
+    if (typeof v === 'boolean') out[k] = v ? null : 'nein'; // unterordner: on is the default
+    else out[k] = Array.isArray(v) ? v.join(',') || null : (v ?? null);
+  }
   return out;
 }

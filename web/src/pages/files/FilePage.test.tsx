@@ -115,7 +115,12 @@ test('shows the title block, path, project and the PDF at the hit page', async (
   expect(await screen.findByRole('heading', { name: 'Brandschutzkonzept.pdf' })).toBeInTheDocument();
   expect(screen.getByTestId('pdf')).toHaveTextContent('/api/files/f1/preview @ 7');
   expect(screen.getByText('Texterkennung')).toBeInTheDocument(); // text layer from OCR
-  expect(screen.getByText('NAS/Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf')).toBeInTheDocument();
+  expect(document.querySelector('.info-path')).toHaveTextContent('NAS/Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf');
+  // The path is links into the folder browser, and "Im Ordner anzeigen" opens the file's folder (board "Idee 7b").
+  expect(screen.getAllByRole('link', { name: '04_Ausfuehrung' })[0].getAttribute('href'))
+    .toMatch(/^\/dateien\/ordner\/s1\?pfad=Projekte%2F2401_Muster%2F04_Ausfuehrung&datei=f1/);
+  expect(screen.getByRole('link', { name: 'Im Ordner anzeigen' }).getAttribute('href'))
+    .toMatch(/^\/dateien\/ordner\/s1\?pfad=Projekte%2F2401_Muster%2F04_Ausfuehrung&datei=f1/);
   expect(screen.getByRole('link', { name: '2401 Wohnhaus Muster' })).toHaveAttribute('href', '/projekte/p1');
   expect(screen.getByRole('link', { name: 'Im Finder öffnen' })).toHaveAttribute('href', DETAILS.open_url);
   expect(screen.getByRole('link', { name: 'Herunterladen' })).toHaveAttribute('href', '/api/files/f1/download');

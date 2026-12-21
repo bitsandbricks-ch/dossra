@@ -1,0 +1,124 @@
+"""Grundstücke (Idee 16): parcel and building search, filters, Excel export and one parcel's summary.
+
+    GET  /api/grundstuecke?q=&kanton=ZG,SZ&gemeinde=&zone=W2,W3&flaeche=800-2000&baujahr=1950-1980&projekt=mit|ohne
+    GET  /api/grundstuecke/optionen          choices for the filter menus
+    GET  /api/grundstuecke/export.xlsx       the same filters, as Excel
+    GET  /api/grundstuecke/{id}              summary, buildings, our projects, Grundbuch card
+    POST /api/grundstuecke/{id}/aktualisieren  fetch the public data again
+
+A search for one specific thing (an E-GRID, an EGID, a coordinate, an address or "Gemeinde 1234") that is not in the
+register yet is looked up online once and added (modules/parcels_online.py). Never owner data.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
+from sqlalchemy.orm import Session
+
+from ..core.auth import Principal
+from ..core.config import get_settings
+from ..core.models import Parcel
+from ..modules import parcels as pc
+from ..modules import parcels_online as online
+from .deps import DB, principal
+
+router = APIRouter(prefix="/api/grundstuecke", tags=["grundstuecke"])
+log = logging.getLogger(__name__)
+
+
+def _filters(kanton: str | None = None, gemeinde: str | None = None, zone: str | None = None,
+             flaeche: str | None = None, baujahr: str | None = None,
+             projekt: str | None = Query(None, pattern="^(mit|ohne)$")) -> pc.Filters:
+    try:
+        return pc.Filters(kanton=pc.split_list(kanton), gemeinde=pc.split_list(gemeinde), zone=pc.split_list(zone),
+                          flaeche=pc.parse_range(flaeche), baujahr=pc.parse_range(baujahr), projekt=projekt)
+    except ValueError as exc:
+        raise HTTPException(422, "Filter nicht lesbar.") from exc
+
+
+def _online_allowed(s: Session, canton: str | None = None) -> bool:
+    """Outbound lookups on, and the data parts switched on in System › Funktionen (once that module exists)."""
+    if not get_settings().outbound_enabled:
+        return False
+    try:
+        from ..geodata import is_enabled  # Idee 17; until it is merged, everything is on
+    except ImportError:
+        return True
+    return is_enabled(s, "ch.gwr") and (canton is None or is_enabled(s, f"{canton.lower()}.grundstuecke"))
+
+
+def fetch_online(s: Session, query: pc.Query) -> tuple[Parcel | None, str | None]:
+    """Look one parcel up online and store it. Returns the parcel or a German note why not."""
+    if not _online_allowed(s):
+        return None, "Online-Abfragen sind ausgeschaltet."
+    try:
+        data = online.lookup(query)
+    except online.LookupError_ as exc:
+        return None, str(exc)
+    if not data:
+        return None, "Online nichts gefunden."
+    return pc.upsert(s, data), None
+
+
+@router.get("")
+def search(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters),
+           limit: int = Query(50, ge=1, le=pc.PAGE_MAX), offset: int = Query(0, ge=0),
+           s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    query = pc.parse_query(q)
+    out = pc.search(s, p, query, f, limit, offset)
+    out["query"] = {"kind": query.kind, "text": query.text}
+    out["online"] = None
+    specific = query.kind != "text" or bool(query.number) or len(query.text) >= 6
+    if q.strip() and out["total"] == 0 and offset == 0 and specific:
+        x, note = fetch_online(s, query)
+        out["online"] = {"found": x is not None, "note": note}
+        if x is not None:
+            out.update(pc.search(s, p, pc.Query("egrid", x.egrid, egrid=x.egrid), f, limit, 0))
+    return out
+
+
+@router.get("/optionen")
+def options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    return pc.options(s, p)
+
+
+@router.get("/export.xlsx")
+def export(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters), s: Session = DB,
+           p: Principal = Depends(principal)) -> Response:
+    data = pc.export_xlsx(s, p, pc.parse_query(q), f)
+    name = f"Grundstuecke {date.today().isoformat()}.xlsx"
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def _get(s: Session, pid: uuid.UUID) -> Parcel:
+    x = s.get(Parcel, pid)
+    if x is None:
+        raise HTTPException(404, "Grundstück nicht gefunden.")
+    return x
+
+
+@router.get("/{pid}")
+def detail(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    return pc.detail(s, p, _get(s, pid))
+
+
+@router.post("/{pid}/aktualisieren")
+def refresh(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    x = _get(s, pid)
+    if x.e is None or x.n is None:
+        raise HTTPException(409, "Für dieses Grundstück ist kein Punkt bekannt.")
+    if not _online_allowed(s, x.canton):
+        raise HTTPException(503, "Online-Abfragen sind ausgeschaltet.")
+    try:
+        data = online.lookup(pc.Query("coord", e=x.e, n=x.n))
+    except online.LookupError_ as exc:
+        raise HTTPException(502, str(exc)) from exc
+    if not data or data["egrid"] != x.egrid:
+        raise HTTPException(404, "Online nicht mehr gefunden.")
+    return pc.detail(s, p, pc.upsert(s, data))

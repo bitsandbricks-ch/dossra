@@ -1,0 +1,148 @@
+/** KI-Antworten in search (/api/ai/answer, docs/ai-answers.md): the call, its answer, and when it is asked. */
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, post } from '../../api';
+import { formatNumber } from '../../format';
+
+/** A document the answer cites. `text` is the piece the AI got; `marks` are the places of its quotes in it. */
+export interface AnswerSource {
+  n: number;
+  kind: 'file' | 'norm';
+  id: string;
+  title: string;
+  /** Norms: the name next to the number. */
+  subject?: string | null;
+  /** "TEST 901:2026 · S. 5" or "Brandschutzkonzept, 15.03.2025 · S. 1". */
+  label: string;
+  /** "S. 5", or empty for files without pages. */
+  page: string;
+  ext: string;
+  edition: string | null;
+  status: string | null;
+  date: string | null;
+  project: string | null;
+  /** The file to open, on `page_no`; a norm without the office's own file has `link` instead. */
+  document_id: string | null;
+  page_no: number | null;
+  path: string | null;
+  source_id: string | null;
+  link: string | null;
+  text: string;
+  /** [start, end) in characters (code points, as Python counts them). */
+  marks: [number, number][];
+}
+
+export interface UnreadNorm {
+  id: string;
+  code: string;
+  title: string;
+  edition: string | null;
+  publisher: string | null;
+  viewer_url: string | null;
+  /** The office has the text, but the AI may not read it. */
+  has_text: boolean;
+}
+
+export interface Answer {
+  question: string;
+  words: string[];
+  found: boolean;
+  claims: { text: string; sources: number[] }[];
+  not_found: string[];
+  sources: AnswerSource[];
+  /** With nothing found: the closest passage. */
+  nearest: AnswerSource[];
+  unread: UnreadNorm[];
+  /** Sentences left out because their quote or number was not in the source. */
+  dropped: number;
+  provider: string;
+  /** Where the provider's data centre is: "Schweiz". */
+  place: string;
+  sent: { label: string; text: string }[];
+  /** There were more matching pages than the AI got. */
+  more: boolean;
+}
+
+export interface AskInput {
+  q: string;
+  projekt: string | null;
+  typ: string[];
+  quelle: string[];
+  jahr: string | null;
+  ordner: string | null;
+  unterordner: boolean;
+  normen: 'aus' | 'nur' | null;
+}
+
+export const askAi = (body: AskInput) => post<Answer>('/api/ai/answer', body);
+
+/**
+ * The answer for one search. It is asked by itself (`auto`) for a finished question, one that ends with "?": the
+ * search follows every key, and half a question must not be sent. Everything else waits for `ask()`.
+ * Coming back to a question already answered on this page does not ask again.
+ */
+export function useAnswer(input: AskInput, auto: boolean) {
+  const key = JSON.stringify(input);
+  const cache = useRef(new Map<string, Answer>());
+  const [asked, setAsked] = useState<string | null>(null);
+  const [state, setState] = useState<{ key: string; answer: Answer | null; error: string | null } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const wanted = auto || asked === key;
+
+  useEffect(() => {
+    if (!wanted) return;
+    const known = cache.current.get(key);
+    if (known) {
+      setState({ key, answer: known, error: null });
+      return;
+    }
+    let live = true;
+    setState(null);
+    askAi(JSON.parse(key) as AskInput).then(
+      (answer) => {
+        cache.current.set(key, answer);
+        if (live) setState({ key, answer, error: null });
+      },
+      (e) => live && setState({ key, answer: null, error: e instanceof ApiError ? e.message : 'Der Server ist nicht erreichbar.' }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [key, wanted, attempt]);
+
+  const current = wanted && state?.key === key ? state : null;
+  return {
+    /** The answer is there, on its way, or failed. */
+    wanted,
+    answer: current?.answer ?? null,
+    error: current?.error ?? null,
+    ask: () => setAsked(key),
+    retry: () => setAttempt((n) => n + 1),
+  };
+}
+
+/** Text cut at the marks: every second part is a quote. Overlapping marks become one. */
+export function markedParts(text: string, marks: [number, number][]): { text: string; hit: boolean }[] {
+  const chars = Array.from(text); // code points, as the server counts
+  const out: { text: string; hit: boolean }[] = [];
+  let at = 0;
+  for (const [start, end] of [...marks].sort((a, b) => a[0] - b[0])) {
+    const from = Math.max(start, at);
+    if (end <= from) continue;
+    if (from > at) out.push({ text: chars.slice(at, from).join(''), hit: false });
+    out.push({ text: chars.slice(from, end).join(''), hit: true });
+    at = end;
+  }
+  if (at < chars.length) out.push({ text: chars.slice(at).join(''), hit: false });
+  return out;
+}
+
+/** "Ausgabe 2026, gültig" for a norm, "Stand 15.03.2025" for a file. */
+export function standOf(x: AnswerSource): string {
+  if (x.kind === 'norm') return [x.edition ? `Ausgabe ${x.edition}` : 'Ausgabe unbekannt', x.status].filter(Boolean).join(', ');
+  return x.date ? `Stand ${x.date}` : '';
+}
+
+export const passages = (n: number) => `${formatNumber(n)} ${n === 1 ? 'Textstelle' : 'Textstellen'}`;
+
+/** "TEST 901 Demonorm Holzbau" for a norm, the title for a file. */
+export const fullTitle = (x: AnswerSource) => (x.subject && !x.subject.startsWith(x.title) ? `${x.title} ${x.subject}` : x.subject || x.title);
