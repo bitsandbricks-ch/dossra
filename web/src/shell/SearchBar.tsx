@@ -1,15 +1,15 @@
 /**
- * The search bar on every page (layout "Variante B"): a 44 px field with the filter pills under it, in the content
- * column below the header. Enter opens the search page with the query; the pills filter it.
+ * The search bar (layout "Variante B"): a 44 px field with the filter pills under it, in the content column below the
+ * header. Which pages show it: searchBarFor() in nav.tsx. Enter opens the search page with the query; the pills
+ * filter it.
  *
  * On the search page ("/") the field and the pills show and change the address (q, art, typ, projekt, quelle, jahr),
  * and the results follow the field as you type. In a folder (/dateien/ordner/…) the field searches that folder and
  * stays there: it changes `q` of the folder page, which marks the matches. On any other page typing opens suggestions
- * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page. A file opened from a search keeps that
- * search in the field; elsewhere the field starts empty.
+ * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page. There the field starts empty.
  *
- * ⌘K (Ctrl+K) or "/" puts the cursor in the field from anywhere. On System, Meldungen and in folders only the field shows: the
- * filter pills would only be in the way there.
+ * ⌘K (Ctrl+K) or "/" puts the cursor in the field; on a page without the bar they open the search page. In folders and
+ * on Grundlagen only the field shows: the filter pills would only be in the way there.
  */
 import { Popover } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
@@ -19,7 +19,6 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
-import { lastSearch } from '../pages/search/lastSearch';
 import { useOptionalUser } from '../auth';
 import { searchPathFor } from './nav';
 import {
@@ -27,7 +26,7 @@ import {
 } from './TypeAhead';
 
 /** Pages that show the search field without the filter pills. */
-const FIELD_ONLY = ['/admin', '/meldungen', '/einrichtung', '/grundlagen', '/normen'];
+const FIELD_ONLY = ['/grundlagen'];
 
 export function SearchBar() {
   const { pathname } = useLocation();
@@ -37,11 +36,10 @@ export function SearchBar() {
   const inFolder = pathname.startsWith('/dateien/ordner/');
   const live = onSearchPage || inFolder; // the page follows the field as you type
   // At home (privat mode) the pills show on the search page only; elsewhere they would crowd the Start page.
-  const fieldOnly = inFolder || (mode === 'privat' && !onSearchPage) || FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const fieldOnly = inFolder || (mode === 'privat' && !onSearchPage) || FIELD_ONLY.includes(pathname);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const words = live || pathname.startsWith('/dateien/') ? params.get('q') ?? '' : '';
-  const q = live || !words ? words : lastSearch(words).get('q') ?? words;
+  const q = live ? params.get('q') ?? '' : '';
   const filters = readFilters(onSearchPage ? params : new URLSearchParams());
   const [draft, setDraft] = useState(q);
   const [options, setOptions] = useState<SearchOptions | null>(null);
@@ -202,6 +200,16 @@ export function SearchBar() {
       )}
     </div>
   );
+}
+
+/** ⌘K and "/" on pages without the search bar: open the search page, whose empty field takes the cursor. */
+export function SearchShortcut() {
+  const navigate = useNavigate();
+  const searchPath = searchPathFor(useOptionalUser()?.mode);
+  const open = () => navigate(searchPath);
+  useHotkeys([['mod+K', open]], []);
+  useHotkeys([['/', open]]);
+  return null;
 }
 
 /** "Suchsprache": the query language in short, as in docs/search.md. */
