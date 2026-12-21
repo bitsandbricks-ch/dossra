@@ -172,6 +172,8 @@ export interface SearchResult {
   limit: number;
   /** Matching files per extension, over all matches: counts for the "Art" filter. */
   ext_counts?: Record<string, number>;
+  /** What the filter menus offer for this search (first page only). */
+  choices?: FoundChoices | null;
   /** Visible projects with matching files, most matches first: the project cards among the results. */
   projects?: ProjectHitCard[];
   /** Matching files hidden by search exclusion rules (System › Ausschlüsse), and those rules' patterns. */
@@ -182,6 +184,14 @@ export interface SearchResult {
   question_words?: string[];
   /** The AI can be asked (System › KI-Antworten). */
   ai?: boolean;
+}
+
+/** Values with matching files, per filter menu; `hits` = files, null when there are too many to count. */
+export interface FoundChoices {
+  /** By file ending. */
+  ext: Record<string, number | null>;
+  sources: { id: string; name: string; hits: number | null }[];
+  projects: { id: string; number: string; name: string; status: string; hits: number | null }[];
 }
 
 export interface ProjectHitCard {
@@ -195,7 +205,8 @@ export interface ProjectHitCard {
 
 export interface SearchParams {
   q: string;
-  projekt?: string | null;
+  /** Project ids. */
+  projekt?: string[];
   typ?: string[];
   /** Source ids (NAS shares and other connectors). */
   quelle?: string[];

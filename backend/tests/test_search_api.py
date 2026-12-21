@@ -133,3 +133,59 @@ def test_projects_with_matches_come_as_cards(env):
     numbers = {h["project"]["number"] for h in data["hits"] if h["project"]}
     assert numbers and {c["number"] for c in data["projects"]} == numbers
     assert all(c["hits"] >= 1 and c["id"] for c in data["projects"])
+
+
+def _second_project(env) -> tuple[str, str]:
+    """A second source and project with one file, konzept_archiv.pdf. -> (source id, project id)"""
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document, DocumentPage, Project, ProjectFolder, Source
+    from dossra.modules.indexing import push_documents
+
+    with session_scope() as s:
+        archive = Source(name="Archiv", provider_id="local.folder", settings={"root_path": "/archiv"})
+        other = Project(number="1901", name="Schulhaus Beispiel", phase="Abschluss", visibility="buero")
+        s.add_all([archive, other])
+        s.flush()
+        s.add(ProjectFolder(project_id=other.id, source_id=archive.id, path_prefix="1901_Schulhaus"))
+        rel = "1901_Schulhaus/konzept_archiv.pdf"
+        d = Document(source_id=archive.id, ref=rel, rel_path=rel, name="konzept_archiv.pdf", ext="pdf", size=10,
+                     mtime=datetime.now(UTC), groups=["projekte"], status="indexed", page_count=1)
+        s.add(d)
+        s.flush()
+        s.add(DocumentPage(document_id=d.id, page_no=1, label="1", text="Holzelementbau im Altbau"))
+        s.flush()
+        push_documents(s, [env["konzept"], env["bericht"], d.id, env["lohn"]])
+        return str(archive.id), str(other.id)
+
+
+def _found(env, **params) -> dict:
+    data = env["as"]("mit").get("/api/search", params={"q": "Holzelementbau", **params}).json()
+    c = data["choices"]
+    return {"files": data["documents"], "ext": c["ext"], "sources": {x["name"]: x["hits"] for x in c["sources"]},
+            "projects": {x["number"]: x["hits"] for x in c["projects"]}}
+
+
+def test_filter_menus_offer_only_what_was_found(env):
+    archive, other = _second_project(env)
+    everything = {"files": 3, "ext": {"pdf": 2, "docx": 1}, "sources": {"Archiv": 1, "Demo": 2},
+                  "projects": {"1901": 1, "2401": 2}}
+    assert _found(env) == everything  # not lohn.pdf, no plans or models
+    # A menu ignores its own filter, so another value can be ticked; the other menus follow it.
+    assert _found(env, projekt=other) == {"files": 1, "ext": {"pdf": 1}, "sources": {"Archiv": 1},
+                                          "projects": {"1901": 1, "2401": 2}}
+    assert _found(env, typ="docx") == {"files": 1, "ext": {"pdf": 2, "docx": 1}, "sources": {"Demo": 1},
+                                       "projects": {"2401": 1}}
+    assert _found(env, quelle=archive)["projects"] == {"1901": 1}
+    assert _found(env, projekt=[other, str(env["project"])]) == everything  # several projects at once
+
+
+def test_filter_menus_name_every_value_when_there_are_too_many_hits_to_count(env, monkeypatch):
+    from dossra.search import service
+
+    _second_project(env)
+    monkeypatch.setattr(service, "MAX_PAGE_HITS", 1)
+    found = _found(env)
+    assert found["ext"] == {"pdf": None, "docx": None}
+    assert found["sources"] == {"Archiv": None, "Demo": None}
+    assert found["projects"] == {"1901": None, "2401": None}
+    assert _found(env, typ="docx")["projects"] == {"2401": None}

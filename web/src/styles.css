@@ -106,6 +106,10 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .filter-pill .caret { font-size: 10px; color: var(--d-muted); }
 .filter-pill.on { background: var(--d-chip); border-color: var(--d-chip-line); color: var(--d-chip-text); }
 .filter-pill.on .caret { color: var(--d-chip-text); }
+/* Filter menus: number of files, then the tick, both in line down the menu. */
+.choice-end { display: inline-flex; align-items: center; gap: 8px; margin-left: 16px; }
+.choice-count { font-size: 12px; color: var(--d-muted); font-variant-numeric: tabular-nums; }
+.choice-tick { width: 12px; }
 .filter-reset { margin-left: auto; border: 0; background: none; padding: 4px 6px; font: inherit; font-size: 13px; color: var(--d-muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .filter-reset:hover { color: var(--d-ink); }
 .notice { background: #fff; border: 1px solid var(--d-card-line); border-radius: 12px; padding: 20px 24px; display: flex; flex-direction: column; gap: 6px; }
