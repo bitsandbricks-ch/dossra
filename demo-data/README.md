@@ -1,12 +1,11 @@
-# ARDE demo data
+# Dossra demo data
 
-A fake NAS share for testing Dossra, built around ARDE Architektur AG's public projects.
+A fake NAS share for testing Dossra, for a made-up office, **Muster Architektur AG**.
 
-Project names, places, years, clients and construction types come from the public pages at
-[arde.ch/projekte](https://www.arde.ch/projekte/) (read 2026-12-21). **Everything else is invented**:
-documents, numbers, people, firms, photos and plans. Every file says `DEMODATEN` in its footer,
-first line, metadata or image caption. No text or images are copied from arde.ch, and no SIA norm
-text is included.
+The office, its projects, clients, partners, people, firms, documents, photos and plans are all
+invented. Only the municipalities and cantons are real, so address and canton features can be
+tested. Every file says `DEMODATEN` in its footer, first line, metadata or image caption. No SIA
+norm text is included.
 
 ## Build it
 
@@ -19,8 +18,8 @@ It takes about 30 seconds and is deterministic. The output goes to `demo-data/ou
 
 | Path | What it is |
 | --- | --- |
-| `ARDE-Demo/` | The share. Copy it onto the NAS as is. |
-| `ARDE-Demo.zip` | The same share, plus `_dossra/` with the three files below. |
+| `Dossra-Demo/` | The share. Copy it onto the NAS as is. |
+| `Dossra-Demo.zip` | The same share, plus `_dossra/` with the three files below. |
 | `seed.json` | Projects, users, project roles and access rules for `dossra seed demo-data/out/seed.json` |
 | `norm-register.csv` | Register rows for `dossra seed-norms demo-data/out/norm-register.csv` (columns `code,edition,title,publisher,status,viewer_url,topics,keywords`) |
 | `manifest.json` | One entry per file: path, project, kind, date, `needs_ocr`, `restricted_to_groups`, `expected_terms`, `edge_case` |
@@ -30,18 +29,18 @@ It takes about 30 seconds and is deterministic. The output goes to `demo-data/ou
 About 400 files, 15 MB.
 
 ```
-ARDE-Demo/
+Dossra-Demo/
   Projekte/
-    0901_Insel_Schwanau_zeitzone/        archived, 2009, canton client, heritage
-    1402_Infopavillon_Boedmeren/         archived, timber pavilion with shingles
-    1701_Schulhaus_Halti_Erweiterung/    archived, timber school extension
-    1703_Bebauung_Sust_Brunnen/          archived, masonry MFH
-    2003_MFH_Foehneneich_Brunnen/        done, 11 flats, fibre-concrete facade
-    2205_MFH_Hansen_Oberaegeri/          done (ZG), Holz100 timber
-    2402_Doppelkindergarten_Brunnen/     done, with partner PLAR (external group can see it)
-    2404_Raiffeisenbank_Muotathal_Umbau/ done, site management only
-    2406_EFH_Tgesa_Scalfin_Sedrun/       active (GR), design phase only
-    2503_MFH_Schoental_Oberarth/         active, under construction, handover Jan 2027
+    0901_Gasthaus_Seeblick_Instandsetzung/ archived, 2009, public client, heritage
+    1402_Besucherzentrum_Waldpfad/         archived, timber pavilion with shingles
+    1701_Schulhaus_Mattli_Erweiterung/     archived, timber school extension
+    1703_Wohnueberbauung_Seeweg_Brunnen/   archived, masonry MFH
+    2003_MFH_Sonnmatt_Brunnen/             done, 11 flats, fibre-concrete facade
+    2205_MFH_Lindenhof_Oberaegeri/         done (ZG), solid timber
+    2402_Doppelkindergarten_Feld_Brunnen/  done, with a partner office (external group can see it)
+    2404_Bankfiliale_Dorfplatz_Umbau/      done, site management only
+    2406_EFH_Bergsicht_Sedrun/             active (GR), design phase only
+    2503_MFH_Obstgarten_Oberarth/          active, under construction, handover Jan 2027
       01_Akquise 02_Vorprojekt 03_Bauprojekt 04_Bewilligung 05_Ausschreibung
       06_Ausfuehrung 07_Protokolle 08_Fotos 09_Plaene
     _Diverses/                           edge cases (see below)
@@ -81,14 +80,14 @@ deep folder path. File dates (mtime) are set to the document date.
 
 ## Load it onto a Synology NAS (DSM 7)
 
-1. In **Control Panel > Shared Folder**, create a share, for example `ARDE-Demo`.
-2. Copy the contents of `out/ARDE-Demo/` into it, for example from a Mac via Finder
-   (`smb://<nas>/ARDE-Demo`) or with `rsync -rt out/ARDE-Demo/ <nas>:/volume1/ARDE-Demo/`.
-   Or upload `ARDE-Demo.zip` in File Station and choose **Extract**.
+1. In **Control Panel > Shared Folder**, create a share, for example `Dossra-Demo`.
+2. Copy the contents of `out/Dossra-Demo/` into it, for example from a Mac via Finder
+   (`smb://<nas>/Dossra-Demo`) or with `rsync -rt out/Dossra-Demo/ <nas>:/volume1/Dossra-Demo/`.
+   Or upload `Dossra-Demo.zip` in File Station and choose **Extract**.
 3. In **Control Panel > Group**, create the groups from `seed.json`: `projekte`, `buero-leitung`,
-   `bauleitung`, `administration`, `lernende`, `extern-plar`.
+   `bauleitung`, `administration`, `lernende`, `extern-partner`.
 4. In File Station, set folder permissions as in `access_rules` in `seed.json`
    (right-click > Properties > Permission). The main ones: `_Office/Personal` only `buero-leitung`;
-   `_Office/Finanzen` only `buero-leitung` and `administration`; `Projekte/2402_…` also `extern-plar`.
+   `_Office/Finanzen` only `buero-leitung` and `administration`; `Projekte/2402_…` also `extern-partner`.
 5. Create a NAS user for Dossra with **read-only** access. To test permissions, create a few test
    users from `seed.json` in different groups and compare what Dossra shows each of them.

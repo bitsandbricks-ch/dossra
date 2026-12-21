@@ -1,141 +1,137 @@
-"""Facts and fictional content for the ARDE demo dataset.
+"""Fictional content for the Dossra demo dataset.
 
-Public facts (name, place, years, client type, construction) come from the
-project pages on https://www.arde.ch/projekte/ as read on 2026-12-21. Every
-document text, number, person and firm below is invented for testing Dossra.
-No text or photos are copied from arde.ch.
+The office "Muster Architektur AG", its projects, clients, partners, people,
+firms and every document are invented for testing Dossra. Places are real
+Swiss municipalities so address and canton features can be tested.
 """
 
-DEMO_NOTICE = (
-    "DEMODATEN – fiktiver Inhalt für Dossra-Tests. "
-    "Keine echten Projektunterlagen der ARDE Architektur AG."
-)
-OFFICE = "ARDE Architektur AG (Demo)"
-OFFICE_ADDRESS = "Eisengasse 3, 6440 Brunnen"
-MAIL_DOMAIN = "arde.example"
+DEMO_NOTICE = "DEMODATEN – fiktiver Inhalt für Dossra-Tests. Firma, Projekte und Personen sind erfunden."
+OFFICE = "Muster Architektur AG"
+OFFICE_ADDRESS = "Beispielgasse 1, 6430 Schwyz"
+MAIL_DOMAIN = "muster-architektur.example"
 
 # status: aktiv | abgeschlossen | archiviert
 # stage: last phase folder that exists (1 = Akquise ... 7 = Protokolle/Abschluss)
 PROJECTS = [
     {
-        "number": "0901", "slug": "Insel_Schwanau_zeitzone", "name": "Insel Schwanau «zeitzone»",
+        "number": "0901", "slug": "Gasthaus_Seeblick_Instandsetzung", "name": "Gasthaus Seeblick «Zeitfenster»",
         "kind": "Instandsetzung und Anbau Gastronomie", "phase": "Abgeschlossen", "status": "archiviert",
-        "address": "Insel Schwanau", "zip": "6424", "place": "Lauerz", "municipality": "Lauerz", "canton": "SZ",
-        "lat": 47.0336, "lon": 8.5947, "start": "2009-03", "end": "2009-11",
-        "client": "Baudepartement des Kantons Schwyz", "public_client": True,
-        "partners": ["Fischer Landschaftsarchitekten"], "services": ["Architektur", "Bauleitung"],
-        "construction": "Instandsetzung der historischen Burganlage, neuer Anbau mit Holzakzenten",
-        "terms": ["Burganlage", "Denkmalpflege", "Wettbewerb", "Anlegestelle", "Gastronomie"],
+        "address": "Seestrasse 40", "zip": "6442", "place": "Gersau", "municipality": "Gersau", "canton": "SZ",
+        "lat": 46.9934, "lon": 8.5249, "start": "2009-03", "end": "2009-11",
+        "client": "Öffentliche Bauherrschaft (Demo)", "public_client": True,
+        "partners": ["Grünraum Landschaftsarchitekten (Demo)"], "services": ["Architektur", "Bauleitung"],
+        "construction": "Instandsetzung eines historischen Gasthauses, neuer Anbau mit Holzakzenten",
+        "terms": ["Gasthaus", "Denkmalpflege", "Wettbewerb", "Anlegestelle", "Gastronomie"],
         "tags": ["Tourismus", "Umbau", "Denkmalpflege"], "norms": ["SIA 112", "SIA 118", "VKF-BSR 15-15"],
-        "units": None, "volume_chf": 2_400_000, "source": "https://www.arde.ch/projekt/insel-schwanau-lauerzersee/",
+        "units": None, "volume_chf": 2_400_000,
     },
     {
-        "number": "1402", "slug": "Infopavillon_Boedmeren", "name": "Infopavillon Bödmeren",
-        "kind": "Neubau Informationspavillon", "phase": "Abgeschlossen", "status": "archiviert",
-        "address": "Unteres Roggenloch", "zip": "6436", "place": "Muotathal", "municipality": "Muotathal",
-        "canton": "SZ", "lat": 46.9688, "lon": 8.8592, "start": "2014-08", "end": "2015-06",
-        "client": "Stiftung Urwaldreservat Bödmeren", "public_client": True,
+        "number": "1402", "slug": "Besucherzentrum_Waldpfad", "name": "Besucherzentrum Waldpfad",
+        "kind": "Neubau Besucherzentrum", "phase": "Abgeschlossen", "status": "archiviert",
+        "address": "Waldweg 3", "zip": "6436", "place": "Muotathal", "municipality": "Muotathal",
+        "canton": "SZ", "lat": 46.9750, "lon": 8.7800, "start": "2014-08", "end": "2015-06",
+        "client": "Stiftung Waldpfad (Demo)", "public_client": True,
         "partners": [], "services": ["Architektur", "Bauleitung"],
         "construction": "Holzskulptur mit Schindelfassade, Ausstellungsraum mit Eingangsfoyer",
-        "terms": ["Schindelfassade", "Urwaldspur", "Ausstellungsraum", "Holzschindeln", "Lärche"],
+        "terms": ["Schindelfassade", "Waldpfad", "Ausstellungsraum", "Holzschindeln", "Lärche"],
         "tags": ["Öffentlich", "Neubau", "Holzbau"], "norms": ["SIA 265", "SIA 118", "SIA 500"],
-        "units": None, "volume_chf": 650_000, "source": "https://www.arde.ch/projekt/infopavillon-boedmeren/",
+        "units": None, "volume_chf": 650_000,
     },
     {
-        "number": "1701", "slug": "Schulhaus_Halti_Erweiterung", "name": "Schulhaus Halti Erweiterung",
+        "number": "1701", "slug": "Schulhaus_Mattli_Erweiterung", "name": "Schulhaus Mattli Erweiterung",
         "kind": "Erweiterungsbau Schulanlage", "phase": "Abgeschlossen", "status": "archiviert",
-        "address": "Schulanlage 5", "zip": "6422", "place": "Steinen", "municipality": "Steinen", "canton": "SZ",
+        "address": "Schulweg 8", "zip": "6422", "place": "Steinen", "municipality": "Steinen", "canton": "SZ",
         "lat": 47.0497, "lon": 8.6116, "start": "2017-05", "end": "2017-08",
-        "client": "Bezirk Schwyz, Ressort Liegenschaften", "public_client": True,
+        "client": "Öffentliche Bauherrschaft (Demo)", "public_client": True,
         "partners": [], "services": ["Architektur", "Bauleitung"],
         "construction": "Holzelementbau, Hohlkastenelemente als Decken, vorfabrizierte Holzrahmenwände",
         "terms": ["Hohlkastenelemente", "Holzrahmenbau", "Schulbetrieb", "Raumakustik", "Sommerferien"],
         "tags": ["Öffentlich", "Erweiterung", "Holzbau"], "norms": ["SIA 265", "SIA 181", "VKF-BSR 15-15", "VKF-BSR 16-15"],
-        "units": None, "volume_chf": 1_850_000, "source": "https://www.arde.ch/projekt/schulhaus-halti-steinen/",
+        "units": None, "volume_chf": 1_850_000,
     },
     {
-        "number": "1703", "slug": "Bebauung_Sust_Brunnen", "name": "Bebauung Sust Brunnen",
+        "number": "1703", "slug": "Wohnueberbauung_Seeweg_Brunnen", "name": "Wohnüberbauung Seeweg",
         "kind": "Ersatzneubau Mehrfamilienhaus", "phase": "Abgeschlossen", "status": "archiviert",
-        "address": "Am Leewasser", "zip": "6440", "place": "Brunnen", "municipality": "Ingenbohl", "canton": "SZ",
+        "address": "Seeweg 5", "zip": "6440", "place": "Brunnen", "municipality": "Ingenbohl", "canton": "SZ",
         "lat": 46.9938, "lon": 8.6047, "start": "2017-11", "end": "2018-10",
         "client": "Private Bauherrschaft (Demo)", "public_client": False,
         "partners": [], "services": ["Architektur", "Bauleitung"],
         "construction": "Massivbau, zwei Baukörper auf gemeinsamem Sockel, Parkierung im Erdgeschoss",
         "terms": ["Massivbau", "Sockelgeschoss", "Seesicht", "Mauerwerk", "Ersatzneubau"],
         "tags": ["Wohnen", "Neubau", "Massivbau"], "norms": ["SIA 266", "SIA 181", "SIA 180", "SIA 380/1"],
-        "units": 9, "volume_chf": 5_300_000, "source": "https://www.arde.ch/projekt/bebauung-sust-brunnen/",
+        "units": 9, "volume_chf": 5_300_000,
     },
     {
-        "number": "2003", "slug": "MFH_Foehneneich_Brunnen", "name": "MFH Föhneneich",
+        "number": "2003", "slug": "MFH_Sonnmatt_Brunnen", "name": "MFH Sonnmatt",
         "kind": "Neubau Mehrfamilienhaus", "phase": "Abgeschlossen", "status": "abgeschlossen",
-        "address": "Föhneneichstrasse 29", "zip": "6440", "place": "Brunnen", "municipality": "Ingenbohl",
+        "address": "Sonnmattweg 12", "zip": "6440", "place": "Brunnen", "municipality": "Ingenbohl",
         "canton": "SZ", "lat": 46.9978, "lon": 8.6109, "start": "2020-09", "end": "2022-03",
         "client": "Private Bauherrschaft (Demo)", "public_client": False,
         "partners": [], "services": ["Architektur", "Bauleitung"],
-        "construction": "Fassade aus Faserbetonplatten, umlaufende Veranda-Zonen, 11 Mietwohnungen",
-        "terms": ["Faserbetonplatten", "Veranda", "Mietwohnungen", "Tiefgarage", "Föhn"],
+        "construction": "Fassade aus Faserbetonplatten, umlaufende Balkone, 11 Mietwohnungen",
+        "terms": ["Faserbetonplatten", "Balkon", "Mietwohnungen", "Tiefgarage", "Föhn"],
         "tags": ["Wohnen", "Neubau"], "norms": ["SIA 181", "SIA 180", "SIA 380/1", "SIA 358"],
-        "units": 11, "volume_chf": 6_100_000, "source": "https://www.arde.ch/projekt/mfh-foehneneich/",
+        "units": 11, "volume_chf": 6_100_000,
     },
     {
-        "number": "2205", "slug": "MFH_Hansen_Oberaegeri", "name": "MFH Hansen",
+        "number": "2205", "slug": "MFH_Lindenhof_Oberaegeri", "name": "MFH Lindenhof",
         "kind": "Neubau Mehrfamilienhaus", "phase": "Garantie", "status": "abgeschlossen",
-        "address": "Hasenlohweg 16", "zip": "6315", "place": "Oberägeri", "municipality": "Oberägeri",
+        "address": "Lindenweg 4", "zip": "6315", "place": "Oberägeri", "municipality": "Oberägeri",
         "canton": "ZG", "lat": 47.1364, "lon": 8.6178, "start": "2022-10", "end": "2023-12",
         "client": "Private Bauherrschaft (Demo)", "public_client": False,
         "partners": [], "services": ["Architektur", "Bauleitung"],
-        "construction": "Holzelementbau mit Massivholzelementen (System Holz100)",
-        "terms": ["Holz100", "Massivholz", "Holzelementbau", "Garantieabnahme", "Ägerisee"],
+        "construction": "Holzelementbau mit Massivholzelementen",
+        "terms": ["Massivholzelemente", "Massivholz", "Holzelementbau", "Garantieabnahme", "Ägerisee"],
         "tags": ["Wohnen", "Neubau", "Holzbau"], "norms": ["SIA 265", "SIA 181", "SIA 380/1", "VKF-BSR 14-15"],
-        "units": 6, "volume_chf": 3_900_000, "source": "https://www.arde.ch/projekt/mfh-hansen/",
+        "units": 6, "volume_chf": 3_900_000,
     },
     {
-        "number": "2402", "slug": "Doppelkindergarten_Brunnen", "name": "Doppelkindergarten Brunnen",
+        "number": "2402", "slug": "Doppelkindergarten_Feld_Brunnen", "name": "Doppelkindergarten Feld",
         "kind": "Neubau Doppelkindergarten", "phase": "Garantie", "status": "abgeschlossen",
-        "address": "Schulhausstrasse (Demo)", "zip": "6440", "place": "Brunnen", "municipality": "Ingenbohl",
+        "address": "Feldstrasse 2", "zip": "6440", "place": "Brunnen", "municipality": "Ingenbohl",
         "canton": "SZ", "lat": 46.9962, "lon": 8.6074, "start": "2024-09", "end": "2025-06",
-        "client": "Gemeinde Ingenbohl", "public_client": True,
-        "partners": ["PLAR Architekten"], "services": ["Architektur (mit PLAR Architekten)", "Bauleitung"],
-        "construction": "Neubau in Holzbauweise (Annahme für Demo), zwei Kindergarteneinheiten",
+        "client": "Gemeinde (Demo)", "public_client": True,
+        "partners": ["Partner Architekten AG (Demo)"], "services": ["Architektur (mit Partner Architekten)", "Bauleitung"],
+        "construction": "Neubau in Holzbauweise, zwei Kindergarteneinheiten",
         "terms": ["Kindergarten", "Garderobe", "Gruppenraum", "Hindernisfrei", "Spielplatz"],
         "tags": ["Öffentlich", "Neubau", "Holzbau"], "norms": ["SIA 265", "SIA 500", "SIA 181", "VKF-BSR 16-15"],
-        "units": None, "volume_chf": 3_200_000, "source": "https://www.arde.ch/projekt/doppelkindergarten-brunnen/",
+        "units": None, "volume_chf": 3_200_000,
     },
     {
-        "number": "2404", "slug": "Raiffeisenbank_Muotathal_Umbau", "name": "Raiffeisenbank Muotathal Umbau Kundenzone",
+        "number": "2404", "slug": "Bankfiliale_Dorfplatz_Umbau", "name": "Bankfiliale Dorfplatz Umbau Kundenzone",
         "kind": "Umbau Kundenzone (nur Bauleitung)", "phase": "Abgeschlossen", "status": "abgeschlossen",
-        "address": "Hauptstrasse 48", "zip": "6436", "place": "Muotathal", "municipality": "Muotathal",
+        "address": "Dorfplatz 1", "zip": "6436", "place": "Muotathal", "municipality": "Muotathal",
         "canton": "SZ", "lat": 46.9767, "lon": 8.7653, "start": "2024-04", "end": "2024-08",
-        "client": "Raiffeisenbank (Demo)", "public_client": False,
-        "partners": ["ArchStudio Interiors"], "services": ["Bauleitung"],
-        "construction": "Umbau im Bestand, Innenausbau Kundenzone, Planung durch ArchStudio Interiors",
+        "client": "Regionalbank (Demo)", "public_client": False,
+        "partners": ["Innenraum Studio (Demo)"], "services": ["Bauleitung"],
+        "construction": "Umbau im Bestand, Innenausbau Kundenzone, Planung durch Innenarchitektur-Büro",
         "terms": ["Kundenzone", "Innenausbau", "Bankbetrieb", "Etappierung", "Akustikdecke"],
         "tags": ["Gewerbe", "Umbau", "Bauleitung"], "norms": ["SIA 118", "SIA 500"],
-        "units": None, "volume_chf": 780_000, "source": "https://www.arde.ch/projekt/raiffaisenbank-muotathal/",
+        "units": None, "volume_chf": 780_000,
     },
     {
-        "number": "2406", "slug": "EFH_Tgesa_Scalfin_Sedrun", "name": "EFH Tgesa Scalfin",
+        "number": "2406", "slug": "EFH_Bergsicht_Sedrun", "name": "EFH Bergsicht",
         "kind": "Neubau Einfamilienhaus", "phase": "Bauprojekt", "status": "aktiv",
         "address": "Via Demo 1", "zip": "7188", "place": "Sedrun", "municipality": "Tujetsch", "canton": "GR",
         "lat": 46.6797, "lon": 8.7739, "start": "2026-04", "end": "2027-10",
         "client": "Private Bauherrschaft (Demo)", "public_client": False,
         "partners": [], "services": ["Architektur", "Bauleitung"],
-        "construction": "Annahme für Demo: Holzbau auf Betonsockel, Bergklima, Schneelast beachten",
+        "construction": "Holzbau auf Betonsockel, Bergklima, Schneelast beachten",
         "terms": ["Schneelast", "Zweitwohnung", "Ortsbild", "Betonsockel", "Strickbau"],
         "tags": ["Wohnen", "Neubau", "Holzbau", "Ferien"], "norms": ["SIA 261", "SIA 265", "SIA 380/1"],
-        "units": 1, "volume_chf": 1_450_000, "source": "https://www.arde.ch/projekt/efh-tgesa-scalfin/",
+        "units": 1, "volume_chf": 1_450_000,
     },
     {
-        "number": "2503", "slug": "MFH_Schoental_Oberarth", "name": "MFH Schöntal",
+        "number": "2503", "slug": "MFH_Obstgarten_Oberarth", "name": "MFH Obstgarten",
         "kind": "Neubau Mehrfamilienhaus mit Tiefgarage", "phase": "Ausführung", "status": "aktiv",
-        "address": "Schöntal (Demo)", "zip": "6414", "place": "Oberarth", "municipality": "Arth", "canton": "SZ",
+        "address": "Obstgartenweg 7", "zip": "6414", "place": "Oberarth", "municipality": "Arth", "canton": "SZ",
         "lat": 47.0557, "lon": 8.5327, "start": "2025-08", "end": "2027-01",
         "client": "Private Bauherrschaft (Demo)", "public_client": False,
         "partners": [], "services": ["Architektur", "Projektleitung", "Bauleitung"],
         "construction": "4 Geschosse, 8 Wohnungen, Verputzfassade, Treppenhaus in Holzbau, UG in Beton",
         "terms": ["Tiefgarage", "Treppenhaus", "Verputzfassade", "Bodenplatte", "Wohnungsübergabe"],
         "tags": ["Wohnen", "Neubau"], "norms": ["SIA 262", "SIA 265", "SIA 181", "SIA 358", "VKF-BSR 16-15"],
-        "units": 8, "volume_chf": 4_700_000, "source": "https://www.arde.ch/mfh-schoental/",
+        "units": 8, "volume_chf": 4_700_000,
     },
 ]
 
@@ -155,7 +151,7 @@ USERS = [
     ("Elena Weber", "Administration", "member", ["projekte", "administration"]),
     ("Luca Meier", "Lernender Zeichner Architektur", "member", ["lernende"]),
     ("Mia Studer", "Lernende Zeichnerin Architektur", "member", ["lernende"]),
-    ("Partner PLAR (Demo)", "Externer Partner", "member", ["extern-plar"]),
+    ("Partner Architekten (Demo)", "Externer Partner", "member", ["extern-partner"]),
 ]
 
 # project number -> {user name: role}
@@ -167,7 +163,7 @@ PROJECT_ROLES = {
     "2003": {"Daniel Wyss": "leitung", "Nadia Kunz": "mitarbeit", "Sarah Frei": "mitarbeit"},
     "2205": {"Petra Lehmann": "leitung", "Simon Roth": "mitarbeit", "Fabian Huber": "mitarbeit"},
     "2402": {"Claudia Hofer": "leitung", "Nadia Kunz": "mitarbeit", "Laura Zbinden": "mitarbeit",
-             "Partner PLAR (Demo)": "mitarbeit", "Luca Meier": "lesen"},
+             "Partner Architekten (Demo)": "mitarbeit", "Luca Meier": "lesen"},
     "2404": {"Marco Graf": "leitung"},
     "2406": {"Petra Lehmann": "leitung", "Jonas Baumann": "mitarbeit", "Mia Studer": "lesen"},
     "2503": {"Daniel Wyss": "leitung", "Simon Roth": "mitarbeit", "Jonas Baumann": "mitarbeit",
