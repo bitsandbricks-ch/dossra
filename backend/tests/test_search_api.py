@@ -30,3 +30,23 @@ def test_search_rejects_a_bad_year(env):
     r = env["as"]("mit").get("/api/search", params={"q": "Holz", "jahr": "abc"})
     assert r.status_code == 200
     assert r.json()["error"]
+
+
+def test_files_not_read_yet_are_found_by_name_and_marked(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+    from dossra.modules.indexing import push_documents
+
+    with session_scope() as s:
+        konzept = s.get(Document, env["konzept"])
+        new = Document(source_id=konzept.source_id, ref="Projekte/2401_Muster/Holzelementbau_Offerte.pdf",
+                       rel_path="Projekte/2401_Muster/Holzelementbau_Offerte.pdf", name="Holzelementbau_Offerte.pdf",
+                       ext="pdf", size=10, mtime=datetime.now(UTC), groups=["projekte"], status="pending")
+        s.add(new)
+        s.flush()
+        push_documents(s, [env["konzept"], env["bericht"]])
+        push_documents(s, [new.id], names_only=True)
+    hits = env["as"]("mit").get("/api/search", params={"q": "Holzelementbau"}).json()["hits"]
+    assert [h["name"] for h in hits][-1] == "Holzelementbau_Offerte.pdf"  # below the files whose text matched
+    assert hits[-1]["text_searched"] is False and hits[-1]["text_note"] == "Wird noch gelesen"
+    assert all(h["text_searched"] for h in hits[:-1]) and len(hits) == 3

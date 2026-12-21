@@ -32,6 +32,8 @@ class Hit:
     mtime: datetime | None
     projects: list[str]
     pages: list[str] = field(default_factory=list)
+    # False for a file found only by name or folder because its text was not read (not yet, error, too big, no text).
+    has_text: bool = True
 
 
 @dataclass
@@ -139,7 +141,11 @@ class Searcher:
 
         file_q = tantivy.Query.boolean_query(
             filters + [(tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "file"))])
-        res = searcher.search(file_q, MAX_PAGE_HITS, count=True)
+        star_only = not q.strip().strip("*").strip()
+        if star_only:  # "*" alone: every visible file, newest first (nothing to rank by)
+            res = searcher.search(file_q, MAX_PAGE_HITS, count=True, order_by_field="mtime", order=tantivy.Order.Desc)
+        else:
+            res = searcher.search(file_q, MAX_PAGE_HITS, count=True)
         grouped: dict[str, Hit] = {}
         order: list[str] = []
         for score, addr in res.hits:
@@ -152,11 +158,13 @@ class Searcher:
                 continue
             order.append(did)
             grouped[did] = self._hit(d, score, snip, terms, label)
+        # Files whose text was searched come first; files found only by name or folder follow, each by score.
+        order.sort(key=lambda i: not grouped[i].has_text)
         page_ids = order[offset:offset + limit]
 
         norms: list[Hit] = []
         # "*" alone lists files (e.g. everything in one source); every norm would match too, which is just noise.
-        if with_norms and offset == 0 and q.strip().strip("*"):
+        if with_norms and offset == 0 and not star_only:
             norm_q = tantivy.Query.boolean_query([
                 (tantivy.Occur.Must, text_query),
                 (tantivy.Occur.Must, self.index.visibility_filter(groups)),
@@ -181,4 +189,5 @@ class Searcher:
         return Hit(doc_id=_first(d, "doc_id", ""), kind=_first(d, "kind", "file"), title=_first(d, "title", ""),
                    name=_first(d, "name", ""), path=_first(d, "path", ""), ext=_first(d, "ext", ""),
                    page=int(_first(d, "page", 0) or 0), page_label=label, snippet=snippet, score=float(score),
-                   mtime=mt, projects=d.to_dict().get("project", []), pages=[label] if label else [])
+                   mtime=mt, projects=d.to_dict().get("project", []), pages=[label] if label else [],
+                   has_text=bool(content) or int(_first(d, "page", 0) or 0) > 0)

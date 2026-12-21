@@ -279,7 +279,20 @@ def test_star_alone_lists_every_visible_file(searcher):
     assert {"gelaender", "foto", "alle"} <= got
     assert not got & {"lohn", "niemand"}  # permissions still apply
     assert set(ids(searcher, "*", year="2019")) == {"haeuser", "beton"}
+    years = [h.mtime.year for h in r.hits]
+    assert years == sorted(years, reverse=True)  # newest first
     assert "beton" not in ids(searcher, "* NICHT Offerte", year="2019")
+
+
+def test_files_without_text_come_after_files_with_text(tmp_path):
+    index = SearchIndex(tmp_path)
+    index.replace_many({
+        # Found by its name only: not read yet, too big or failed (page 0, no text).
+        "offerte": [_doc("offerte", "Holzbau_Offerte.pdf", "Projekte/_Diverses", "", page=0, label="")],
+        "bericht": [_doc("bericht", "Bericht.pdf", "Projekte/_Diverses", "Holzbau mit Brettsperrholz")],
+    })
+    hits = Searcher(index).search("Holzbau", groups=ALL).hits
+    assert [(h.doc_id, h.has_text) for h in hits] == [("bericht", True), ("offerte", False)]
 
 
 def test_star_alone_shows_no_norms(tmp_path):

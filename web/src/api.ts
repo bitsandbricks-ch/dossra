@@ -114,6 +114,10 @@ export interface SearchHit {
   project: ProjectRef | null;
   /** Relevance from the index; comparable with NormCard.score in the same answer. */
   score?: number;
+  /** False when the file was found only by name or folder: its text was not read (yet, error, too big, none). */
+  text_searched?: boolean;
+  /** Why the text was not searched ("Wird noch gelesen", the reading error, ...). */
+  text_note?: string | null;
 }
 
 export interface NormSection {

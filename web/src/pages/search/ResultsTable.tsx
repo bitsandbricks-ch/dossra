@@ -100,7 +100,13 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, o
                     {h.title || h.name}
                   </button>
                   <span className="ext">{h.ext}</span>
+                  {h.text_searched === false && (
+                    <span className="tag" title={h.text_note ?? undefined}>Nur Name durchsucht</span>
+                  )}
                 </div>
+                {h.text_searched === false && h.text_note && (
+                  <div style={{ marginTop: 3, fontSize: 12, color: 'var(--d-muted)' }}>{h.text_note}</div>
+                )}
                 {h.snippet && (
                   <div className="snippet">
                     <Parts parts={trimToHit(snippetParts(h.snippet))} />

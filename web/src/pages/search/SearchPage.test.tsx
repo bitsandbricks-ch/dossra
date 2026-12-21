@@ -160,6 +160,14 @@ describe('search page', () => {
     expect(await screen.findByRole('row', { name: 'TEST 904, Ausgabe 2010' })).toBeInTheDocument();
   });
 
+  it('marks a file found only by its name', async () => {
+    mockFetch({ '/api/search': result({ hits: [{ ...HIT, snippet: '', text_searched: false, text_note: 'Wird noch gelesen' }] }) });
+    page('/?q=Brandschutzkonzept');
+    const row = (await screen.findByText('Brandschutzkonzept Kindergarten')).closest('tr')!;
+    expect(within(row).getByText('Nur Name durchsucht')).toBeInTheDocument();
+    expect(within(row).getByText('Wird noch gelesen')).toBeInTheDocument();
+  });
+
   it('opens a document on its best page with the search words marked', async () => {
     mockFetch({
       '/api/search': result(),
