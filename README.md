@@ -35,6 +35,9 @@ uv run dossra seed ../demo-data/out/seed.json --source Test
 
 Checks: `uv run ruff check src tests` and `uv run pytest`.
 
+Web UI: `cd web && npm install && npm run dev` (http://localhost:5173, talks to the API on :8000). Build with
+`npm run build` and set `DOSSRA_WEB_DIR=web/dist`. See [docs/web.md](docs/web.md).
+
 ## Settings
 
 All settings are environment variables with the prefix `DOSSRA_` (see `backend/src/dossra/core/config.py`).
@@ -47,6 +50,7 @@ file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABL
 - [docs/architecture.md](docs/architecture.md): how the parts fit, where code lives, rules that must hold
 - [docs/adding-a-connector.md](docs/adding-a-connector.md): write a new file source (Google Drive, SharePoint, ...)
 - [docs/norms.md](docs/norms.md): the norm register and the SIA licence rule
+- [docs/web.md](docs/web.md): the web UI, its look and how to add a page
 
 ## Licence
 
