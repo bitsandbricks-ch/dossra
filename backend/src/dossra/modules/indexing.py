@@ -87,7 +87,8 @@ def _index_docs(doc: Document, pages: list[DocumentPage], meta: SourceMeta) -> l
     folder = doc.rel_path.rsplit("/", 1)[0] if "/" in doc.rel_path else ""
     base = {"kind": "file", "doc_id": str(doc.id), "title": doc.title or doc.name.rsplit(".", 1)[0].replace("_", " "),
             "name": doc.name, "path": folder, "groups": doc.groups, "mtime": doc.mtime, "ext": doc.ext,
-            "source": str(doc.source_id), "projects": meta.projects(doc.rel_path)}
+            "source": str(doc.source_id), "projects": meta.projects(doc.rel_path),
+            "rel_path": doc.rel_path}
     if not pages:
         return [IndexDoc(key=f"{doc.id}:0", content="", **base)]
     return [IndexDoc(key=f"{doc.id}:{p.page_no}", content=p.text, page=p.page_no, page_label=p.label, **base)

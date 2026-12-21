@@ -66,11 +66,13 @@ def create_app() -> FastAPI:
     from .api import (
         admin,
         admin_duplicates,
+        admin_exclusions,
         admin_jobs,
         admin_overview,
         auth,
         features,
         files,
+        grundstuecke,
         home,
         licence,
         projects,
@@ -84,10 +86,12 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="Dossra", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
     for r in (auth.router, search.router, projects.router, norms_api.router, grundlagen_api.router, admin.router,
-              admin_jobs.router, admin_duplicates.router, admin_overview.router, features.router, standort.router,
+              admin_jobs.router, admin_duplicates.router, admin_exclusions.router, admin_overview.router, features.router,
+              standort.router,
               saved_searches.router, files.router, licence.router, home.router):
         app.include_router(r)
     app.include_router(site_api.router)  # Grundstück tab (own line to keep merges simple)
+    app.include_router(grundstuecke.router)  # Grundstücke search (Idee 16)
 
     @app.get("/api/health")
     def health() -> dict:

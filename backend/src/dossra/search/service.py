@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 import tantivy
 
+from ..modules import exclusions
 from .index import SearchIndex, fold
 from .query import Builder, Node, QueryError, Term, parse, positive_terms
 
@@ -56,6 +57,9 @@ class SearchResult:
     ext_counts: dict[str, int] = field(default_factory=dict)
     # Matching files per project number, over all matches: the project cards among the results.
     project_counts: dict[str, int] = field(default_factory=dict)
+    # Files that match but were hidden by search exclusion rules (System › Ausschlüsse), and the rules that hid them.
+    hidden: int = 0
+    hidden_by: list[str] = field(default_factory=list)
 
 
 def word_keys(terms: list[Term]) -> list[str]:
@@ -165,9 +169,11 @@ class Searcher:
     def search(self, q: str, *, groups: list[str], project_numbers: list[str] | None = None,
                hidden_projects: list[str] | None = None, ext: list[str] | None = None,
                sources: list[str] | None = None, year: str | None = None, offset: int = 0,
-               limit: int = 20, with_norms: bool = True, newest_first: bool = False) -> SearchResult:
+               limit: int = 20, with_norms: bool = True, newest_first: bool = False,
+               exclude: list[dict] | None = None) -> SearchResult:
         """`sources` (source ids) and `year` ("2023" or "2020-2023", file date) narrow the file hits like `ext`;
-        they do not apply to norms."""
+        they do not apply to norms. `exclude` are the search exclusion rules (modules/exclusions.py): those that
+        apply to this search's words are left out of the file hits, and counted in `hidden`."""
         t0 = time.monotonic()
         node = parse(q)
         if node is None:
@@ -204,6 +210,20 @@ class Searcher:
         terms = positive_terms(node)
 
         is_file = (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "file"))
+        rules = exclusions.applying(self.index, exclude or [], [t.text for t in terms])
+        hidden, hidden_by = 0, []
+        if rules:
+            # Count what the rules hide (files that match everything else), then leave it out.
+            base = filters + [is_file] + ([ext_filter] if ext_filter else [])
+            seen: set[str] = set()
+            for r in rules:
+                ids = self._doc_ids(searcher, tantivy.Query.boolean_query(
+                    base + [(tantivy.Occur.Must, exclusions.query(self.index, r))]))
+                if ids:
+                    hidden_by.append(exclusions.label(r))
+                    seen |= ids
+            hidden = len(seen)
+            filters += [(tantivy.Occur.MustNot, exclusions.query(self.index, r)) for r in rules]
         file_q = tantivy.Query.boolean_query(filters + [is_file] + ([ext_filter] if ext_filter else []))
         star_only = not q.strip().strip("*").strip()
         if star_only or newest_first:  # "*" alone has nothing to rank by: newest first
@@ -261,7 +281,10 @@ class Searcher:
             norms.sort(key=lambda n: (-n.score, -n.bm25))
         return SearchResult(q, len(order), res.count or 0, [grouped[i] for i in page_ids], norms,
                             int((time.monotonic() - t0) * 1000), ext_counts=ext_counts,
-                            project_counts=project_counts)
+                            project_counts=project_counts, hidden=hidden, hidden_by=hidden_by)
+
+    def _doc_ids(self, searcher, query) -> set[str]:
+        return {_first(searcher.doc(addr), "doc_id", "") for _s, addr in searcher.search(query, MAX_PAGE_HITS).hits}
 
     def _ext_counts(self, searcher, query) -> dict[str, int]:
         """Matching files per extension (each file once)."""

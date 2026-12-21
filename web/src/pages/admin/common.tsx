@@ -13,6 +13,7 @@ const TABS: { to: string; label: string; end?: boolean; area?: AreaKey }[] = [
   { to: '/admin/lizenz', label: 'Module und Lizenz' },
   // No `end`: /admin/funktionen/daten (data from federal and cantonal offices) keeps this tab highlighted.
   { to: '/admin/funktionen', label: 'Funktionen' },
+  { to: '/admin/ausschluesse', label: 'Ausschlüsse' },
   { to: '/admin/doppelte', label: 'Doppelte Dateien', area: 'duplicates' },
   { to: '/admin/personen', label: 'Personen und Rechte' },
   { to: '/admin/aufgaben', label: 'Aufgaben' },

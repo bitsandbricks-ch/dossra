@@ -1,0 +1,67 @@
+# Grundstücke: parcel and building search
+
+Module "Grundstücke und Gebäude" (mock board **Idee 16**). Page `/grundstuecke`, API `/api/grundstuecke`,
+code in `backend/src/dossra/modules/parcels.py` (register, search, Excel) and `modules/parcels_online.py` (lookups),
+web in `web/src/pages/parcels/`.
+
+## What it does
+
+- Search by **address** (`Lindenstrasse 12 Oberägeri`), **parcel** (`Oberägeri 1234`, `Parzelle 877`),
+  **E-GRID** (`CH607465170666`), **building ID** (`EGID 190123456`, or any bare number with 6+ digits) or
+  **coordinate** (LV95 `2'687'450, 1'220'310` or WGS84 `47.136, 8.618`).
+- Filters (pills under the search field, values in the address): `kanton=ZG,SZ`, `gemeinde=Oberägeri`,
+  `zone=W2,W3`, `flaeche=800-2000`, `baujahr=1950-1980` (any building on the parcel), `projekt=mit|ohne`
+  ("Mit Projekt von uns": a visible project with the same E-GRID; member-only projects stay hidden).
+- List or map, "Als Excel" (same filters, sheet "Quellen" with the sources).
+- Right column: summary (zone, area, main building, ÖREB, our project), **Alle Daten** opens the project's
+  Grundstück tab (`/projekte/<id>/grundstueck`, Idee 15; disabled without a project), **Neues Projekt hier** (admins)
+  opens the project form pre-filled (`/projekte/neu?adresse=&gemeinde=&kanton=&egrid=`).
+- Grundbuch card: Grundbuchblatt, a link to the canton's official owner lookup, and land-register extracts
+  ("Grundbuchauszug" in the file name) already filed in the project's folders, only those the person may open on the NAS.
+
+## Rules
+
+- **No owner names, ever.** They are personal data. Dossra neither fetches nor stores them; `parcels.upsert` refuses
+  owner fields. The owner lookup is a link per canton in `backend/src/dossra/data/grundbuch_links.json`.
+- Every row says where it comes from (`source`, `fetched_at`). It is a research aid, not a binding extract: the
+  land register and the ÖREB extract are binding.
+- System › Funktionen has a switch "Grundstücke und Gebäude" (area `parcels`; on in the presets Architektur, Ingenieur, Immobilien). Off hides the page and the rail item.
+- Only what the person typed (or a point derived from it) leaves the office. `DOSSRA_OUTBOUND_ENABLED=false` turns
+  all lookups off; the register keeps working. Once System › Funktionen (Idee 17) is merged, its switches
+  (`ch.gwr`, `<kanton>.grundstuecke`) are checked before each lookup.
+
+## Where the data comes from (access terms checked 2026-12-21)
+
+| Data | Source | Terms |
+|---|---|---|
+| Address and parcel search, parcel number, E-GRID, outline | geo.admin.ch API (SearchServer, layer `ch.kantone.cadastralwebmap-farbe`, cantonal cadastral survey) | Free, no key, fair use, cite the source ([terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi)). No mass downloads: Dossra looks up one parcel at a time and caches it. |
+| Buildings: EGID, address, year, dwellings, heating | Federal building register GWR, layer `ch.bfs.gebaeude_wohnungs_register` | Public level-A GWR data: free to use with source ([BFS](https://www.bfs.admin.ch/de/administrative-daten-gwr)). |
+| Zone, noise level, official area, other restrictions | The canton's ÖREB cadastre (found via `ch.swisstopo-vd.stand-oerebkataster`) | Public by law; ZG: free incl. commercial use, cite "GIS Kanton Zug" ([terms](https://zg.ch/de/planen-bauen/geoinformation/geoinformationen-nutzen/nutzungsbedingungen)). |
+| Fallback zone name | `ch.are.bauzonen` (harmonised building zones) | geo.admin.ch terms. |
+| Owner | **not fetched**: link to ZugMap (ZG, free, non-binding) or the SZ land register office | Binding owner lists cost a fee at the land register (Art. 970 ZGB). |
+| Map background "geo.admin.ch" (default) | `wmts.geo.admin.ch` pixelkarte-grau + parcel boundaries `ch.kantone.cadastralwebmap-farbe` from zoom 15 | geo.admin.ch terms, "© swisstopo". |
+| Map background "OpenStreetMap" (`karte=osm`) | `tile.openstreetmap.org` | [Tile usage policy](https://operations.osmfoundation.org/policies/tiles/): attribution "© OpenStreetMap-Mitwirkende", only visible tiles, no prefetching, best effort. Fine for an office; if it is ever blocked, switch back to geo.admin.ch. |
+
+The HTTP calls are in `backend/src/dossra/geo/` (shared with the Grundstück tab). A parcel is cached in the tables
+`parcel` and `parcel_building`; a search that finds nothing in the register looks the one parcel up online and stores
+it. "Aktualisieren" (`POST /api/grundstuecke/{id}/aktualisieren`) fetches it again.
+
+## Add a canton's owner lookup
+
+Add an entry to `backend/src/dossra/data/grundbuch_links.json`:
+
+```json
+"LU": {"label": "Eigentümerauskunft Kanton LU öffnen", "url": "https://...", "note": "free / binding / fee"}
+```
+
+Use only the canton's official page. Without an entry the card says to ask the land register office.
+
+## Demo data
+
+`demo-data/generate.py` writes about 60 invented parcels into `seed.json` (E-GRIDs `CH9…`, EGIDs `9000…`, real
+municipalities only), one per demo project (which gets that E-GRID). `dossra seed` loads them.
+
+## Tests
+
+`backend/tests/test_parcels.py` (no database: query reading, geometry, lookup against recorded geo.admin.ch answers),
+`backend/tests/test_grundstuecke_api.py` (Postgres, `DOSSRA_TEST_DATABASE_URL`), `web/src/pages/parcels/parcels.test.tsx`.
