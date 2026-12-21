@@ -1,7 +1,8 @@
 """Grundlagen (board "Idee 14"): norms, laws, own rules and contracts in one list with pack filters.
 
-Built on the norm register (api/norms.py). Editing still goes through /api/norms; the list and the side panel only
-read. Admins switch paid full text on or off for the office here (/api/grundlagen-einstellungen). See docs/grundlagen.md.
+Built on the norm register (api/norms.py). Editing and uploads go through /api/norms; the list, the side panel and
+the NAS path picker only read. Admins switch paid full text on or off for the office here
+(/api/grundlagen-einstellungen). See docs/grundlagen.md.
 """
 
 from __future__ import annotations
@@ -66,6 +67,28 @@ def put_settings(body: GrundlagenSettings, s: Session = DB, p: Principal = Depen
     return out
 
 
+@router.get("/grundlagen-pfade")
+def nas_paths(q: str = Query("", max_length=200), s: Session = DB, p: Principal = Depends(principal)) -> list[dict]:
+    """Picker for "Datei oder Ordner auf dem NAS": files and folders whose path contains `q`, from the index, only
+    what this person may see. Folders come with how many visible files they hold."""
+    if len(q.strip()) < 2:
+        return []
+    like = "%" + q.strip().lower().replace("%", "").replace("_", "") + "%"
+    docs = [d for d in s.scalars(select(Document).where(func.lower(Document.rel_path).like(like))
+                                 .order_by(Document.rel_path).limit(500)) if may_see(p.nas_groups, d.groups)]
+    needle = q.strip().lower()
+    folders: dict[str, int] = {}
+    for d in docs:
+        parts = d.rel_path.split("/")[:-1]
+        for i in range(len(parts)):
+            folder = "/".join(parts[:i + 1])
+            if needle in folder.lower():
+                folders[folder] = folders.get(folder, 0) + 1
+    out = [{"path": f, "kind": "ordner", "files": c} for f, c in sorted(folders.items())[:10]]
+    out += [{"path": d.rel_path, "kind": "datei", "files": 1} for d in docs if needle in d.rel_path.lower()][:20]
+    return out
+
+
 @router.get("/grundlagen")
 def list_grundlagen(q: str | None = Query(None, max_length=200), paket: str | None = None,
                     status: str | None = None, herausgeber: str | None = Query(None, max_length=60),
@@ -127,13 +150,19 @@ def get_grundlage(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(princi
     previous = s.scalars(select(Norm).where(Norm.replaced_by_id == n.id)).first()
     newer = s.get(Norm, n.replaced_by_id) if n.replaced_by_id else None
 
-    # The full text: a public link, or the office's own file if this person may see it.
-    file_id = None
+    # The full text: the uploaded copy, a NAS file or folder (only what this person may see), or a public link.
+    file_id, folder = None, None
     if card["file_path"]:
-        doc = s.scalars(select(Document).where(Document.rel_path == card["file_path"])).first()
-        if doc is not None and may_see(p.nas_groups, doc.groups):
-            file_id = str(doc.id)
-    source = _host(card["full_text_url"]) or ("Büroablage" if card["file_path"] else None) or _host(n.viewer_url)
+        kind, docs = gl.nas_documents(s, card["file_path"])
+        seen = [d for d in docs if may_see(p.nas_groups, d.groups)]
+        if kind == "datei" and seen:
+            file_id = str(seen[0].id)
+        elif kind == "ordner" and seen:
+            folder = {"path": card["file_path"].strip("/"), "source_id": str(seen[0].source_id), "files": len(seen)}
+    if n.upload_name:
+        source = "Eigene Kopie (hochgeladen)"
+    else:
+        source = _host(card["full_text_url"]) or ("Büroablage" if card["file_path"] else None) or _host(n.viewer_url)
 
     r = Searcher(get_index()).search(gl.citation_query(n.code), groups=list(p.nas_groups),
                                      hidden_projects=proj.hidden_numbers(s, p), limit=5, with_norms=False)
@@ -149,6 +178,7 @@ def get_grundlage(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(princi
     alerts = _open_alerts(s, p, [n.id]).get(n.id, [])
     watched = s.scalar(select(func.count()).select_from(Watch).where(Watch.norm_id == n.id)) or 0
     return {**card, "pack_label": gl.PACK_LABELS.get(n.pack, n.pack), "source": source, "file_id": file_id,
+            "folder": folder, "upload_url": f"/api/norms/{n.id}/datei" if gl.has_upload(n) else None,
             "previous": f"{previous.code} {previous.edition}" if previous else None,
             "newer": {"id": str(newer.id), "edition": newer.edition} if newer else None,
             "cited": {"count": r.total_documents, "files": files},

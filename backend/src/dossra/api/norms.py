@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, HttpUrl
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -97,7 +98,7 @@ def _card(n: Norm, extra: dict[str, Any] | None = None) -> dict:
             "deadline": n.deadline.isoformat() if n.deadline else None, "paid": gl.is_paid(n.code, n.publisher),
             "text_indexed": n.text_indexed, "licence_note": n.licence_note, "text_status": n.text_status,
             "text_error": n.text_error, "text_pages": n.text_pages,
-            "text_loaded_at": n.text_loaded_at.isoformat() if n.text_loaded_at else None,
+            "text_loaded_at": n.text_loaded_at.isoformat() if n.text_loaded_at else None, "upload_name": n.upload_name,
             "id": str(n.id), "code": n.code, "edition": n.edition, "title": n.title, "publisher": n.publisher,
             "status": n.status, "valid_from": n.valid_from.isoformat() if n.valid_from else None,
             "replaced_by_id": str(n.replaced_by_id) if n.replaced_by_id else None, "topics": n.topics,
@@ -114,9 +115,9 @@ def _dump(body: BaseModel, **kw) -> dict:
 
 
 def _refuse_full_text(s: Session, code: str, publisher: str | None, full_text_url: str | None, file_path: str | None,
-                      text_indexed: bool) -> None:
+                      text_indexed: bool, uploaded: bool = False) -> None:
     err = gl.check_full_text(code, publisher, full_text_url, file_path, text_indexed,
-                             gl.get_settings(s)["paid_full_text"])
+                             gl.get_settings(s)["paid_full_text"], uploaded=uploaded)
     if err:
         raise HTTPException(422, err)
 
@@ -188,7 +189,8 @@ def patch_norm(nid: uuid.UUID, body: NormPatch, s: Session = DB, p: Principal = 
     if changes.get("text_indexed", "") is None:
         changes.pop("text_indexed")
     _refuse_full_text(s, n.code, n.publisher, changes.get("full_text_url", n.full_text_url),
-                      changes.get("file_path", n.file_path), changes.get("text_indexed", n.text_indexed))
+                      changes.get("file_path", n.file_path), changes.get("text_indexed", n.text_indexed),
+                      uploaded=bool(n.upload_name))
     was_on = n.text_indexed
     source_changed = any(k in changes and changes[k] != getattr(n, k) for k in ("full_text_url", "file_path"))
     for k, v in changes.items():
@@ -220,8 +222,47 @@ def delete_norm(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) 
     if n is None:
         raise HTTPException(404, "Norm nicht gefunden.")
     s.delete(n)
+    gl.upload_path(nid).unlink(missing_ok=True)
     jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
     audit.record(s, p.id, "norm.delete", str(nid), code=n.code, edition=n.edition)
+
+
+# --- the office's own copy, uploaded (docs/grundlagen.md) ------------------------------------------------------------
+
+@router.post("/norms/{nid}/datei")
+async def upload_copy(nid: uuid.UUID, file: UploadFile, s: Session = DB, p: Principal = Depends(admin)) -> dict:
+    """Upload the office's own PDF of this entry. It stays in the data folder and its text goes into the index
+    ("Volltext im Index" goes on); "Nur Link" takes the text out again and keeps the file."""
+    n = s.get(Norm, nid)
+    if n is None:
+        raise HTTPException(404, "Norm nicht gefunden.")
+    data = await file.read(gl.MAX_UPLOAD + 1)
+    try:
+        gl.save_upload(s, n, data, file.filename or "Kopie.pdf")
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    audit.record(s, p.id, "norm.upload", str(n.id), code=n.code, name=n.upload_name, size=len(data))
+    return _card(n)
+
+
+@router.get("/norms/{nid}/datei")
+def download_copy(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> FileResponse:
+    n = s.get(Norm, nid)
+    if n is None or not gl.has_upload(n):
+        raise HTTPException(404, "Keine hochgeladene Kopie.")
+    return FileResponse(gl.upload_path(n.id), media_type="application/pdf", filename=n.upload_name,
+                        content_disposition_type="inline", headers={"Cache-Control": "private, no-store"})
+
+
+@router.delete("/norms/{nid}/datei")
+def delete_copy(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) -> dict:
+    n = s.get(Norm, nid)
+    if n is None:
+        raise HTTPException(404, "Norm nicht gefunden.")
+    name = n.upload_name
+    gl.remove_upload(s, n)
+    audit.record(s, p.id, "norm.upload_delete", str(n.id), code=n.code, name=name)
+    return _card(n)
 
 
 @router.post("/norms/import")

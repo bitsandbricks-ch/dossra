@@ -60,6 +60,22 @@ on `services2.vkf.ch` (checked 2026-12-21). VKF publishes them free to read but 
 bsvonline.ch Impressum and vkg.ch/de/rechtliches, 2026-12-21); Mike decided to index them and switch back if VKF
 objects. The server needs outbound HTTPS to that host to load them.
 
+### Own copy: upload or NAS link
+
+Admins give an entry the office's own copy in the side panel under **Eigene Kopie**:
+
+- **PDF hochladen**: the PDF is kept in Dossra's data folder (`DATA_DIR/grundlagen/<id>.pdf`), never sent
+  anywhere, and "Volltext im Index" goes on. Everyone signed in can open it ("Volltext öffnen"), and its text is
+  searchable for the whole office. "Entfernen" deletes the file. API: `POST/GET/DELETE /api/norms/{id}/datei`
+  (PDF only, at most 150 MB).
+- **Mit NAS verknüpfen**: pick a file or a folder from the index (`GET /api/grundlagen-pfade?q=`, only what you may
+  see). A folder brings the text of every file in it (at most 200), each page labelled with its file
+  ("SIA 265.pdf, S. 4"). Every page keeps its own file's NAS groups, so people find only text from files the NAS
+  lets them open. New or changed files in the folder are read again after the next sync. "Lösen" removes the link.
+
+Order when more than one is set: uploaded PDF, then NAS file or folder, then public link. "Nur Link" works the same
+for all three: the text leaves the index, the file and link stay.
+
 ### Paid standards
 
 Paid standards (numbers starting with SIA, SN, EN, ISO, DIN, VSS, or publisher SIA, SNV, ISO, DIN, CEN, VSS) get
@@ -153,3 +169,38 @@ Writing goes through `/api/norms` (fields `pack`, `full_text_url`, `file_path`, 
 
 The mock's other two cards are design notes, not features: the name for the area (we use "Grundlagen", the
 recommendation) and switching packs on and off under System › Funktionen (board "Idee 12").
+
+## Request to SIA (draft, for Mike to send)
+
+Dossra does not use norm text in AI answers yet. Before it does, SIA has to agree in writing. Draft (German), to
+send to SIA (Normen und Rechtsfragen, e.g. via the contact form on sia.ch or the address on the latest licence
+terms):
+
+> **Betreff: Anfrage zur Nutzung von SIA-Normtexten in einer büro-internen Suche mit KI-Antworten**
+>
+> Sehr geehrte Damen und Herren
+>
+> Wir entwickeln Dossra, eine Such-Software für Architekturbüros, die vollständig im Büro läuft (eigener Server,
+> keine Cloud). Sie durchsucht das Projektarchiv des Büros und führt ein Register der verwendeten Normen.
+>
+> Büros, die SIA-Normen gekauft oder abonniert haben, möchten ihre eigenen Exemplare darin durchsuchen. Die Texte
+> bleiben im Büro, werden nicht weitergegeben und sind nur für die Mitarbeitenden des lizenzierten Büros sichtbar.
+> Jeder Treffer nennt Norm, Ausgabe und Seite.
+>
+> In einem nächsten Schritt möchten wir kurze Antworten auf Fachfragen anbieten, die mit einem KI-Modell aus diesen
+> Normtexten zusammengestellt werden, jeweils mit Quellenangabe (Norm, Ausgabe, Ziffer, Seite) und dem Hinweis,
+> dass es sich um eine Recherchehilfe und keine Prüfung handelt.
+>
+> Wir bitten Sie um eine schriftliche Erlaubnis, beziehungsweise um Ihre Bedingungen, für:
+>
+> 1. das Indexieren der vom Büro lizenzierten SIA-Normen in einer büro-internen Suche,
+> 2. das Anzeigen kurzer Textstellen als Suchtreffer mit Quellenangabe,
+> 3. die Verwendung dieser Texte als Grundlage für KI-Antworten innerhalb des lizenzierten Büros, mit oder ohne
+>    externen KI-Dienst (bitte geben Sie an, ob nur lokal betriebene Modelle zulässig sind).
+>
+> Gerne erläutern wir Ihnen das Vorgehen in einem kurzen Gespräch und passen es an Ihre Vorgaben an.
+>
+> Freundliche Grüsse
+>
+> [Name]
+> [Firma, Adresse]

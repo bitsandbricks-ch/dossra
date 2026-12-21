@@ -168,6 +168,10 @@ class NormPage(Base):
     page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
     label: Mapped[str] = mapped_column(String(100), nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
+    # The NAS file the page was read from (a linked file or a file in a linked folder): the page carries that file's
+    # NAS groups in the index and goes when the file goes. None for a public link or an uploaded copy.
+    document_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                          ForeignKey("document.id", ondelete="CASCADE"))
 
 
 # --- projects -------------------------------------------------------------------------------------------------------
@@ -280,7 +284,8 @@ class Norm(Base):
     # full text: modules/grundlagen.py refuses it.
     pack: Mapped[str] = mapped_column(String(20), nullable=False, default="bau_ch", server_default="bau_ch")
     full_text_url: Mapped[str | None] = mapped_column(String(1000))
-    file_path: Mapped[str | None] = mapped_column(String(1000), comment="Path of the office's own file, e.g. a contract")
+    file_path: Mapped[str | None] = mapped_column(String(1000),
+                                                  comment="Path of a file or folder on the NAS, e.g. a contract")
     deadline: Mapped[date | None] = mapped_column(Date, comment="Contracts: last day to give notice or act")
     # Volltext im Index: the text is loaded from full_text_url or file_path into norm_page and indexed with page
     # numbers. Switching it off deletes the stored text but keeps the link, so an entry can go back to link-only
@@ -291,6 +296,8 @@ class Norm(Base):
     text_error: Mapped[str | None] = mapped_column(String(500))
     text_pages: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     text_loaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The office's own copy, uploaded in Dossra: stored as DATA_DIR/grundlagen/<id>.pdf, never sent anywhere.
+    upload_name: Mapped[str | None] = mapped_column(String(300), comment="Original file name of the uploaded PDF")
     # False until someone in the office has checked number, edition and status against the publisher's catalogue.
     verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = created()

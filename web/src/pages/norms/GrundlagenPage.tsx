@@ -17,8 +17,9 @@ import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
 import { formatDate, formatNumber } from '../../format';
 import {
-  getGrundlage, getGrundlagenSettings, listGrundlagen, NORM_STATUSES, packOf, PACKS, saveGrundlagenSettings, updateNorm,
-  watchEntry, type GrundlageDetail, type GrundlageRow, type GrundlagenList, type TextMode,
+  deleteCopy, getGrundlage, getGrundlagenSettings, listGrundlagen, nasPaths, NORM_STATUSES, packOf, PACKS,
+  saveGrundlagenSettings, updateNorm, uploadCopy, watchEntry,
+  type GrundlageDetail, type GrundlageRow, type GrundlagenList, type NasPath, type TextMode,
 } from './api';
 import { ImportModal } from './EditionAndImport';
 import { NormForm } from './NormForm';
@@ -272,7 +273,7 @@ function TextSwitch({ d, onChanged }: { d: GrundlageDetail; onChanged: () => voi
       setBusy(false);
     }
   }
-  if (!d.full_text_url && !d.file_path) return null;
+  if (!d.full_text_url && !d.file_path && !d.upload_name) return null;
   return (
     <>
       <button type="button" className="gl-soft" disabled={busy} onClick={() => void toggle(!d.text_indexed)}
@@ -306,6 +307,93 @@ function PaidMenu({ onChanged }: { onChanged: () => void }) {
         <Menu.Item onClick={() => void set(false)} aria-checked={!on}>Nur Register (Text aller bezahlten Normen entfernen)</Menu.Item>
       </Menu.Dropdown>
     </Menu>
+  );
+}
+
+/** Where the office's own copy comes from (admins): an uploaded PDF, or a file or folder on the NAS. */
+function OwnCopy({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [q, setQ] = useState('');
+  const [options, setOptions] = useState<NasPath[]>([]);
+
+  useEffect(() => {
+    if (!picking || q.trim().length < 2) {
+      setOptions([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => nasPaths(q).then((r) => live && setOptions(r), () => live && setOptions([])), 200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [picking, q]);
+
+  async function run(step: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await step();
+      setPicking(false);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="gl-copy">
+      <div className="label">Eigene Kopie</div>
+      {d.upload_name && (
+        <div className="gl-copy-row">
+          <span className="gl-ext">PDF</span>
+          <span className="gl-file-name">{d.upload_name}</span>
+          <button type="button" className="gl-link" disabled={busy} onClick={() => void run(() => deleteCopy(d.id))}>Entfernen</button>
+        </div>
+      )}
+      {d.file_path && (
+        <div className="gl-copy-row">
+          <span className="gl-ext">NAS</span>
+          <span className="gl-file-name">{d.file_path}</span>
+          <button type="button" className="gl-link" disabled={busy}
+            onClick={() => void run(() => updateNorm(d.id, { file_path: null }))}>Lösen</button>
+        </div>
+      )}
+      <div className="gl-copy-actions">
+        <label className={`gl-soft${busy ? ' disabled' : ''}`}>
+          {d.upload_name ? 'Neues PDF hochladen' : 'PDF hochladen'}
+          <input type="file" accept="application/pdf,.pdf" hidden disabled={busy} aria-label="PDF hochladen"
+            onChange={(e) => {
+              const f = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (f) void run(() => uploadCopy(d.id, f));
+            }} />
+        </label>
+        <button type="button" className="gl-soft" disabled={busy} onClick={() => setPicking((x) => !x)}>
+          Mit NAS verknüpfen
+        </button>
+      </div>
+      {picking && (
+        <div className="gl-picker">
+          <input className="gl-picker-input" autoFocus placeholder="Datei oder Ordner suchen, z.B. Normen/SIA" value={q}
+            aria-label="Datei oder Ordner auf dem NAS" onChange={(e) => setQ(e.currentTarget.value)} />
+          {options.map((o) => (
+            <button type="button" key={`${o.kind}:${o.path}`} className="gl-picker-row" disabled={busy}
+              onClick={() => void run(() => updateNorm(d.id, { file_path: o.path, text_indexed: true }))}>
+              <span className="gl-ext">{o.kind === 'ordner' ? 'ORD' : 'DAT'}</span>
+              <span className="gl-file-name">{o.path}</span>
+              {o.kind === 'ordner' && <span className="gl-where">{o.files} Dateien</span>}
+            </button>
+          ))}
+          {q.trim().length >= 2 && options.length === 0 && <div className="gl-empty">Nicht gefunden.</div>}
+        </div>
+      )}
+      {error && <div role="alert" className="gl-error">{error}</div>}
+    </div>
   );
 }
 
@@ -375,13 +463,17 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
     }
   }
 
-  const open = d.full_text_url
-    ? <a className="gl-soft" href={d.full_text_url} target="_blank" rel="noreferrer">Volltext öffnen</a>
+  const open = d.upload_url
+    ? <a className="gl-soft" href={d.upload_url} target="_blank" rel="noreferrer">Volltext öffnen</a>
     : d.file_id
       ? <Link className="gl-soft" to={`/dateien/${d.file_id}`}>Volltext öffnen</Link>
-      : d.viewer_url
-        ? <a className="gl-soft" href={d.viewer_url} target="_blank" rel="noreferrer">Beim Herausgeber</a>
-        : null;
+      : d.folder
+        ? <Link className="gl-soft" to={`/?q=*&quelle=${d.folder.source_id}&ordner=${encodeURIComponent(d.folder.path)}`}>Ordner öffnen</Link>
+        : d.full_text_url
+          ? <a className="gl-soft" href={d.full_text_url} target="_blank" rel="noreferrer">Volltext öffnen</a>
+          : d.viewer_url
+            ? <a className="gl-soft" href={d.viewer_url} target="_blank" rel="noreferrer">Beim Herausgeber</a>
+            : null;
 
   return (
     <section className="gl-panel">
@@ -424,6 +516,7 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
         {open}
         {admin && <TextSwitch d={d} onChanged={() => setReload((x) => x + 1)} />}
       </div>
+      {admin && <OwnCopy d={d} onChanged={() => setReload((x) => x + 1)} />}
       <div className="gl-fine">
         {d.paid
           ? 'Bezahlte Norm: Volltext nur aus der eigenen Kopie des Büros, der Text bleibt im Büro.'
