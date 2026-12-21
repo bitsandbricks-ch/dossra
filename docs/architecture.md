@@ -53,8 +53,9 @@ lock), and each slot is enqueued once (idempotency key `sched:<id>:<slot>`).
 ## Search language
 
 `UND`/`AND`, `ODER`/`OR`, `NICHT`/`NOT`/`-`, "exact phrase", `prefix*`, `fuzzy~`, brackets, and fields
-`projekt:`, `typ:`, `titel:`, `ordner:`, `datei:`, `jahr:`, `quelle:`. Bare words are stemmed (German), quoted words
-are not. Parser: `search/query.py`.
+`projekt:`, `typ:`, `titel:`, `ordner:`, `datei:`, `inhalt:`, `jahr:`, `quelle:`. Bare words match German word forms,
+other spellings (ae/ä, ss/ß) and compounds; quoted words are exact. Guide for the office and maintainer notes:
+[search.md](search.md). Parser: `search/query.py`.
 
 ## Secrets
 
