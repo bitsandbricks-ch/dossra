@@ -1,27 +1,37 @@
 /** Small pieces every System page uses: the tab row, loading data, the error box, the test result line. */
 import { Loader } from '@mantine/core';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
+import { useFeatures, type AreaKey } from '../../features';
 import { formatNumber } from '../../format';
 import type { CheckResult } from './api';
 import type { Tone } from './tasks';
 
-const TABS = [
+const TABS: { to: string; label: string; end?: boolean; area?: AreaKey }[] = [
   { to: '/admin', label: 'Übersicht', end: true },
   { to: '/admin/quellen', label: 'Datenquellen' },
-  { to: '/admin/doppelte', label: 'Doppelte Dateien' },
+  { to: '/admin/lizenz', label: 'Module und Lizenz' },
+  // No `end`: /admin/funktionen/daten (data from federal and cantonal offices) keeps this tab highlighted.
+  { to: '/admin/funktionen', label: 'Funktionen' },
+  { to: '/admin/ausschluesse', label: 'Ausschlüsse' },
+  { to: '/admin/ki', label: 'KI-Antworten', area: 'questions' },
+  { to: '/admin/doppelte', label: 'Doppelte Dateien', area: 'duplicates' },
   { to: '/admin/personen', label: 'Personen und Rechte' },
   { to: '/admin/aufgaben', label: 'Aufgaben' },
-  { to: '/admin/lizenz', label: 'Lizenz' },
 ];
 
-/** Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right. */
-export function AdminTabs() {
+/**
+ * Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right.
+ * A page can set its own title and put controls before the tabs (Übersicht, board "Idee 13").
+ */
+export function AdminTabs({ title = 'System', children }: { title?: string; children?: ReactNode }) {
+  const features = useFeatures();
   return (
     <div className="admin-title">
-      <h1>System</h1>
+      <h1>{title}</h1>
+      {children}
       <nav className="admin-tabs" aria-label="System">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !t.area || features.areas[t.area]).map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'active' : '')}>
             {t.label}
           </NavLink>

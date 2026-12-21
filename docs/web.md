@@ -28,9 +28,9 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `styles.css` | the soft look: shell, results table, info cards, chips, buttons |
 | `format.ts` | Swiss dates and numbers, snippet and query helpers |
 | `shell/` | header with NAS status and the rail (`Shell.tsx`, `nav.tsx`), the search bar on every page (`SearchBar.tsx`: field, filter pills, ⌘K and / focus it), status bar, logo |
-| `pages/search/` | the search page: result cards (`ResultCards.tsx`, default) or the list (`ResultsTable.tsx`), mouse and keyboard for both (`useResultNav.tsx`), filters, the side panel (`DocumentViewer.tsx`) |
+| `pages/search/` | the search page: result cards (`ResultCards.tsx`, default) or the list (`ResultsTable.tsx`), mouse and keyboard for both (`useResultNav.tsx`), filters, the side panel (`DocumentViewer.tsx`), the AI answer (`AnswerCard.tsx`, `SourcePanel.tsx`) |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
-| `pages/licence/` | System › Lizenz (`/admin/lizenz`, a tab of the System pages) and the licence banner in the shell ([licensing.md](licensing.md)) |
+| `pages/licence/` | System › Module und Lizenz (`/admin/lizenz`, a tab of the System pages, `ModulesPage.tsx`) and the licence banner in the shell ([licensing.md](licensing.md)) |
 
 ## Rules
 
@@ -44,7 +44,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   new styles. The square "Planpapier" style was rejected.
 - **Never show what the NAS hides.** The server already filters; the UI shows a 404 as "gesperrt oder nicht mehr da"
   and never guesses.
-- **Norms are register only.** Show number, edition, status, the office's own note and the viewer link. Never norm text.
+- **Norms are register entries.** Show number, edition, status, the office's own note and the viewer link. Text only for entries with "Volltext im Index" (docs/grundlagen.md), always cited with edition and page.
 - **Every hit names its source:** document, page, and "nicht gefunden" when nothing matches.
 - **No HTML from files.** Snippets come as escaped text with `<b>` around matches; `snippetParts()` turns them into
   React text. Never use `dangerouslySetInnerHTML`.
@@ -56,8 +56,8 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   hit), two lines of the best match, project, NAS path and the pages with matches. Norms (register only) and up to
   two projects with matches (`projects` in the answer, "Nur hier suchen") sit among the files. "Karten | Liste" next to
   the field switches to the table. "Sortieren" switches between Relevanz and Neueste (`sort=neu`). The side panel
-  shows the selected file's page on a white sheet, the pages with matches, Datei öffnen / Im Finder / Pfad kopieren
-  and an info grid.
+  shows the selected file's page on a white sheet (an image or video shows itself, with the file page's preview URL), the pages with matches, Datei öffnen / Im Finder / Pfad kopieren
+  and an info grid. It is 520 px wide; below 1200 px window width it floats over the results at the right edge.
 - **Search as you type** (spec board "Tippen", Idee 1). On the search page the results follow the field 250 ms after
   the last key (from 2 characters); the first search gets a history entry, refining it replaces that entry. On every
   other page typing opens suggestions under the field (`shell/TypeAhead.tsx`): counts per kind, recent searches (kept
@@ -72,6 +72,16 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   ↑ ↓ move (↓ on the last row loads more), Enter opens, Ctrl+Enter new tab, Space toggles the preview, Shift+F10 or the
   menu key opens the menu, Ctrl+Shift+C copies the NAS path, Esc closes the preview, then goes to the search field.
   Never hide the focus ring: for a bare-looking button use the `link-reset` class, not an inline `all: unset`.
+- **Folders** (spec boards "Idee 7" and "Idee 7b"). `/dateien` lists the sources, `/dateien/ordner/<source id>?pfad=…`
+  one folder: the way down as links, the folder tree on the left, subfolders and files on the right
+  (`pages/files/FolderPage.tsx`, API `/api/folders`). With `q` (kept from the results) it counts matches per file and
+  subfolder, fades the rest, and "Nur Treffer" hides it; `datei=<id>` marks the file you came from. Every file path
+  (result cards, the list, the side panel, the file page) is a row of links, one per folder
+  (`pages/files/PathCrumbs.tsx`), and "Im Ordner anzeigen" sits in the side panel, the right-click menu and on the
+  file page. Searching from a folder page keeps the folder: the search page then shows a "Nur in: …" chip with
+  "mit Unterordnern" (`ordner=`, `unterordner=nein`, sent to `/api/search` with the source in `quelle`). The server
+  builds folders from the index filtered by NAS groups; a hidden folder answers 404 like a missing one, and its name
+  and file count never show.
 
 ## Search filters
 
@@ -82,7 +92,7 @@ when a filter is applied; "Filter zurücksetzen" clears them all.
 | --- | --- | --- | --- |
 | Art | `art=dateien,normen,3d,bilder,projekte,plaene` (all ticked = no `art`) | `typ` = the endings of the ticked file kinds, together with Dateityp; Normen and Projekte only show or hide those cards | fixed list (`ART_KINDS`), counts from `ext_counts`, the norms and `projects` of the answer |
 | Projekt | `projekt=<id>` | `projekt` | `/api/search/options` (`projects`, active first; search box from 9 projects) |
-| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | fixed list |
+| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | fixed list; with a type on, norm rows and project cards are hidden (they are not files of that type) |
 | Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` (`sources`); hidden with only one source |
 | Jahr | `jahr=2023` or `2022-2023` | `jahr` (file date) | `/api/search/options` (`years`) |
 

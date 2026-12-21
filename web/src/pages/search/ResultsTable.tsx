@@ -8,6 +8,7 @@ import { finderHref } from '../files/openOnNas';
 import { Link } from 'react-router-dom';
 import { documentFileUrl, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
 import { formatDate, snippetParts, trimToHit } from '../../format';
+import { PathCrumbs } from '../files/PathCrumbs';
 import { Parts } from './Parts';
 import { fileHref, stop, useResultNav, type Row } from './useResultNav';
 
@@ -144,8 +145,7 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, o
                   </div>
                 )}
                 <div className="path">
-                  {h.source ? `${h.source}/` : ''}
-                  {h.path}
+                  <PathCrumbs sourceId={h.source_id} sourceName={h.source} path={h.path} fileId={h.id} q={query} tabbable={false} />
                 </div>
               </td>
               <td>
@@ -202,9 +202,11 @@ export function NormRow({ norm, rowProps }: { norm: NormCard; rowProps?: HTMLAtt
       <td>
         <div className="doc-name">
           <span className="norm-code">{norm.code}</span> {titleAfterCode(norm.code, norm.title)}
-          <span className="tag" style={{ marginLeft: 6 }}>Nur Verweis</span>
+          <span className="tag" style={{ marginLeft: 6 }}>{norm.snippet ? `Volltext${norm.page ? `, ${norm.page}` : ''}` : 'Nur Verweis'}</span>
         </div>
-        {norm.office_note && <div className="snippet">{norm.office_note}</div>}
+        {norm.snippet
+          ? <div className="snippet"><Parts parts={trimToHit(snippetParts(norm.snippet))} /></div>
+          : norm.office_note && <div className="snippet">{norm.office_note}</div>}
         {!norm.verified && (
           <div style={{ marginTop: 3, fontSize: 12, color: '#8a5700' }}>Ausgabe ungeprüft: noch nicht mit dem Katalog des Herausgebers verglichen.</div>
         )}

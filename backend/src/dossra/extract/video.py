@@ -61,7 +61,7 @@ def extract_video(head: bytes, tail: bytes, size: int) -> Extracted:
     return Extracted(pages=[Page("Videoinfo", "\n".join(lines))] if lines else [])
 
 
-def _ffprobe(head: bytes, tail: bytes, size: int) -> dict:
+def _ffprobe(head: bytes, tail: bytes, size: int, kind: str = "Video") -> dict:
     with tempfile.TemporaryDirectory(prefix="dossra-video-") as tmp:
         path = Path(tmp) / "video"
         with path.open("wb") as fh:
@@ -74,14 +74,14 @@ def _ffprobe(head: bytes, tail: bytes, size: int) -> dict:
             run = subprocess.run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)],
                                  capture_output=True, timeout=FFPROBE_SECONDS, check=False)
         except subprocess.TimeoutExpired as exc:
-            raise ExtractError("Video nicht lesbar: Zeitüberschreitung") from exc
+            raise ExtractError(f"{kind} nicht lesbar: Zeitüberschreitung") from exc
     try:
         info = json.loads(run.stdout or b"{}")
     except ValueError:
         info = {}
     if not info.get("streams"):
         log.debug("ffprobe failed: %s", run.stderr[:500])
-        raise ExtractError("Video nicht lesbar: Datei ist beschädigt oder unvollständig")
+        raise ExtractError(f"{kind} nicht lesbar: Datei ist beschädigt oder unvollständig")
     return info
 
 

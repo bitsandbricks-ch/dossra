@@ -21,7 +21,7 @@ It takes about 30 seconds and is deterministic. The output goes to `demo-data/ou
 | `Dossra-Demo/` | The share. Copy it onto the NAS as is. |
 | `Dossra-Demo.zip` | The same share, plus `_dossra/` with the three files below. |
 | `seed.json` | Projects, users, project roles and access rules for `dossra seed demo-data/out/seed.json` |
-| `norm-register.csv` | Register rows for `dossra seed-norms demo-data/out/norm-register.csv` (columns `code,edition,title,publisher,status,viewer_url,topics,keywords`) |
+| `norm-register.csv` | Register rows for `dossra seed-norms demo-data/out/norm-register.csv` (columns `code,edition,title,publisher,status,viewer_url,topics,keywords,pack,full_text_url,file_path,deadline,text_indexed`; `text_indexed=ja` loads the entry's text into the index) |
 | `manifest.json` | One entry per file: path, project, kind, date, `needs_ocr`, `restricted_to_groups`, `expected_terms`, `text_source`, `edge_case` |
 
 `expected_terms` are checked against each file's real text when the generator runs, so every term
@@ -99,3 +99,9 @@ deep folder path. File dates (mtime) are set to the document date.
    `_Office/Finanzen` only `buero-leitung` and `administration`; `Projekte/2402_…` also `extern-partner`.
 5. Create a NAS user for Dossra with **read-only** access. To test permissions, create a few test
    users from `seed.json` in different groups and compare what Dossra shows each of them.
+
+## Privat mode demo (family NAS)
+
+`python3 demo-data/generate_privat.py` builds `out/Dossra-Privat/` (about 80 files of the invented family Muster:
+tax papers, QR bills, holiday photos from three years ago, old screenshots, an old laptop backup) and
+`out/seed-privat.json`. Dates follow today's date. How to load it: [docs/privat.md](../docs/privat.md).

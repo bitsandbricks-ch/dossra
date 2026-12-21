@@ -1,11 +1,11 @@
 /**
  * Create or edit a register entry (admins). Sections hold only the section number, a short title and the office's
- * own words: never copy norm text in here (SIA licence).
+ * own words: never copy norm text in here. Full text comes only through "Volltext im Index" (docs/grundlagen.md).
  */
 import { Checkbox, Modal, Select, Textarea, TextInput } from '@mantine/core';
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../../api';
-import { createNorm, NORM_STATUSES, splitList, updateNorm, type Norm, type NormInput, type NormSection } from './api';
+import { createNorm, NORM_STATUSES, PACKS, splitList, updateNorm, type Norm, type NormInput, type NormSection } from './api';
 
 interface Props {
   /** The entry to edit, or null to register a new one. */
@@ -36,6 +36,12 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
   const [viewerUrl, setViewerUrl] = useState(norm?.viewer_url ?? '');
   const [note, setNote] = useState(norm?.office_note ?? '');
   const [verified, setVerified] = useState(norm?.verified ?? false);
+  const [pack, setPack] = useState<string | null>(norm?.pack ?? null);
+  const [fullTextUrl, setFullTextUrl] = useState(norm?.full_text_url ?? '');
+  const [filePath, setFilePath] = useState(norm?.file_path ?? '');
+  const [deadline, setDeadline] = useState(norm?.deadline ?? '');
+  const [textIndexed, setTextIndexed] = useState(norm?.text_indexed ?? false);
+  const [licenceNote, setLicenceNote] = useState(norm?.licence_note ?? '');
   const [sections, setSections] = useState<NormSection[]>(norm?.sections ?? []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -57,6 +63,12 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
       viewer_url: viewerUrl.trim() || null,
       office_note: note.trim() || null,
       verified,
+      pack,
+      full_text_url: fullTextUrl.trim() || null,
+      file_path: filePath.trim() || null,
+      deadline: deadline || null,
+      text_indexed: textIndexed,
+      licence_note: licenceNote.trim() || null,
     };
     try {
       const saved = norm
@@ -85,12 +97,29 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
           onChange={(v) => setStatus(v ?? 'gültig')} />
         <TextInput label="Gilt ab" type="date" value={validFrom} onChange={(e) => setValidFrom(e.currentTarget.value)} />
       </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <Select label="Paket" placeholder="Aus der Nummer" data={PACKS.map((p) => ({ value: p.key, label: p.label }))} value={pack}
+          clearable onChange={setPack} />
+        <TextInput label="Frist" description="Verträge: letzter Tag für Kündigung oder Rüge" type="date" value={deadline}
+          onChange={(e) => setDeadline(e.currentTarget.value)} />
+      </div>
       <TextInput label="Themen" description="Mit Strichpunkt trennen" placeholder="Absturzsicherung; Geländer" value={topics}
         onChange={(e) => setTopics(e.currentTarget.value)} />
       <TextInput label="Stichwörter" description="Mit Strichpunkt trennen" value={keywords}
         onChange={(e) => setKeywords(e.currentTarget.value)} />
       <TextInput label="Link zum Viewer" placeholder="https://…" type="url" value={viewerUrl}
         onChange={(e) => setViewerUrl(e.currentTarget.value)} />
+      <TextInput label="Link zum Volltext" description="Frei zugängliche Texte (Fedlex, EUR-Lex, VKF). Bleibt auch ohne Volltext im Index gespeichert."
+        placeholder="https://www.fedlex.admin.ch/…" type="url" value={fullTextUrl} onChange={(e) => setFullTextUrl(e.currentTarget.value)} />
+      <TextInput label="Datei im Büroarchiv" description="Eigene Vorgaben, Verträge und eigene Kopien bezahlter Normen: Pfad wie in der Suche"
+        placeholder="_Office/Vorlagen/…" value={filePath} onChange={(e) => setFilePath(e.currentTarget.value)} />
+      <Checkbox label="Volltext im Index: Text laden und mit Seitenzahl durchsuchbar machen" checked={textIndexed}
+        description="Aus der Datei im Büroarchiv, sonst vom Link. Ausschalten löscht den Text, Link und Datei bleiben."
+        onChange={(e) => setTextIndexed(e.currentTarget.checked)} />
+      {textIndexed && (
+        <Textarea label="Lizenz und Quelle" autosize minRows={2} placeholder="Leer lassen: Dossra schreibt Quelle und Bedingungen selbst"
+          value={licenceNote} onChange={(e) => setLicenceNote(e.currentTarget.value)} />
+      )}
       <Textarea label="Notiz des Büros" autosize minRows={2} value={note} onChange={(e) => setNote(e.currentTarget.value)} />
 
       <div>

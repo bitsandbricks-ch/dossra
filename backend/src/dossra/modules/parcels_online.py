@@ -1,0 +1,199 @@
+"""Looking a parcel up online, for the Grundstücke register (modules/parcels.py).
+
+Sources (access terms checked 2026-12-21, see docs/grundstuecke.md):
+
+- geo.admin.ch API (swisstopo): free, no key, fair use, cite the source. SearchServer finds addresses and parcels,
+  identify on ``ch.kantone.cadastralwebmap-farbe`` gives parcel number, E-GRID and outline (cantonal cadastral
+  survey), identify/find on ``ch.bfs.gebaeude_wohnungs_register`` gives buildings from the public part (level A) of
+  the federal building register GWR, ``ch.are.bauzonen`` the harmonised building zone.
+- The canton's ÖREB cadastre (public by law): zone, noise sensitivity level and the official parcel area.
+
+Only what the person typed (an address, a number or a point) leaves the office, never anything from the NAS. No
+owner data is asked for. Off when DOSSRA_OUTBOUND_ENABLED=false.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import httpx
+
+from ..geo import geoadmin, oereb
+from ..geo.geoadmin import GeoError
+from .parcels import Query
+
+log = logging.getLogger(__name__)
+
+L_PARCEL = "ch.kantone.cadastralwebmap-farbe"
+L_GWR = "ch.bfs.gebaeude_wohnungs_register"
+L_ZONES = "ch.are.bauzonen"
+L_PLACES = "ch.swisstopo.swissboundaries3d-gemeinde-flaeche.fill"
+SOURCE = "geo.admin.ch (Kantone: amtliche Vermessung; BFS: GWR)"
+
+
+class LookupError_(Exception):
+    """A lookup that failed in a way worth telling the person (German message)."""
+
+
+def _first(value: Any) -> Any:
+    return value[0] if isinstance(value, list) and value else value
+
+
+def _int(v: Any) -> int | None:
+    try:
+        return int(_first(v))
+    except (TypeError, ValueError):
+        return None
+
+
+# --- step 1: find a point for what was typed ------------------------------------------------------------------------
+
+def locate(c: httpx.Client, query: Query) -> tuple[float, float] | None:
+    """LV95 east/north of the address, parcel, building or E-GRID typed, or None."""
+    if query.kind == "coord":
+        return query.e, query.n
+    if query.kind == "egid":
+        for f in geoadmin.find(c, L_GWR, "egid", str(query.egid)):
+            a = f.attributes
+            if a.get("gkode") and a.get("gkodn"):
+                return float(a["gkode"]), float(a["gkodn"])
+        return None
+    if query.kind == "egrid":
+        hits = geoadmin.search_locations(c, query.egrid, origins="parcel", limit=5)
+    else:
+        hits = geoadmin.search_locations(c, query.text, limit=5)
+    return (hits[0]["e"], hits[0]["n"]) if hits else None
+
+
+# --- step 2: everything about the parcel under that point ---------------------------------------------------------------
+
+def area(geometry: dict | None) -> int | None:
+    """Area in m² of a GeoJSON (Multi)Polygon in LV95, outer ring minus holes."""
+    if not geometry:
+        return None
+    polys = geometry.get("coordinates") or []
+    if geometry.get("type") == "Polygon":
+        polys = [polys]
+    total = 0.0
+    for rings in polys:
+        for i, ring in enumerate(rings):
+            a = abs(sum(x1 * y2 - x2 * y1 for (x1, y1, *_), (x2, y2, *_) in zip(ring, ring[1:], strict=False))) / 2
+            total += -a if i else a
+    return round(total) if total else None
+
+
+def _rings(geometry: dict) -> list[list]:
+    if geometry.get("type") == "Polygon":
+        return [geometry["coordinates"][0]]
+    return [p[0] for p in geometry.get("coordinates", [])]
+
+
+def inside(e: float, n: float, geometry: dict | None) -> bool:
+    if not geometry:
+        return True
+    for ring in _rings(geometry):
+        hit = False
+        for (x1, y1, *_), (x2, y2, *_) in zip(ring, ring[1:], strict=False):
+            if (y1 > n) != (y2 > n) and e < (x2 - x1) * (n - y1) / (y2 - y1) + x1:
+                hit = not hit
+        if hit:
+            return True
+    return False
+
+
+def _bbox(geometry: dict) -> tuple[float, float, float, float]:
+    pts = [pt for ring in _rings(geometry) for pt in ring]
+    return min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
+
+
+def _building(a: dict) -> dict:
+    street, no = _first(a.get("strname")), _first(a.get("deinr"))
+    return {"egid": int(a["egid"]), "address": " ".join(str(x) for x in (street, no) if x) or None,
+            "year": _int(a.get("gbauj")), "dwellings": _int(a.get("ganzwhg")),
+            "category": str(a["gkat"]) if a.get("gkat") else None,
+            "heating": str(a["genh1"]) if a.get("genh1") else None,
+            "_place": a.get("ggdename"), "_canton": a.get("gdekt"), "_bfs": _int(a.get("ggdenr")),
+            "_e": a.get("gkode"), "_n": a.get("gkodn")}
+
+
+def parcel_at(c: httpx.Client, e: float, n: float) -> dict | None:
+    """The register entry (modules/parcels.upsert format) for the parcel under a point."""
+    hits = geoadmin.identify(c, [L_PARCEL], e, n, geometry=True)
+    if not hits:
+        return None
+    a, geom = hits[0].attributes, hits[0].geometry
+    egrid = a.get("egris_egrid") or a.get("egrid")
+    if not egrid:
+        return None
+    buildings = []
+    if geom:
+        for f in geoadmin.identify(c, [L_GWR], e, n, envelope=_bbox(geom)):
+            if not f.attributes.get("egid"):
+                continue
+            b = _building(f.attributes)
+            if b["_e"] and b["_n"] and not inside(float(b["_e"]), float(b["_n"]), geom):
+                continue  # on the neighbouring parcel
+            buildings.append(b)
+    first = buildings[0] if buildings else {}
+    data = {"egrid": egrid, "number": str(a.get("number") or a.get("nummer") or ""),
+            "canton": a.get("ak") or a.get("kanton") or first.get("_canton") or "",
+            "bfs_nr": _int(a.get("bfsnr")) or first.get("_bfs"),
+            "municipality": a.get("gemeinde") or a.get("gemname") or first.get("_place") or "",
+            "address": first.get("address"), "area_m2": area(geom), "e": e, "n": n, "source": SOURCE,
+            "buildings": [{k: v for k, v in b.items() if not k.startswith("_")} for b in buildings]}
+    if not data["municipality"]:
+        for f in geoadmin.identify(c, [L_PLACES], e, n):
+            data["municipality"] = f.attributes.get("gemname") or f.attributes.get("label") or ""
+            break
+    zones = geoadmin.identify(c, [L_ZONES], e, n)
+    if zones:
+        data["zone_text"] = zones[0].attributes.get("ch_bez_d") or zones[0].attributes.get("label")
+    return data
+
+
+# --- step 3: zone, noise level and official area from the canton's ÖREB cadastre ---------------------------------------
+
+SKIP_THEMES = ("ch.Nutzungsplanung", "ch.Laermempfindlichkeitsstufen")
+
+
+def oereb_fields(summary: dict) -> dict:
+    """Map the Grundstück tab's ÖREB summary (geo/oereb.summarize) onto the register's columns."""
+    out: dict[str, Any] = {}
+    if summary.get("area"):
+        out["area_m2"] = int(summary["area"])
+    if summary.get("zone"):
+        out["zone"] = summary["zone"]
+    if summary.get("zone_label"):
+        out["zone_text"] = summary["zone_label"]
+    if summary.get("es"):
+        out["noise_level"] = f"ES {summary['es']}"
+    others = [t.get("summary") or t.get("name") for t in summary.get("themes", [])
+              if t.get("affected") and not str(t.get("code", "")).startswith(SKIP_THEMES)]
+    out["oereb_note"] = ", ".join(x for x in others[:4] if x) or "keine weitere Einschränkung"
+    return out
+
+
+def lookup(query: Query, client: httpx.Client | None = None) -> dict | None:
+    """Everything public about the parcel the query points at, or None when nothing is found."""
+    c = client or geoadmin.client()
+    try:
+        point = locate(c, query)
+        if not point:
+            return None
+        data = parcel_at(c, *point)
+        if not data:
+            return None
+        service = oereb.service_for(c, *point)
+        if service:
+            try:
+                data.update(oereb_fields(oereb.summarize(oereb.extract_json(c, service["base"], data["egrid"]))))
+                data["source"] = f"{SOURCE}; ÖREB-Kataster {data['canton']}"
+            except GeoError as exc:  # the parcel is still worth keeping without the ÖREB part
+                log.info("ÖREB %s: %s", service["base"], exc)
+        return data
+    except GeoError as exc:
+        raise LookupError_(f"Öffentliche Register nicht erreichbar ({exc}).") from exc
+    finally:
+        if client is None:
+            c.close()

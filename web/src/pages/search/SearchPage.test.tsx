@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import type { SearchHit, SearchResult } from '../../api';
@@ -9,7 +9,7 @@ import { SearchPage } from './SearchPage';
 const HIT: SearchHit = {
   id: 'd1', name: 'Brandschutzkonzept.pdf', title: 'Brandschutzkonzept Kindergarten', ext: 'pdf',
   path: 'Projekte/2417_Doppelkindergarten/04_Ausführung/Brandschutzkonzept.pdf', folder: 'Projekte/2417_Doppelkindergarten/04_Ausführung',
-  source: 'NAS', open_url: 'smb://nas/Projekte/2417_Doppelkindergarten/04_Ausführung/Brandschutzkonzept.pdf',
+  source: 'NAS', source_id: 's1', open_url: 'smb://nas/Projekte/2417_Doppelkindergarten/04_Ausführung/Brandschutzkonzept.pdf',
   snippet: 'Tragende Wände in <b>Holzelementbau</b>, Bekleidung EI 30', page: '7', pages: ['7', '9'],
   modified: '2025-04-03T10:00:00Z', size: 120000, ocr: false,
   project: { id: 'p1', number: '2417', name: 'Doppelkindergarten Brunnen', phase: 'Ausführung' },
@@ -40,6 +40,7 @@ function renderResults(r: SearchResult, url = '/?q=Holzelementbau&ansicht=liste'
     <Routes>
       <Route path="/" element={<><SearchBar /><SearchPage /><Where /></>} />
       <Route path="/dateien/:id" element={<Where />} />
+      <Route path="/dateien/ordner/:sourceId" element={<Where />} />
     </Routes>,
     url,
   );
@@ -66,15 +67,19 @@ describe('search page', () => {
   });
 
   it('shows a result as a card: type, relevance, match marked, project, path, pages (board "Karten")', async () => {
-    mockFetch({ '/api/search': result({ hits: [{ ...HIT, words: 2, words_found: 2, places: 12 }] }) });
+    mockFetch({ '/api/search': result({ hits: [{ ...HIT, words: 2, words_found: 2, places: 12, score: 742.4 }] }) });
     page('/?q=Holzelementbau Brandschutz');
     const card = await screen.findByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ });
     const c = within(card);
     expect(c.getByText('PDF')).toBeInTheDocument();
     expect(c.getByText('beide Begriffe · 12 Stellen')).toBeInTheDocument();
+    expect(c.getByTitle('Relevanz 742 von 1000')).toBeInTheDocument();
     expect(c.getByText('Holzelementbau').tagName).toBe('MARK');
     expect(c.getByText('2417')).toBeInTheDocument();
-    expect(c.getByText(HIT.path, { exact: false })).toBeInTheDocument();
+    expect(card.querySelector('.card-path')).toHaveTextContent(`NAS/${HIT.path}`);
+    // Each folder in the path opens it in the folder browser, with this file marked (board "Idee 7b").
+    expect(c.getByRole('link', { name: '04_Ausführung' })).toHaveAttribute('href',
+      '/dateien/ordner/s1?pfad=Projekte%2F2417_Doppelkindergarten%2F04_Ausf%C3%BChrung&datei=d1&q=Holzelementbau+Brandschutz');
     expect(c.getAllByText(/^S\. /).map((x) => x.textContent)).toEqual(['S. 7', 'S. 9']);
     expect(screen.getByRole('button', { name: 'Karten' })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -95,8 +100,9 @@ describe('search page', () => {
     page('/?q=Holzelementbau');
     await screen.findByRole('listitem', { name: /Brandschutzkonzept/ });
     await userEvent.click(screen.getByRole('button', { name: /Sortieren: Relevanz/ }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Neueste zuerst' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('sort=neu');
+    // The menu can take over a second to open when the whole suite runs in parallel.
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Neueste zuerst' }, { timeout: 3000 }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('sort=neu'));
     expect(await screen.findByRole('button', { name: /Sortieren: Neueste/ })).toBeInTheDocument();
     expect(calls.some((x) => x.url.pathname === '/api/search' && x.url.searchParams.get('sort') === 'neu')).toBe(true);
   });
@@ -165,6 +171,16 @@ describe('search page', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /Word/ }));
     expect(screen.getByTestId('where')).toHaveTextContent('typ=pdf');
     expect(screen.getByTestId('where')).not.toHaveTextContent('word');
+  });
+
+  it('shows only files with a Dateityp: no norm rows, no project cards (Mike: norms still showed)', async () => {
+    mockFetch({ '/api/search': result({ norms: [NORM],
+      projects: [{ id: 'p1', number: '2417', name: 'Doppelkindergarten Brunnen', phase: 'Ausführung', hits: 3 }] }) });
+    page('/?q=holz&typ=word');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    expect(screen.queryByText('SIA 358')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Nur hier suchen/ })).toBeNull();
+    expect(screen.queryByText('Nur hier suchen')).toBeNull();
   });
 
   // One menu per test: Mantine's menu transitions do not finish reliably in jsdom when several open in a row.
@@ -286,7 +302,8 @@ describe('search page', () => {
     page('/?q=Holzelementbau');
     await screen.findByText('Brandschutzkonzept Kindergarten');
     await userEvent.click(screen.getByRole('button', { name: 'Weitere Treffer laden' }));
-    expect(await screen.findByTestId('where')).toHaveTextContent('anzahl=40');
+    // The address changes only once the next results have arrived, so wait for it.
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('anzahl=40'));
     // Opening a result keeps the count; a new filter or search starts over.
     await userEvent.click(screen.getByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ }).querySelector('.card-snippet')!);
     expect(screen.getByTestId('where')).toHaveTextContent('anzahl=40');
@@ -339,7 +356,7 @@ describe('search page', () => {
     await userEvent.pointer({ keys: '[MouseRight]', target: row.querySelector('.snippet')! });
     const menu = screen.getByRole('menu', { name: 'Aktionen für Brandschutzkonzept Kindergarten' });
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual([
-      '↗ÖffnenEnter', '⧉In neuem Tab öffnenCtrl+Enter', '◧Vorschau rechtsLeertaste', '↓Herunterladen',
+      '↗ÖffnenEnter', '⧉In neuem Tab öffnenCtrl+Enter', '◧Vorschau rechtsLeertaste', '▭Im Ordner anzeigen', '↓Herunterladen',
       '⎘NAS-Pfad kopierenCtrl+Shift+C', '🔗Link für Kolleg:innen kopieren', '⌕Nur in Projekt 2417 suchen',
     ]);
     expect(within(menu).getAllByRole('menuitem')[0]).toHaveFocus();
@@ -350,6 +367,29 @@ describe('search page', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: /NAS-Pfad kopieren/ }));
     expect(write).toHaveBeenCalledWith(HIT.open_url);
     expect(await screen.findByText('NAS-Pfad kopiert', { selector: '[role=status]' })).toBeInTheDocument();
+  });
+
+  it('opens the file\'s folder from the menu, with the file marked (board "Idee 7b")', async () => {
+    renderResults(result());
+    const row = await screen.findByRole('row', { name: /Brandschutzkonzept Kindergarten/ });
+    await userEvent.pointer({ keys: '[MouseRight]', target: row.querySelector('.snippet')! });
+    await userEvent.click(screen.getByRole('menuitem', { name: /Im Ordner anzeigen/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/dateien/ordner/s1?pfad=Projekte%2F2417_Doppelkindergarten%2F04_Ausf%C3%BChrung&datei=d1&q=Holzelementbau');
+  });
+
+  it('searches only in a folder: "Nur in" chip, subfolders on or off, × removes it', async () => {
+    const calls = mockFetch({ '/api/search': result() });
+    page('/?q=Holz&quelle=s1&ordner=Projekte%2F2205_MFH%2F03_Bauprojekt');
+    const chip = await screen.findByRole('button', { name: /Nur in: 2205_MFH › 03_Bauprojekt/ });
+    const asked = () => calls.filter((c) => c.url.pathname === '/api/search').at(-1)!.url.searchParams;
+    await waitFor(() => expect(asked().get('ordner')).toBe('Projekte/2205_MFH/03_Bauprojekt'));
+    expect(asked().get('unterordner')).toBeNull(); // with subfolders is the default
+    await userEvent.click(screen.getByRole('button', { name: /mit Unterordnern/ }));
+    await waitFor(() => expect(asked().get('unterordner')).toBe('false'));
+    expect(screen.getByTestId('where')).toHaveTextContent('unterordner=nein');
+    await userEvent.click(chip);
+    expect(screen.getByTestId('where')).not.toHaveTextContent('ordner=');
   });
 
   it('searches only in the project from the menu', async () => {
@@ -379,6 +419,8 @@ describe('search page', () => {
     expect(v.getByRole('listitem', { current: 'page' })).toHaveTextContent('S. 7');
     expect(await v.findByText('Holzelementbau', { selector: 'mark' })).toBeInTheDocument();
     expect(v.getByRole('link', { name: 'Datei öffnen' })).toHaveAttribute('href', '/dateien/d1?q=Holzelementbau&seite=7');
+    expect(v.getByRole('link', { name: 'Im Ordner anzeigen' })).toHaveAttribute('href',
+      '/dateien/ordner/s1?pfad=Projekte%2F2417_Doppelkindergarten%2F04_Ausf%C3%BChrung&datei=d1&q=Holzelementbau');
     expect(v.getByText('2417')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('doc=d1');
   });

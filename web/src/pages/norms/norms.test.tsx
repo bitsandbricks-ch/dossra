@@ -1,8 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { normLabel, splitList } from './api';
+import { normLabel, splitList, type GrundlageRow } from './api';
 import { NormDetailPage } from './NormDetailPage';
-import { NormListPage } from './NormListPage';
+import { GrundlagenPage, groupRows } from './GrundlagenPage';
 import { fakeServer, renderAt, SAMPLE_NORM, type Call } from './testing';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -18,37 +18,168 @@ describe('helpers', () => {
   });
 });
 
-describe('NormListPage', () => {
-  it('lists the register and filters by status through the server', async () => {
-    const calls = fakeServer({ 'GET /api/norms': [SAMPLE_NORM] });
-    renderAt('/normen', '/normen', <NormListPage />);
-    expect(await screen.findByText('SIA 358:2010')).toBeInTheDocument();
-    expect(screen.getByText('Geländer und Brüstungen')).toBeInTheDocument();
-    expect(screen.getByText(/Register, kein Normtext/)).toBeInTheDocument();
-    expect(screen.getByText('Ausgabe ungeprüft: noch nicht mit dem Katalog des Herausgebers verglichen.')).toBeInTheDocument();
+const LIST = {
+  total: 3,
+  packs: { bau_ch: 1, recht_ch: 1, technik: 0, eu_recht: 0, eigene: 0, vertraege: 1 },
+  publishers: { Büro: 1, Fedlex: 1, SIA: 1 },
+  rows: [
+    { id: 'n1', code: 'SIA 265', edition: '2021', title: 'Holzbau', publisher: 'SIA', pack: 'bau_ch', status: 'gültig',
+      text: 'register', verified: false, cited: 48, note: null, deadline: null },
+    { id: 'n2', code: 'SR 220', edition: 'Stand 01.01.2026', title: 'Obligationenrecht (OR)', publisher: 'Fedlex',
+      pack: 'recht_ch', status: 'gültig', text: 'volltext', verified: false, cited: 31,
+      note: 'Änderung per 01.01.2027 beschlossen', deadline: null },
+    { id: 'n3', code: 'V-2311-04', edition: 'Rügefrist', title: 'Werkvertrag Holzbau', publisher: 'Büro', pack: 'vertraege',
+      status: 'gültig', text: 'index', verified: false, cited: 0, note: 'Frist in 98 Tagen, Erinnerung am 27.02.',
+      deadline: '2027-03-29' },
+  ],
+};
 
-    fireEvent.click(screen.getByRole('button', { name: 'ersetzt' }));
-    await waitFor(() => expect(calls.some((c) => c.url.includes('status=ersetzt'))).toBe(true));
+const DETAIL = {
+  ...SAMPLE_NORM, id: 'n1', code: 'SIA 265', edition: '2021', title: 'Holzbau', pack_label: 'Bau CH', source: 'shop.sia.ch',
+  file_id: null, folder: null, upload_url: null, previous: 'SIA 265 2012', newer: null, alerts: [], note: null, watched: false,
+  cited: { count: 48, files: [{ id: 'f1', name: 'Statik Holzbau', file_name: 'statik.pdf', ext: 'pdf', where: 'Ziff. 3.1', page: 4 }] },
+};
+
+describe('GrundlagenPage', () => {
+  it('lists entries with pack, edition, text mode, citations and inline alerts', async () => {
+    fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': DETAIL }, 'member');
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    expect(await screen.findByRole('button', { name: 'Alle 3' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Recht CH 1' })).toBeInTheDocument();
+    const table = within(screen.getByRole('table'));
+    expect(table.getByText('2021 · gilt')).toBeInTheDocument();
+    expect(table.getByText('Rügefrist bis 29.03.2027')).toBeInTheDocument();
+    expect(table.getAllByText('nur Register')).toHaveLength(1);
+    expect(table.getByText('Volltext-Link')).toBeInTheDocument();
+    expect(table.getByText('Volltext im Index')).toBeInTheDocument();
+    expect(table.getByText('48')).toBeInTheDocument();
+    expect(table.getByText('● Änderung per 01.01.2027 beschlossen')).toBeInTheDocument();
+    expect(table.getByText('—')).toBeInTheDocument(); // contracts are not counted
+    // The first row is shown in the panel; members get no admin buttons and no "Änderungen verfolgen".
+    const panel = within(screen.getByRole('complementary', { name: 'Eintrag' }));
+    expect(await panel.findByText('Statik Holzbau')).toBeInTheDocument();
+    expect(panel.getByText('Ziff. 3.1')).toBeInTheDocument();
+    expect(panel.getByRole('link', { name: /Statik Holzbau/ })).toHaveAttribute('href', '/dateien/f1?q=%22SIA+265%22&seite=4');
+    expect(panel.getByText(/Volltext nur aus der eigenen Kopie/)).toBeInTheDocument();
+    expect(panel.queryByRole('button', { name: 'Änderungen verfolgen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Eintrag erfassen' })).not.toBeInTheDocument();
+  });
+
+  it('filters by pack, status and citations through the server', async () => {
+    const calls = fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': DETAIL });
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Verträge und Fristen 1' }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('paket=vertraege'))).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Zitiert in meinen Dateien' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Zitiert' }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('zitiert=ja'))).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Status' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'wird ersetzt' }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('status=wird+ersetzt'))).toBe(true));
+  });
+
+  it('opens a row in the side panel and lets admins follow changes', async () => {
+    const calls = fakeServer({
+      'GET /api/grundlagen': LIST,
+      'GET /api/grundlagen/n1': DETAIL,
+      'GET /api/grundlagen/n2': { ...DETAIL, id: 'n2', code: 'SR 220', title: 'Obligationenrecht (OR)', pack: 'recht_ch',
+        text: 'volltext', full_text_url: 'https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de', source: 'fedlex.admin.ch',
+        cited: { count: 0, files: [] } },
+      'POST /api/watches': { id: 'w1' },
+    });
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    fireEvent.click(await screen.findByRole('link', { name: 'SR 220' }));
+    const panel = within(screen.getByRole('complementary', { name: 'Eintrag' }));
+    expect(await panel.findByText('fedlex.admin.ch')).toBeInTheDocument();
+    expect(panel.getByText('Nicht gefunden: keine deiner Dateien nennt SR 220.')).toBeInTheDocument();
+    expect(panel.getByRole('link', { name: 'Volltext öffnen' })).toHaveAttribute('href', 'https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de');
+    fireEvent.click(panel.getByRole('button', { name: 'Änderungen verfolgen' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+      norm_id: 'n2', url: 'https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de' }));
+  });
+
+  it('lets admins switch an entry back to link-only and set the paid rule', async () => {
+    const indexed = { ...DETAIL, id: 'n1', code: 'VKF-BSR 16-15', publisher: 'VKF', paid: false, text: 'index',
+      full_text_url: 'https://services2.vkf.ch/x.pdf/content', text_indexed: true, text_status: 'geladen', text_pages: 35,
+      text_loaded_at: '2026-12-21T15:00:00Z', licence_note: '© VKF. Frei lesbar auf bsvonline.ch.' };
+    const calls = fakeServer({
+      'GET /api/grundlagen': LIST,
+      'GET /api/grundlagen/n1': indexed,
+      'GET /api/grundlagen-einstellungen': { paid_full_text: true },
+      'PUT /api/grundlagen-einstellungen': { paid_full_text: false },
+      'PATCH /api/norms/n1': { ...indexed, text_indexed: false, text: 'volltext' },
+    });
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    const panel = within(await screen.findByRole('complementary', { name: 'Eintrag' }));
+    expect(await panel.findByText('35 Seiten im Index, geladen 21.12.2026')).toBeInTheDocument();
+    expect(panel.getByText('© VKF. Frei lesbar auf bsvonline.ch.')).toBeInTheDocument();
+    fireEvent.click(panel.getByRole('button', { name: 'Nur Link' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ text_indexed: false }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Einstellungen' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Nur Register/ }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ paid_full_text: false }));
+    expect(await screen.findByText('Bezahlte Normen: nur Register')).toBeInTheDocument();
+  });
+
+  it('lets admins upload the own PDF copy or link a NAS folder', async () => {
+    const calls = fakeServer({
+      'GET /api/grundlagen': LIST,
+      'GET /api/grundlagen/n1': DETAIL,
+      'GET /api/grundlagen-pfade': [{ path: 'Normen/SIA', kind: 'ordner', files: 12 }],
+      'PATCH /api/norms/n1': { ...DETAIL, file_path: 'Normen/SIA', text_indexed: true },
+    });
+    const posted: FormData[] = [];
+    const realFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (url === '/api/norms/n1/datei') {
+        posted.push(init!.body as FormData);
+        return Promise.resolve(new Response(JSON.stringify({ ...DETAIL, upload_name: 'SIA 265.pdf' }), { status: 200 }));
+      }
+      return realFetch(url, init);
+    });
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    const panel = within(await screen.findByRole('complementary', { name: 'Eintrag' }));
+    const file = new File(['%PDF-1.4'], 'SIA 265.pdf', { type: 'application/pdf' });
+    fireEvent.change(await panel.findByLabelText('PDF hochladen'), { target: { files: [file] } });
+    await waitFor(() => expect((posted[0]?.get('file') as File | undefined)?.name).toBe('SIA 265.pdf'));
+    fireEvent.click(panel.getByRole('button', { name: 'Mit NAS verknüpfen' }));
+    fireEvent.change(panel.getByLabelText('Datei oder Ordner auf dem NAS'), { target: { value: 'Normen' } });
+    fireEvent.click(await panel.findByRole('button', { name: /Normen\/SIA/ }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ file_path: 'Normen/SIA', text_indexed: true }));
+  });
+
+  it('filters by provider and groups the rows under provider headings', async () => {
+    const calls = fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': DETAIL });
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    const table = within(await screen.findByRole('table'));
+    expect(table.getByText('Fedlex')).toBeInTheDocument(); // the provider under the number
+    fireEvent.click(screen.getByRole('button', { name: 'Gruppieren' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Nach Herausgeber' }));
+    const headings = await screen.findAllByRole('rowheader');
+    expect(headings.map((h) => h.textContent)).toEqual(['Büro 1', 'Fedlex 1', 'SIA 1']);
+    fireEvent.click(screen.getByRole('button', { name: 'Herausgeber' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^SIA/ }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('herausgeber=SIA'))).toBe(true));
+  });
+
+  it('groups rows by provider or pack', () => {
+    const rows = LIST.rows as unknown as GrundlageRow[];
+    expect(groupRows(rows, null)).toEqual([[null, rows]]);
+    expect(groupRows(rows, 'herausgeber').map(([h]) => h)).toEqual(['Büro', 'Fedlex', 'SIA']);
+    expect(groupRows(rows, 'paket').map(([h]) => h)).toEqual(['Bau CH', 'Recht CH', 'Verträge und Fristen']);
   });
 
   it('says "not found" when nothing matches', async () => {
-    fakeServer({ 'GET /api/norms': [] });
-    renderAt('/normen?q=xyz', '/normen', <NormListPage />);
-    expect(await screen.findByText('Kein Eintrag im Register passt zu diesem Filter.')).toBeInTheDocument();
+    fakeServer({ 'GET /api/grundlagen': { total: 0, packs: {}, publishers: {}, rows: [] } });
+    renderAt('/grundlagen?zitiert=ja', '/grundlagen', <GrundlagenPage />);
+    expect(await screen.findByText('Kein Eintrag passt zu diesem Filter.')).toBeInTheDocument();
   });
 
-  it('shows register and import buttons to admins only', async () => {
-    fakeServer({ 'GET /api/norms': [SAMPLE_NORM] }, 'member');
-    renderAt('/normen', '/normen', <NormListPage />);
-    await screen.findByText('SIA 358:2010');
-    expect(screen.queryByRole('button', { name: 'Norm erfassen' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'CSV importieren' })).not.toBeInTheDocument();
-  });
-
-  it('registers a new norm with its sections', async () => {
-    const calls = fakeServer({ 'GET /api/norms': [], 'POST /api/norms': (c: Call) => ({ ...SAMPLE_NORM, ...(c.body as object), id: 'n9' }) });
-    renderAt('/normen', '/normen', <NormListPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Norm erfassen' }));
+  it('registers a new entry with its pack and sections (admins)', async () => {
+    const calls = fakeServer({ 'GET /api/grundlagen': { total: 0, packs: {}, publishers: {}, rows: [] },
+      'POST /api/norms': (c: Call) => ({ ...SAMPLE_NORM, ...(c.body as object), id: 'n9' }) });
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Eintrag erfassen' }));
     const form = within(await screen.findByRole('dialog'));
     fireEvent.change(form.getByRole('textbox', { name: /^Nummer/ }), { target: { value: 'SIA 500' } });
     fireEvent.change(form.getByRole('textbox', { name: /^Ausgabe/ }), { target: { value: '2009' } });
@@ -66,6 +197,8 @@ describe('NormListPage', () => {
       title: 'Hindernisfreie Bauten',
       topics: ['Hindernisfrei', 'Rampen'],
       sections: [{ ziffer: '3.4', titel: '', notiz: 'Rampen: mit Bauherrschaft klären' }],
+      pack: null,
+      full_text_url: null,
     });
     expect(await screen.findByText('andere Seite')).toBeInTheDocument(); // went on to /normen/n9
   });

@@ -7,7 +7,8 @@ Run it from the backend environment, ideally on an offline machine:
     uv run python ../tools/licensing/dossra_licence.py keygen --out /secure/dossra-licence-2027.key [--dev]
     uv run python ../tools/licensing/dossra_licence.py issue --key /secure/dossra-licence-2027.key \\
         --licensee "Muster Architektur AG" --reference K-1001 --days 365 [--users 15] [--sources 2] \\
-        [--evaluation] --out muster-2027.licence
+        [--evaluation] [--module architektur] [--trial ingenieur] [--content kantone:SZ,ZG] \\
+        --out muster-2027.licence
     uv run python ../tools/licensing/dossra_licence.py inspect muster-2027.licence
 
 The private key file is sealed with a passphrase (Argon2id + AES-256-GCM). The passphrase comes from the terminal or
@@ -78,6 +79,33 @@ def _load_key(path: Path) -> tuple[PrivateKey, dict]:
     return key, doc
 
 
+def _claim(spec: str) -> tuple[str, str | None, list[str]]:
+    """"ID", "ID@2027-06-30", "ID:SZ,ZG" or "ID@2027-06-30:SZ,ZG" -> (id, until, scope)."""
+    head, _, scope = spec.partition(":")
+    mid, _, until = head.partition("@")
+    return mid.strip(), (until.strip() or None), [x.strip() for x in scope.split(",") if x.strip()]
+
+
+def _extras(a: argparse.Namespace, start: datetime) -> dict:
+    """modules, content and download for a version 2 key (ADR-0001)."""
+    modules: dict[str, dict] = {}
+    for spec in a.module or []:
+        mid, until, _ = _claim(spec)
+        modules[mid] = {"until": until} if until else {}
+    for spec in a.trial or []:
+        mid, until, _ = _claim(spec)
+        default = (start + timedelta(days=a.trial_days - 1)).date().isoformat()  # the start day counts
+        modules[mid] = {"until": until or default, "trial": True}
+    content: dict[str, dict] = {}
+    for spec in a.content or []:
+        cid, until, scope = _claim(spec)
+        content[cid] = {k: v for k, v in (("until", until), ("scope", scope)) if v}
+    out: dict = {"modules": modules, "content": content}
+    if a.download_token:
+        out["download"] = {"token": a.download_token}
+    return out
+
+
 def issue(a: argparse.Namespace) -> None:
     key, doc = _load_key(Path(a.key))
     now = datetime.now(UTC).replace(microsecond=0)
@@ -93,6 +121,7 @@ def issue(a: argparse.Namespace) -> None:
         "licensee": {"name": a.licensee, "reference": a.reference, "contact": a.contact},
         "limits": limits,
         "evaluation": a.evaluation,
+        **_extras(a, start),
     })
     Path(a.out).write_text(licence.encode(payload, key), encoding="utf-8")
     log = Path(a.key).with_suffix(".issued.jsonl")
@@ -131,6 +160,14 @@ def main(argv: list[str] | None = None) -> None:
     i.add_argument("--users", type=int, help="soft limit on active people (default unlimited)")
     i.add_argument("--sources", type=int, help="soft limit on sources (default unlimited)")
     i.add_argument("--evaluation", action="store_true", help="mark as a trial licence")
+    i.add_argument("--module", action="append", metavar="ID[@DATE]",
+                   help="licensed module, e.g. architektur or architektur@2027-06-30 (default: to the licence end)")
+    i.add_argument("--trial", action="append", metavar="ID[@DATE]",
+                   help="trial module, e.g. ingenieur (default: --trial-days from the start, no grace period)")
+    i.add_argument("--trial-days", type=int, default=30)
+    i.add_argument("--content", action="append", metavar="ID[@DATE][:SCOPE,...]",
+                   help="content pack, e.g. normen or kantone:SZ,ZG,LU,ZH")
+    i.add_argument("--download-token", help="token for fetching module packages later")
     i.add_argument("--licence-id")
     i.add_argument("--out", required=True)
     i.set_defaults(fn=issue)

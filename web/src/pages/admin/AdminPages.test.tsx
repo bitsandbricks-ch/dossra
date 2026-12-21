@@ -3,7 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DuplicateList, Job, JobDetail, Provider, Schedule, Source } from './api';
+import type { DuplicateList, Job, JobDetail, NasOverview, Provider, Schedule, Source, TreeLevel } from './api';
+import { formatPercent, formatSize, typeQuery } from './AdminHome';
 import { formatShare } from './DuplicatesPage';
 import AdminRoutes from './routes';
 import { SMB_SCHEMA } from './fixtures';
@@ -154,6 +155,64 @@ describe('Aufgaben', () => {
     expect(within(line as HTMLElement).getByText('OK')).toBeInTheDocument();
   });
 
+  it('opens the job from the side panel as a full page', async () => {
+    mockServer({
+      'GET /api/admin/jobs': { jobs: [JOB], counts: { running: 1, waiting: 0, retry: 0, dead: 0 } },
+      'GET /api/admin/jobs/j1': DETAIL,
+      'GET /api/admin/schedules': [SCHEDULE],
+    });
+    const user = userEvent.setup();
+    show('/admin/aufgaben?auftrag=j1');
+    const panel = await screen.findByRole('complementary', { name: 'Auftrag' });
+    await user.click(await within(panel).findByRole('link', { name: /Ganze Seite/ }));
+    expect(await screen.findByRole('heading', { name: 'Quelle abgleichen' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Auftrag' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← Aufgaben' })).toHaveAttribute('href', '/admin/aufgaben?auftrag=j1');
+    expect(screen.getByRole('link', { name: 'Datenquelle öffnen' })).toHaveAttribute('href', '/admin/quellen/s1');
+  });
+
+  it('shows one job on its own page: facts, counts per filter, attempt column and log search', async () => {
+    mockServer({ 'GET /api/admin/jobs/j1': { ...DETAIL, merged: 2, warnings: 1 } });
+    const user = userEvent.setup();
+    show('/admin/aufgaben/j1');
+    expect(await screen.findByRole('heading', { name: 'Quelle abgleichen' })).toBeInTheDocument();
+    expect(screen.getByText(/Dateien vergleichen · 480 von 1'200/)).toBeInTheDocument();
+    expect(screen.getByText('2 weitere Anfragen')).toBeInTheDocument();
+    expect(screen.getByText('1 Hinweis · 1 Fehler')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Alles 4' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hinweise 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fehler 1' })).toBeInTheDocument();
+    expect(screen.getByText('4 Zeilen')).toBeInTheDocument();
+    expect(screen.getAllByTitle('Versuch 1')).toHaveLength(4);
+    await user.type(screen.getByRole('searchbox', { name: 'Im Protokoll suchen' }), 'plan.pdf');
+    expect(screen.getByText('Indexiert: Projekte/2401/plan.pdf · 12 Seiten')).toBeInTheDocument();
+    expect(screen.queryByText('Kein Zugriff: Projekte/HR')).not.toBeInTheDocument();
+    await user.clear(screen.getByRole('searchbox', { name: 'Im Protokoll suchen' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Im Protokoll suchen' }), 'gibtsnicht');
+    expect(screen.getByText('Keine Zeile passt zur Suche.')).toBeInTheDocument();
+  });
+
+  it('shows why a failed job failed and offers a retry on its page', async () => {
+    mockServer({
+      'GET /api/admin/jobs/j1': { ...DETAIL, status: 'dead', state: 'dead', finished: '2026-12-21T13:55:00Z', error: 'Anmeldung am NAS abgelehnt.' },
+      'POST /api/admin/jobs/j1/retry': { ok: true },
+    });
+    const user = userEvent.setup();
+    show('/admin/aufgaben/j1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Anmeldung am NAS abgelehnt.');
+    expect(screen.getByText('Beendet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Abbrechen' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/retry'))).toBe(true));
+  });
+
+  it('says so when the job does not exist', async () => {
+    mockServer({});
+    show('/admin/aufgaben/fehlt');
+    expect(await screen.findByText(/nicht gemockt/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← Aufgaben' })).toBeInTheDocument();
+  });
+
   it('edits a schedule as weekdays and a time in Swiss time', async () => {
     mockServer({
       'GET /api/admin/schedules': [SCHEDULE],
@@ -242,5 +301,90 @@ describe('Doppelte Dateien', () => {
     expect(formatShare(0.004)).toBe('0,4 %');
     expect(formatShare(0.0004)).toBe('< 0,1 %');
     expect(formatShare(0)).toBe('0 %');
+  });
+});
+
+describe('Übersicht (Was liegt auf meinem NAS?)', () => {
+  const GB = 1024 ** 3;
+  const OVERVIEW: NasOverview = {
+    totals: { bytes: 3.44 * 1024 * GB, files: 149447, folders: 12904, sources: 2, indexed: 143469, pending: 212,
+      share_indexed: 0.96, recent_bytes: 38 * GB, recent_files: 900, recent_kind: 'Fotos', recent_days: 30 },
+    kinds: [
+      { key: 'videos', label: 'Videos', ext: ['mp4', 'mov'], files: 2904, bytes: 1180 * GB },
+      { key: 'fotos', label: 'Fotos', ext: ['jpg', 'heic'], files: 84210, bytes: 1620 * GB },
+      { key: 'musik', label: 'Musik', ext: ['mp3'], files: 0, bytes: 0 },
+      { key: 'andere', label: 'Andere', ext: [], files: 9301, bytes: 44 * GB },
+    ],
+    formats: [{ ext: 'jpg', files: 71830, bytes: 1204 * GB }],
+    years: [{ year: 2025, files: 10, bytes: 512 * GB, older: false }, { year: 2026, files: 9, bytes: 440 * GB, older: false }],
+    facts: { oldest: { id: 'd1', name: 'scan_1998_03.tif', modified: '1998-03-02T12:00:00Z' }, photos: 84210,
+      photos_located: 61204, pages: 212480, ocr_pages: 18902, duplicate_bytes: 186 * GB, unreadable: 41,
+      unchanged_bytes: 2.1 * 1024 * GB, unchanged_files: 9000, unchanged_years: 3 },
+    sources: [{ id: 's1', name: 'NAS Projekte' }, { id: 's2', name: 'NAS Fotos' }],
+  };
+
+  const TREE: TreeLevel = {
+    source: 's1', path: '', files: 30, bytes: 100 * GB, more_files: 3, more_bytes: 1 * GB,
+    folders: [{ source: 's1', path: 'Fotos', name: 'Fotos', files: 20, bytes: 80 * GB }],
+    files_list: [{ id: 'f1', name: 'Backup.zip', ext: 'zip', bytes: 19 * GB, modified: '2024-01-01T00:00:00Z' }],
+  };
+
+  it('opens a folder in the tree of biggest folders and files', async () => {
+    mockServer({ 'GET /api/admin/overview': OVERVIEW, 'GET /api/admin/status': { jobs: {}, index_docs: 5, handlers: [] },
+      'GET /api/admin/overview/tree': TREE });
+    show('/admin');
+    const folder = await screen.findByRole('button', { name: /Fotos/, expanded: false });
+    expect(screen.getByRole('link', { name: 'Backup.zip' })).toHaveAttribute('href', '/dateien/f1');
+    expect(screen.getByText('3 weitere Dateien')).toBeInTheDocument();
+    expect(screen.getByText('80 %')).toBeInTheDocument();
+    await userEvent.setup().click(folder);
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/api/admin/overview/tree?quelle=s1&pfad=Fotos'))).toBe(true));
+    expect(await screen.findAllByRole('link', { name: 'Backup.zip' })).toHaveLength(2);
+  });
+
+  it('shows totals, types largest first with "Andere" last, and links a type to its search', async () => {
+    mockServer({ 'GET /api/admin/overview': OVERVIEW, 'GET /api/admin/status': { jobs: {}, index_docs: 5, handlers: [] },
+      'GET /api/admin/overview/tree': TREE });
+    show('/admin');
+    expect(await screen.findByRole('heading', { name: 'Was liegt auf meinem NAS?' })).toBeInTheDocument();
+    expect(screen.getByText('3,44 TB')).toBeInTheDocument();
+    expect(screen.getByText("149'447")).toBeInTheDocument();
+    expect(screen.getByText('96 %')).toBeInTheDocument();
+    expect(screen.getByText('+38 GB')).toBeInTheDocument();
+    expect(screen.getByText('vor allem Fotos')).toBeInTheDocument();
+    const kinds = screen.getAllByTitle(/Dateien$/).filter((e) => e.classList.contains('ov-kind')).map((e) => e.textContent?.split(/\d/)[0]);
+    expect(kinds).toEqual(['Fotos', 'Videos', 'Andere']); // Musik has no files
+    expect(screen.getByTitle(/^Fotos:/)).toHaveAttribute('href', '/?q=' + encodeURIComponent('typ:(jpg ODER heic)'));
+    expect(screen.getByText("61'204 von 84'210 Fotos")).toBeInTheDocument();
+    expect(screen.getByText('scan_1998_03.tif · 1998')).toBeInTheDocument();
+    expect(document.querySelector('.ov-peak')).toHaveTextContent('2025: 512 GB (Spitze)');
+  });
+
+  it('switches the bars to file counts and filters by source', async () => {
+    mockServer({ 'GET /api/admin/overview': OVERVIEW, 'GET /api/admin/status': { jobs: {}, index_docs: 5, handlers: [] },
+      'GET /api/admin/overview/tree': TREE });
+    show('/admin');
+    await screen.findByText('3,44 TB');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Anzahl' }));
+    const kinds = screen.getAllByTitle(/Dateien$/).filter((e) => e.classList.contains('ov-kind')).map((e) => e.textContent?.split(/\d/)[0]);
+    expect(kinds).toEqual(['Fotos', 'Videos', 'Andere']);
+    expect(screen.getByTitle(/^Videos:/)).toHaveTextContent("2'904 Dat.");
+    await user.click(screen.getByRole('button', { name: /Alle Datenquellen/ }));
+    await user.click(await screen.findByText('NAS Fotos'));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('/api/admin/overview?quelle=s2'))).toBe(true));
+  });
+});
+
+describe('overview formats', () => {
+  it('formats sizes and shares like the board', () => {
+    expect(formatSize(3.44 * 1024 ** 4)).toBe('3,44 TB');
+    expect(formatSize(412 * 1024 ** 3)).toBe('412 GB');
+    expect(formatSize(1204 * 1024 ** 3)).toBe('1,18 TB');
+    expect(formatSize(5 * 1024 ** 2)).toBe('5 MB');
+    expect(formatPercent(0.96)).toBe('96 %');
+    expect(formatPercent(0.9999)).toBe('99,9 %');
+    expect(formatPercent(1)).toBe('100 %');
+    expect(typeQuery(['pdf'])).toBe('typ:pdf');
   });
 });

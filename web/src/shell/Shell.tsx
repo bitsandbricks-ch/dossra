@@ -10,7 +10,9 @@ import { trackLocation } from './cameFrom';
 import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { LogoMark, Wordmark } from './Logo';
-import { SECTIONS, sectionFor } from './nav';
+import { useFeatures } from '../features';
+import { sectionFor, sectionsFor, type Section } from './nav';
+import { ParcelSearchBar } from '../pages/parcels/ParcelSearchBar';
 import { SearchBar } from './SearchBar';
 import { StatusBar, useOverview } from './StatusBar';
 import type { Overview } from '../api';
@@ -29,10 +31,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const { pathname, search } = useLocation();
   // Remember where the person was, so pages can offer a back link to it (see cameFrom.ts).
   useEffect(() => trackLocation(pathname + search), [pathname, search]);
-  const section = sectionFor(pathname);
-  const sections = SECTIONS.filter((s) => !s.adminOnly || isAdmin(me));
-  const railLink = (s: (typeof SECTIONS)[number]) => (
-    <NavLink key={s.href} to={s.href} end={s.href === '/'} className={({ isActive }) => 'rail-item' + (isActive ? ' active' : '')}>
+  const features = useFeatures();
+  const all = sectionsFor(features, me.mode);
+  const section = sectionFor(pathname, all);
+  const sections = all.filter((s) => !s.hidden && (!s.adminOnly || isAdmin(me)));
+  const railLink = (s: Section) => (
+    <NavLink key={s.href} to={s.href} end={s.href === '/'}
+      className={({ isActive }) => 'rail-item' + (isActive || (s.href !== '/' && section === s) ? ' active' : '')}>
       {s.icon}
       <span>{s.label}</span>
     </NavLink>
@@ -65,7 +70,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Menu.Label>
               {me.name || me.email}
               <br />
-              {me.email} · {me.role === 'admin' ? 'Administration' : 'Mitarbeitende'}
+              {me.email} · {me.role === 'admin' ? 'Administration' : me.mode === 'privat' ? 'Familie' : 'Mitarbeitende'}
             </Menu.Label>
             <Menu.Item onClick={() => void signOut()}>Abmelden</Menu.Item>
           </Menu.Dropdown>
@@ -79,7 +84,8 @@ export function Shell({ children }: { children: ReactNode }) {
           {sections.filter((s) => s.bottom).map(railLink)}
         </nav>
         <div className="main">
-          <SearchBar />
+          {/* Grundstücke searches parcels, with its own filter pills. */}
+          {pathname.startsWith('/grundstuecke') ? <ParcelSearchBar /> : <SearchBar />}
           <LicenceBanner />
           <main className="page">{children}</main>
         </div>

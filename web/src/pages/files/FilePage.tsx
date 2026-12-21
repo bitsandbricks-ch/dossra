@@ -15,20 +15,24 @@ import { backLink, cameFrom } from '../../shell/cameFrom';
 import { ApiError } from '../../api';
 import { formatBytes, formatDate, snippetParts } from '../../format';
 import { downloadUrl, fileDetails, previewUrl, searchInFile, type FileDetails, type FileSearchResult } from './api';
+import { folderHref } from './folders';
 import { detectOs, openAction } from './openOnNas';
 import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewer';
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
+import { PathCrumbs } from './PathCrumbs';
 import { TextPages } from './TextPages';
+import { useSearchPath } from '../../shell/nav';
 import './files.css';
 
 export function FilePage() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  const searchPath = useSearchPath();
   const here = useLocation();
   // Back to the page the person came from (search, a project, the saved searches …), named after it.
   // Worked out once per opened file: searching inside the file changes ?q, which is not a new place.
-  const back = useMemo(() => backLink(cameFrom(here.pathname + here.search)), [id]);
+  const back = useMemo(() => backLink(cameFrom(here.pathname + here.search), searchPath), [id]);
   const startPage = Number(params.get('seite')) || null;
 
   const [file, setFile] = useState<FileDetails | null>(null);
@@ -150,8 +154,6 @@ export function FilePage() {
   const action = openAction(detectOs(), file.open_url, file.path);
   // Images and videos are looked at, not searched: no search card, the player gets the room.
   const isMedia = kind === 'image' || kind === 'video';
-  const crumbs = [file.project ? `${file.project.number} ${file.project.name}` : file.source?.name, ...file.folder.split('/').slice(-1)]
-    .filter(Boolean).join(' › ');
   const counter = usePdfFind
     ? `${viewMatches.current} / ${viewMatches.total} ${is3d ? (viewMatches.total === 1 ? 'Element' : 'Elemente') : 'Stellen'}`
     : result ? `${hits.length ? hitIndex + 1 : 0} / ${hits.length} ${hits.length === 1 ? 'Seite' : 'Seiten'}` : '';
@@ -162,9 +164,17 @@ export function FilePage() {
       <header className="file-head">
         <Link className="back" to={back.to}>← {back.label}</Link>
         <span className="sep" aria-hidden="true">|</span>
-        {crumbs && <div className="crumbs">{crumbs} ›</div>}
+        {/* The source and each folder as a link into the folder browser (board "Idee 7b"). */}
+        <div className="file-crumbs">
+          <PathCrumbs sourceId={file.source?.id} sourceName={file.source?.name} path={file.path} fileId={file.id} q={q}
+            variant="nav" withFile={false} />
+          <span className="crumb-sep" aria-hidden="true">›</span>
+        </div>
         <h1 title={file.name}>{file.name}</h1>
         <div className="grow" />
+        {file.source && (
+          <Link className="btn-outline" to={folderHref(file.source.id, file.folder, { datei: file.id, q })}>Im Ordner anzeigen</Link>
+        )}
         {action.label && !action.href ? (
           <button type="button" className="btn-solid" onClick={copyPath}>{copied ? action.copied : action.label}</button>
         ) : (
@@ -317,7 +327,9 @@ export function FilePage() {
               <div><div className="file-label">Phase</div><div className="v">{file.project?.phase || '–'}</div></div>
               <div><div className="file-label">Textebene</div><div className="v">{textLayer(file)}</div></div>
             </div>
-            <div className="info-path">{file.source ? `${file.source.name}/` : ''}{file.path}</div>
+            <div className="info-path">
+              <PathCrumbs sourceId={file.source?.id} sourceName={file.source?.name} path={file.path} fileId={file.id} q={q} />
+            </div>
           </div>
           <div className="info-actions">
             <a href={downloadUrl(file.id)}>Herunterladen</a>

@@ -25,11 +25,11 @@ export function resetLocations(): void {
 }
 
 /** The back link for a page opened from `from`: where it goes and what it says (German, du). */
-export function backLink(from: string | null): { to: string; label: string } {
-  if (!from) return { to: '/', label: 'Zur Suche' };
+export function backLink(from: string | null, searchPath = '/'): { to: string; label: string } {
+  if (!from) return { to: searchPath, label: 'Zur Suche' };
   const [path, query = ''] = from.split('?');
   const params = new URLSearchParams(query);
-  if (path === '/') return { to: from, label: params.get('q') ? 'Zurück zu den Treffern' : 'Zurück zur Suche' };
+  if (path === searchPath) return { to: from, label: params.get('q') ? 'Zurück zu den Treffern' : 'Zurück zur Suche' };
   if (path === '/gespeichert') return { to: from, label: 'Zurück zur Merkliste' };
   if (/^\/projekte\/[^/]+/.test(path)) return { to: from, label: 'Zurück zum Projekt' };
   if (path.startsWith('/projekte')) return { to: from, label: 'Zurück zu den Projekten' };
@@ -37,6 +37,10 @@ export function backLink(from: string | null): { to: string; label: string } {
   if (path.startsWith('/normen')) return { to: from, label: 'Zurück zu den Normen' };
   if (path.startsWith('/meldungen')) return { to: from, label: 'Zurück zu den Meldungen' };
   if (path.startsWith('/admin')) return { to: from, label: 'Zurück zum System' };
+  if (path.startsWith('/dateien/ordner/')) return { to: from, label: 'Zurück zum Ordner' };
   if (path.startsWith('/dateien/')) return { to: from, label: 'Zurück zur vorherigen Datei' };
+  if (path === '/dateien') return { to: from, label: 'Zurück zu den Dateien' };
+  if (path === '/') return { to: from, label: 'Zurück zur Startseite' };
+  if (path.startsWith('/grundlagen')) return { to: from, label: 'Zurück zu den Grundlagen' };
   return { to: from, label: 'Zurück' };
 }
