@@ -86,6 +86,7 @@ Mit einem Feld suchst du nur an einer Stelle. Nach dem Doppelpunkt kommt kein Le
 | `inhalt:` | nur im Text, nicht im Namen | `inhalt:Fassade` |
 | `typ:` | Dateityp | `typ:pdf`, `typ:xlsx`, `typ:ifc` |
 | `jahr:` | Jahr der letzten Änderung | `jahr:2023`, `jahr:2020-2023` |
+| `zone:`, `es:`, `egrid:`, `parzelle:`, `baugrundklasse:` | Dateien von Projekten, deren Grundstück passt (Reiter «Grundstück») | `zone:W3`, `es:II Lärm` |
 
 Felder lassen sich kombinieren und verneinen: `projekt:2503 ordner:Protokolle -typ:pdf`.
 Mit Klammern gilt ein Feld für mehrere Wörter: `titel:(Protokoll ODER Notiz)`.
