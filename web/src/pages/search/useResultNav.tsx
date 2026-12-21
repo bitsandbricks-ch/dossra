@@ -10,6 +10,7 @@
 import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { documentFileUrl, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
+import { folderHref, folderOf } from '../files/folders';
 import { ContextMenu, type MenuEntry } from './ContextMenu';
 
 export type Row = { norm: NormCard } | { hit: SearchHit; index: number } | { project: ProjectHitCard };
@@ -89,6 +90,10 @@ export function useResultNav({ rows, selectedId, onSelect, query, onClosePreview
       { label: 'Öffnen', icon: '↗', keys: 'Enter', onSelect: () => navigate(href) },
       { label: 'In neuem Tab öffnen', icon: '⧉', keys: 'Ctrl+Enter', onSelect: () => openNew(href) },
       { label: 'Vorschau rechts', icon: '◧', keys: 'Leertaste', onSelect: () => onSelect(h) },
+      ...(h.source_id ? [{
+        label: 'Im Ordner anzeigen', icon: '▭',
+        onSelect: () => navigate(folderHref(h.source_id!, folderOf(h.path), { datei: h.id, q: query })),
+      }] : []),
       'divider',
       { label: 'Herunterladen', icon: '↓', onSelect: () => openNew(documentFileUrl(h.id)) },
       { label: 'NAS-Pfad kopieren', icon: '⎘', keys: 'Ctrl+Shift+C', onSelect: () => copy(nasPath(h), 'NAS-Pfad kopiert') },

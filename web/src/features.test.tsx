@@ -108,7 +108,7 @@ describe('System › Funktionen', () => {
     mockFetch({ '/api/auth/me': me({}), '/api/overview': OVERVIEW, '/api/admin/features': { ...TREUHAND, presets: STATE.presets } });
     renderAt(<App />, '/admin/funktionen');
     const preview = await screen.findByRole('region', { name: 'So sieht es dann aus' });
-    expect(preview).toHaveTextContent('Seitenleiste mit Suche, Merkliste und Mandanten.');
+    expect(preview).toHaveTextContent('Seitenleiste mit Suche, Dateien, Merkliste und Mandanten.');
     expect(preview).toHaveTextContent('Normen in der Suche fällt weg.');
     expect(screen.getByRole('radio', { name: /Treuhand und Verwaltung/ })).toHaveAttribute('aria-checked', 'true');
   });

@@ -88,6 +88,7 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         hits.append({
             "id": h.doc_id, "name": d.name, "title": d.title, "ext": d.ext, "path": d.rel_path,
             "folder": d.rel_path.rsplit("/", 1)[0] if "/" in d.rel_path else "", "source": sources.get(d.source_id),
+            "source_id": str(d.source_id),
             "open_url": d.open_url, "snippet": h.snippet, "page": h.page_label or None, "pages": h.pages,
             "modified": d.mtime.isoformat(), "size": d.size, "ocr": d.ocr_used,
             "text_searched": h.has_text, "text_note": None if h.has_text else _text_note(d), "score": h.score,
@@ -133,7 +134,9 @@ def document(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principa
     d = _visible_doc(s, p, doc_id)
     pages = s.execute(select(DocumentPage.page_no, DocumentPage.label, func.length(DocumentPage.text))
                       .where(DocumentPage.document_id == d.id).order_by(DocumentPage.page_no)).all()
+    src = s.get(Source, d.source_id)
     return {"id": str(d.id), "name": d.name, "title": d.title, "path": d.rel_path, "ext": d.ext, "size": d.size,
+            "source": {"id": str(d.source_id), "name": src.name if src else None},
             "modified": d.mtime.isoformat(), "status": d.status, "note": d.error, "ocr": d.ocr_used,
             "open_url": d.open_url, "pages": [{"no": n, "label": lbl, "chars": c} for n, lbl, c in pages]}
 

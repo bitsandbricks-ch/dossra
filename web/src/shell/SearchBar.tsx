@@ -89,6 +89,12 @@ export function SearchBar() {
   /** Go to the search page with these changes to the address (null removes a value). */
   function go(changes: Record<string, string | null>, replace = false) {
     const next = new URLSearchParams(onSearchPage ? params : undefined);
+    // In the folder browser a search stays in that folder ("Nur in", Idee 7); the chip on the search page removes it.
+    const inFolder = /^\/dateien\/ordner\/([^/]+)/.exec(pathname);
+    if (inFolder) {
+      next.set('quelle', decodeURIComponent(inFolder[1]));
+      if (params.get('pfad')) next.set('ordner', params.get('pfad')!);
+    }
     for (const [k, v] of Object.entries(changes)) {
       if (v === null || v === '') next.delete(k);
       else next.set(k, v);

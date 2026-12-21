@@ -106,6 +106,8 @@ export interface SearchHit {
   path: string;
   folder: string;
   source: string | null;
+  /** The source's id: with `path` it opens the file's folder in the folder browser (/dateien/ordner/<id>?pfad=). */
+  source_id?: string;
   open_url: string | null;
   /** Text around the match; the matched words are wrapped in <b>…</b>, everything else is escaped. */
   snippet: string;
@@ -190,13 +192,17 @@ export interface SearchParams {
   jahr?: string | null;
   /** "neu": newest first instead of by relevance. */
   sort?: 'neu' | null;
+  /** "Nur in" a folder (path below the source root, with one source in `quelle`); its subfolders too unless false. */
+  ordner?: string | null;
+  unterordner?: boolean;
   offset?: number;
   limit?: number;
 }
 
 export const search = (p: SearchParams, signal?: AbortSignal) =>
   get<SearchResult>('/api/search', {
-    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, sort: p.sort ?? undefined, offset: p.offset,
+    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, sort: p.sort ?? undefined,
+    ordner: p.ordner ?? undefined, unterordner: p.unterordner === false ? 'false' : undefined, offset: p.offset,
     limit: p.limit,
   }, signal);
 
@@ -215,6 +221,8 @@ export interface DocumentInfo {
   name: string;
   title: string | null;
   path: string;
+  /** The source the file is in: with `path` it opens the file's folder (/dateien/ordner/<id>?pfad=). */
+  source?: { id: string; name: string | null };
   ext: string;
   size: number;
   modified: string;

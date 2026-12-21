@@ -407,3 +407,18 @@ def test_more_places_in_the_text_rank_higher(tmp_path):
     r = Searcher(index).search("Sichtbeton", groups=ALL)
     assert [h.doc_id for h in r.hits] == ["oft", "einmal"]
     assert all(500 <= h.score <= 1000 for h in r.hits)
+
+
+def test_only_in_folder_with_or_without_subfolders(searcher):
+    """"Nur in: Ordner" (Idee 7): only files in that folder, and in its subfolders unless they are switched off."""
+    def where(folder, subfolders=True):
+        r = searcher.search("*", groups=ALL, folder=folder, subfolders=subfolders, limit=50)
+        return sorted(h.doc_id for h in r.hits)
+
+    assert where("Projekte/2503_MFH_Schoental") == ["ausfuehrung", "brandschutz", "protokoll"]
+    assert where("Projekte/2503_MFH_Schoental/07_Protokolle") == ["protokoll"]
+    assert where("Projekte/2503_MFH_Schoental", subfolders=False) == []  # no file sits directly in it
+    assert where("Projekte/_Diverses/") == where("Projekte/_Diverses")  # a trailing slash does not matter
+    assert where("_Office", subfolders=False) == ["alle"]  # NAS groups still apply: lohn is in a subfolder
+    r = searcher.search("Fassade", groups=ALL, folder="Projekte")
+    assert r.norms == []  # inside a folder there are no norms

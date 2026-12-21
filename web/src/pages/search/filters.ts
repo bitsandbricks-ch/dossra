@@ -105,6 +105,10 @@ export interface Filters {
   normen: NormMode;
   /** Art kinds ticked (ART_KINDS keys); null: all. */
   art: string[] | null;
+  /** "Nur in" a folder (Idee 7): its path below the source root, with one source in `quelle`. */
+  ordner: string | null;
+  /** With the folder's subfolders (default); `unterordner=nein` in the address turns them off. */
+  unterordner: boolean;
 }
 
 /** The address (?projekt=&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus) -> filters. Unknown values are dropped. */
@@ -118,12 +122,17 @@ export function readFilters(params: URLSearchParams): Filters {
     jahr: jahr && /^\d{4}(-\d{4})?$/.test(jahr) ? jahr : null,
     normen: normen === 'aus' || normen === 'nur' ? normen : null,
     art: params.has('art') ? (params.get('art') ?? '').split(',').filter((k) => ART_KINDS.some((a) => a.key === k)) : null,
+    ordner: params.get('ordner') || null,
+    unterordner: params.get('unterordner') !== 'nein',
   };
 }
 
 /** Filter changes -> address values (null removes one). */
 export function filterParams(changes: Partial<Filters>): Record<string, string | null> {
   const out: Record<string, string | null> = {};
-  for (const [k, v] of Object.entries(changes)) out[k] = Array.isArray(v) ? v.join(',') || null : (v ?? null);
+  for (const [k, v] of Object.entries(changes)) {
+    if (typeof v === 'boolean') out[k] = v ? null : 'nein'; // unterordner: on is the default
+    else out[k] = Array.isArray(v) ? v.join(',') || null : (v ?? null);
+  }
   return out;
 }
