@@ -192,7 +192,10 @@ export function SearchPage() {
             ) : (
               <>
                 <ResultsTable hits={hits} norms={norms} offset={0} selectedId={docId} onSelect={select}
-                  onMoreNorms={() => update({ normen: 'nur' })} />
+                  onMoreNorms={() => update({ normen: 'nur' })} query={q}
+                  onClosePreview={() => update({ doc: null, seite: null })}
+                  onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
+                  onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
                 <div className="list-foot">
                   {canLoadMore && (
                     <button type="button" className="open-button" onClick={loadMore} disabled={loadingMore}>

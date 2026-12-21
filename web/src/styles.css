@@ -129,6 +129,19 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .planliste tbody tr { border-bottom: 1px solid var(--d-line-soft); cursor: pointer; transition: background 0.15s; }
 .planliste tbody tr:last-child { border-bottom: 0; }
 .planliste tbody tr:hover, .planliste tbody tr:focus-within { background: #fafafb; }
+.planliste tbody tr:focus-visible { outline: 2px solid var(--d-planblau); outline-offset: -2px; border-radius: 4px; }
+.doc-title { font-weight: 600; }
+.doc-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* Right-click menu on a result (pages/search/ContextMenu.tsx, spec board "Klick"). */
+.context-menu { position: fixed; z-index: 300; width: 300px; box-sizing: border-box; padding: 6px; background: #fff; border: 1px solid var(--d-card-line); border-radius: 10px; box-shadow: 0 12px 32px -8px rgba(24, 24, 27, 0.28); }
+.context-menu-item { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 6px; font-size: 13.5px; color: var(--d-ink); cursor: pointer; }
+.context-menu-item:hover, .context-menu-item:focus { background: #e8edf4; color: var(--d-planblau); }
+.context-menu-icon { width: 16px; text-align: center; color: var(--d-muted); }
+.context-menu-label { flex: 1; white-space: nowrap; }
+.context-menu-keys { font-family: var(--bnb-font-mono); font-size: 11px; padding: 1px 6px; border: 1px solid var(--d-card-line); border-bottom-width: 2px; border-radius: 5px; background: #fafafb; color: #3f3f46; white-space: nowrap; }
+.context-menu-divider { height: 1px; background: #ececef; margin: 4px 6px; }
+.copied { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 300; background: var(--d-ink); color: #fff; font-size: 13px; padding: 6px 14px; border-radius: 999px; animation: d-copied 1.8s ease-out forwards; }
+@keyframes d-copied { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .planliste tbody tr.selected { background: var(--d-waldgruen-tint); box-shadow: inset 3px 0 0 var(--d-waldgruen); }
 .planliste .doc-name { font-weight: 600; }
 .planliste tbody tr.norm-row, .planliste tbody tr.norm-row:hover { cursor: default; background: #fafbfd; }

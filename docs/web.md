@@ -53,9 +53,12 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 - **Load more, no page numbers.** "Weitere Treffer laden" appends the next 20 results. `anzahl=40` records how many
   are shown (replacing the history entry, so Back still leaves the search). Opening a file keeps it; a new search or
   filter drops it. On return the page asks `/api/search` for `limit=anzahl` at once (at most 1000).
-- **Keyboard.** Everything is reachable with Tab: search field, filter pills, each result title (a real `<button>`,
-  Enter opens it in the side panel), "Weitere Treffer laden". Never hide the focus ring: for a bare-looking button use
-  the `link-reset` class, not an inline `all: unset` (inline styles beat `:focus-visible`).
+- **Mouse and keyboard on results** (`ResultsTable.tsx`, spec board "Klick"). Click on a row selects it and shows the
+  preview; double-click or a click on the title opens the file page (`/dateien/<id>?q=&seite=`); Ctrl/⌘-click or
+  middle-click opens a new tab; right-click opens `ContextMenu.tsx`. The list is one tab stop (roving `tabIndex`):
+  ↑ ↓ move (↓ on the last row loads more), Enter opens, Ctrl+Enter new tab, Space toggles the preview, Shift+F10 or the
+  menu key opens the menu, Ctrl+Shift+C copies the NAS path, Esc closes the preview, then goes to the search field.
+  Never hide the focus ring: for a bare-looking button use the `link-reset` class, not an inline `all: unset`.
 
 ## Search filters
 
