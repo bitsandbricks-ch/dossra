@@ -45,8 +45,8 @@ FEED_LIMIT = 10
 
 
 def _checks_on(s: Session) -> list[str]:
-    rows = service.settings(s)
-    return [k for keys in SECTIONS.values() for k in keys if k in sites.CHECKS and service.is_enabled(s, k, rows)]
+    on = service.checker(s)
+    return [k for keys in SECTIONS.values() for k in keys if k in sites.CHECKS and on(k)]
 
 
 def _due(row: ParcelCheck | None) -> bool:
@@ -132,6 +132,7 @@ def sections(s: Session, x: Parcel) -> list[dict]:
     ``aus`` (switched off), ``kanton_aus`` (the feed is not read for this canton), ``fehlt`` (no reader yet)."""
     settings = service.settings(s)
     cantons = service.enabled_cantons(s, settings)
+    on = service.checker(s, settings)
     checks = {r.part_key: r for r in s.scalars(select(ParcelCheck).where(ParcelCheck.parcel_id == x.id))}
     outbound = get_settings().outbound_enabled
     out = []
@@ -146,7 +147,7 @@ def sections(s: Session, x: Parcel) -> list[dict]:
             parts.append(d)
             if key not in service.FETCHED:
                 d["status"] = "fehlt"
-            elif not service.is_enabled(s, key, settings):
+            elif not on(key):
                 d["status"] = "aus"
             elif key in sites.CHECKS:
                 # The notes are written for project addresses; here the point is the parcel's.

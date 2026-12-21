@@ -99,3 +99,8 @@
 .gl-picker-input { height: 34px; border: 1px solid var(--d-card-line); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 13px; }
 .gl-picker-row { background: none; border: 0; border-radius: 8px; padding: 6px; text-align: left; cursor: pointer; font: inherit; font-size: 13px; }
 .gl-picker-row:hover { background: #f3f3f5; }
+
+/* Detail page: sources as a two-column list */
+.gl-sources { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
+.gl-sources dt { color: var(--d-faint); }
+.gl-sources dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

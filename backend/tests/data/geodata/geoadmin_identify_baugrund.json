@@ -1,0 +1,26 @@
+{
+ "results": [
+  {
+   "layerBodId": "ch.bafu.gefahren-baugrundklassen",
+   "layerName": "Seismische Baugrundklassen",
+   "featureId": 875408,
+   "id": 875408,
+   "attributes": {
+    "bgk": "A",
+    "referenz": "SIA261:2003",
+    "label": "A"
+   }
+  },
+  {
+   "layerBodId": "ch.bafu.gefahren-baugrundklassen",
+   "layerName": "Seismische Baugrundklassen",
+   "featureId": 917398,
+   "id": 917398,
+   "attributes": {
+    "bgk": "E",
+    "referenz": "SIA261:2003",
+    "label": "E"
+   }
+  }
+ ]
+}

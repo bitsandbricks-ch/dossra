@@ -3,6 +3,7 @@
  * See docs/licensing.md.
  */
 import { get, put } from '../../api';
+import type { DataPart } from '../admin/api';
 
 /** missing, lab, development, valid, expiring, grace, expired, not_yet_valid, invalid */
 export type LicenceState = string;
@@ -89,6 +90,34 @@ export interface ModulesInfo {
   modules: ModuleInfo[];
 }
 
+/** A switch of System › Funktionen that the module uses. */
+export interface ModuleSwitch {
+  store: 'content' | 'areas';
+  key: string;
+  label: string;
+  help: string;
+  on: boolean;
+}
+
+export interface CantonSwitch {
+  code: string;
+  name: string;
+  /** Key for switchData(), e.g. "sz". */
+  key: string;
+  licensed: boolean;
+  /** The office's own switch. Counts only when the canton is licensed. */
+  on: boolean;
+}
+
+export interface ModuleSettings {
+  module: ModuleInfo;
+  switches: ModuleSwitch[];
+  /** null: the module uses no parcel data. */
+  cantons: CantonSwitch[] | null;
+  data: { key: string; enabled: boolean; parts: DataPart[] } | null;
+}
+
+export const getModuleSettings = (id: string) => get<ModuleSettings>(`/api/admin/modules/${encodeURIComponent(id)}`);
 export const getModules = () => get<ModulesInfo>('/api/modules');
 
 /** "2027-12-31" or an ISO time -> "31.12.2027" (calendar days, no time zone shift). */

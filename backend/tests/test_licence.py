@@ -405,7 +405,9 @@ def test_whole_licence_expiry_ends_modules():
 
 
 def test_lab_without_key_runs_every_module():
-    assert {m.state for m in states(None, everything_on=True).values()} == {"active"}
+    lab = states(None, everything_on=True)
+    assert {m.state for m in lab.values()} == {"active"}
+    assert all(a.licensed for m in lab.values() for a in m.add_ons)
     assert {m.state for m in states(None).values()} == {"not_licensed"}
 
 
@@ -451,3 +453,60 @@ def test_modules_api_and_gate(office):
     got = {m["id"]: m for m in member.get("/api/modules").json()["modules"]}
     assert got["architektur"]["label"] == "Aktiv" and got["tech"]["label"] == "Nicht lizenziert"
     assert member.get("/api/search", params={"q": "Brandschutz"}).status_code == 200
+
+
+def test_licensed_cantons_follow_scope_and_end():
+    def at(**content):
+        return module_registry.licensed_cantons(p(format=licence.FORMAT, content=content), NOW)
+
+    assert at() == frozenset()
+    assert at(kantone={"scope": ["SZ", "ZG"]}, kantone_weitere={"scope": ["ZH"]}) == {"SZ", "ZG", "ZH"}
+    assert at(kantone={}) is None  # a pack without a scope covers every canton
+    ended = (NOW - timedelta(days=60)).date().isoformat()
+    assert at(kantone={"scope": ["SZ"]}, kantone_weitere={"scope": ["ZH"], "until": ended}) == {"SZ"}
+    assert module_registry.licensed_cantons(None, NOW) == frozenset()
+    assert module_registry.licensed_cantons(None, NOW, everything_on=True) is None
+
+
+def test_every_module_switch_exists_in_funktionen():
+    from dossra.modules import features
+
+    for m in module_registry.MODULES:
+        for x in m.switches:
+            assert x.key in {"content": features.CONTENT, "areas": features.AREAS}[x.store], (m.id, x.key)
+
+
+@db
+def test_module_settings_page_and_canton_switches(office):
+    from dossra.core.db import session_scope
+    from dossra.geodata import is_enabled
+    from dossra.modules import licence as mod
+
+    admin = client(office, "anna")
+    assert client(office, "ben").get("/api/admin/modules/architektur").status_code == 403
+    assert admin.get("/api/admin/modules/nope").status_code == 404
+    # Production without a key: nothing licensed, so no switch turns a canton on.
+    body = admin.get("/api/admin/modules/architektur").json()
+    assert body["module"]["state"] == "not_licensed" and not any(c["licensed"] for c in body["cantons"])
+
+    with session_scope() as s:
+        mod.install(s, live_key(format=licence.FORMAT, modules={"architektur": {}},
+                                content={"kantone": {"scope": ["SZ", "ZG"]}}), actor_id=None)
+    body = admin.get("/api/admin/modules/architektur").json()
+    assert [x["key"] for x in body["switches"]] == ["plans", "parcels", "norms"]
+    assert len(body["cantons"]) == 26 and {c["code"] for c in body["cantons"] if c["licensed"]} == {"SZ", "ZG"}
+    assert "ch.gwr" in {x["key"] for x in body["data"]["parts"]}
+    assert admin.get("/api/admin/modules/treuhand").json()["cantons"] is None
+
+    # Off and on again within the licence.
+    assert admin.put("/api/admin/daten/zg", json={"enabled": False}).json()["enabled"] is False
+    with session_scope() as s:
+        assert not is_enabled(s, "zg.grundstuecke") and is_enabled(s, "sz.grundstuecke")
+    assert admin.put("/api/admin/daten/zg", json={"enabled": True}).json()["enabled"] is True
+
+    # Outside the licence: refused, and a switch left on from before does not count.
+    r = admin.put("/api/admin/daten/zh", json={"enabled": True})
+    assert r.status_code == 402 and "Zürich ist nicht lizenziert" in r.json()["detail"]
+    assert admin.put("/api/admin/daten/zh", json={"enabled": False}).status_code == 200
+    with session_scope() as s:
+        assert not is_enabled(s, "zh.grundstuecke") and not is_enabled(s, "zh")

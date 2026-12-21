@@ -189,6 +189,8 @@ export interface GrundlageDetail extends Norm {
   folder: { path: string; source_id: string; files: number } | null;
   /** Where to open the uploaded copy. */
   upload_url: string | null;
+  /** NAS files the indexed text was read from (linked file or folder), only those you may see. */
+  text_files: { id: string; name: string; path: string; pages: number }[];
   previous: string | null;
   newer: { id: string; edition: string } | null;
   cited: { count: number; files: { id: string; name: string; file_name: string; ext: string; where: string; page: number | null }[] };
