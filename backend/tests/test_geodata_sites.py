@@ -1,0 +1,205 @@
+"""Site parts (data modules with ``mode="site"``): what public maps say at each project's address.
+
+No test talks to geo.admin.ch or geodienste.ch. The answers in tests/data/geodata/ were recorded from the real
+services on 2026-12-21 (geo.admin.ch from the build container, geodienste.ch through a browser) and are fed back
+through httpx.MockTransport. Database tests need DOSSRA_TEST_DATABASE_URL (see test_geodata.py).
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from pathlib import Path
+
+import httpx
+import pytest
+from test_geodata import TEST_DB, env, needs_db  # noqa: F401  (env is a fixture)
+
+from dossra.geodata import sites
+from dossra.geodata.fetchers import FetchError
+
+DATA = Path(__file__).parent / "data" / "geodata"
+SCHWYZ = sites.Place(str(uuid.UUID(int=1)), "2026-01", "Rathausplatz", 2692387.25, 1208469.875, "SZ")
+
+
+def recorded(name: str) -> bytes:
+    return (DATA / name).read_bytes()
+
+
+def transport(routes: dict[str, bytes], calls: list[httpx.Request] | None = None) -> httpx.MockTransport:
+    """Answer by the last path segment of the URL (identify, find, SearchServer, or the geodienste topic)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if calls is not None:
+            calls.append(request)
+        for key, body in routes.items():
+            if key in str(request.url):
+                return httpx.Response(200, content=body)
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler)
+
+
+def no_pause(seconds: float) -> None:
+    pass
+
+
+# --- where is the project? -------------------------------------------------------------------------------------------
+
+
+def test_locate_by_address_uses_lv95_and_canton_from_the_search_answer():
+    calls: list[httpx.Request] = []
+    with httpx.Client(transport=transport({"SearchServer": recorded("geoadmin_search_address.json")}, calls)) as c:
+        e, n, kt = sites.locate(c, address="Hauptplatz 1", municipality="Schwyz", egrid=None, canton=None)
+    assert (round(e), round(n), kt) == (2692387, 1208470, "SZ")
+    assert calls[0].url.params["searchText"] == "Hauptplatz 1, Schwyz"  # only the address leaves the office
+
+
+def test_locate_by_egrid_takes_the_middle_of_the_parcel():
+    with httpx.Client(transport=transport({"MapServer/find": recorded("geoadmin_find_egrid.json")})) as c:
+        e, n, kt = sites.locate(c, address=None, municipality=None, egrid="CH 5077 4039 2265", canton=None)
+    assert (round(e), round(n), kt) == (2689467, 1206340, "SZ")
+
+
+def test_locate_without_address_or_hit_is_none():
+    empty = json.dumps({"results": []}).encode()
+    with httpx.Client(transport=transport({"SearchServer": empty})) as c:
+        assert sites.locate(c, address=None, municipality="Schwyz", egrid=None, canton=None) is None
+        assert sites.locate(c, address="Nirgendwo 1", municipality=None, egrid=None, canton="SZ") is None
+
+
+# --- Ortsbilder und Inventare -----------------------------------------------------------------------------------------
+
+
+def test_inventare_at_the_rathaus_schwyz():
+    calls: list[httpx.Request] = []
+    with httpx.Client(transport=transport({"identify": recorded("geoadmin_identify_inventare_schwyz.json")}, calls)) as c:
+        hits = sites.check_inventare(c, SCHWYZ, no_pause)
+    by_kind = {h.kind: h for h in hits}
+    isos = by_kind["Ortsbild (ISOS)"]
+    assert isos.title == "ISOS: Schwyz" and isos.url == "https://www.gisos.bak.admin.ch/sites/3294"
+    assert "Kleinstadt/Flecken" in isos.summary
+    kgs = [h for h in hits if h.kind == "Kulturgut (KGS)"]
+    assert [h.title for h in kgs] == ["KGS: Rathaus", "KGS: Schwyz, mittelalterliches-neuzeitliches Dorf"]
+    assert kgs[0].summary == "Objekt von nationaler Bedeutung · Hauptplatz 1 · Schwyz"
+    for h in hits:
+        assert h.external_id.startswith(SCHWYZ.project_id + ":")
+        assert h.data["project_id"] == SCHWYZ.project_id and h.place == "Projekt 2026-01 Rathausplatz"
+        # no photographer, no pictures: only what identifies the object
+        assert "fotograf" not in json.dumps(h.data) and "Zumb" not in json.dumps(h.__dict__, default=str)
+    params = calls[0].url.params
+    assert params["geometryType"] == "esriGeometryEnvelope" and params["layers"].startswith("all:ch.bak.")
+    assert params["geometry"] == "2692357.2,1208439.9,2692417.2,1208499.9"
+
+
+def test_run_keeps_going_when_one_place_fails_and_reports_a_dead_source():
+    def check(c, place, pause):
+        if place.number == "bad":
+            raise FetchError("api3.geo.admin.ch nicht erreichbar (ConnectError).")
+        return [sites._entry(place, "x", "Treffer", kind="Test")]
+
+    good = SCHWYZ
+    bad = sites.Place("p2", "bad", "Kaputt", 1, 1)
+    entries, failed = sites.run(check, [good, bad], httpx.Client(), no_pause)
+    assert len(entries) == 1 and failed == 1
+    with pytest.raises(FetchError):
+        sites.run(check, [bad], httpx.Client(), no_pause)
+
+
+def test_check_sites_locates_each_project_once_and_counts():
+    from dossra.geodata import service
+
+    routes = {"SearchServer": recorded("geoadmin_search_address.json"),
+              "identify": recorded("geoadmin_identify_inventare_schwyz.json")}
+    projects = [{"id": SCHWYZ.project_id, "number": "2026-01", "name": "Rathausplatz", "address": "Hauptplatz 1",
+                 "municipality": "Schwyz", "egrid": None, "canton": None}]
+    with httpx.Client(transport=transport(routes)) as c:
+        entries, status = service.check_sites("ch.inventare", projects, client=c, pause=no_pause)
+    assert len(entries) == 3 and status == "1 Projekte geprüft, 3 Treffer"
+
+
+# --- with Postgres -----------------------------------------------------------------------------------------------------
+
+
+def _project(number: str, visibility: str = "buero") -> str:
+    from dossra.core.db import session_scope
+    from dossra.core.models import Project
+
+    with session_scope() as s:
+        p = Project(number=number, name=f"Projekt {number}", address="Hauptplatz 1", municipality="Schwyz",
+                    canton="SZ", visibility=visibility)
+        s.add(p)
+        s.flush()
+        return str(p.id)
+
+
+def _store_hits(project_ids: list[str], replace: bool = True) -> None:
+    from dossra.core.db import session_scope
+    from dossra.geodata.service import store
+
+    with session_scope() as s:
+        entries = []
+        for i, pid in enumerate(project_ids):
+            place = sites.Place(pid, f"2026-0{i}", "Test", 2692387, 1208470, "SZ")
+            entries.append(sites._entry(place, "isos:1", "ISOS: Schwyz", kind="Ortsbild (ISOS)",
+                                        url="https://www.gisos.bak.admin.ch/sites/3294"))
+        store(s, "ch.inventare", entries, replace=replace)
+
+
+@needs_db
+def test_site_hits_only_for_projects_the_person_may_see(env):  # noqa: F811
+    office = _project("2026-01")
+    secret = _project("2026-02", visibility="mitglieder")
+    _store_hits([office, secret])
+
+    def hits(role: str) -> list[dict]:
+        groups = env(role).get("/api/daten/suche", params={"q": "ISOS"}).json()["groups"]
+        return next((g["items"] for g in groups if g["key"] == "ch.inventare"), [])
+
+    assert {x["project"]["id"] for x in hits("admin")} == {office, secret}
+    member = hits("member")
+    assert [x["project"]["id"] for x in member] == [office]
+    assert member[0]["place"].startswith("Projekt 2026-0") and member[0]["url"].startswith("https://www.gisos")
+    kinds = [k["key"] for k in env("member").get("/api/daten/arten").json()]
+    assert "ch.inventare" in kinds
+
+
+@needs_db
+def test_a_new_run_replaces_old_hits(env):  # noqa: F811
+    a, b = _project("2026-01"), _project("2026-02")
+    _store_hits([a, b])
+    _store_hits([b])
+    groups = env("admin").get("/api/daten/suche", params={"q": "*", "art": "ch.inventare"}).json()["groups"]
+    assert [x["project"]["id"] for x in groups[0]["items"]] == [b]
+
+
+@needs_db
+def test_site_job_uses_projects_and_records_status(env, monkeypatch):  # noqa: F811
+    from dossra.core.config import get_settings
+    from dossra.core.jobs import JobContext
+    from dossra.geodata import service
+
+    pid = _project("2026-01")
+    _project("2026-03")  # a second project without hits
+    monkeypatch.setenv("DOSSRA_OUTBOUND_ENABLED", "true")
+    get_settings.cache_clear()
+    seen = {}
+
+    def fake(key, projects):
+        seen["projects"] = sorted(p["number"] for p in projects)
+        return [sites._entry(sites.Place(pid, "2026-01", "x", 1, 1), "isos:1", "ISOS: Schwyz", kind="ISOS")], "ok"
+
+    monkeypatch.setattr(service, "check_sites", fake)
+    ctx = JobContext(job_id=uuid.uuid4(), kind="daten.fetch", payload={"part": "ch.inventare"}, attempt=1,
+                     actor_id=None)
+    assert service.fetch_part(ctx) == {"fetched": 1, "stored": 1}
+    assert seen["projects"] == ["2026-01", "2026-03"]
+    part = next(p for p in env("admin").get("/api/admin/daten").json()["modules"][0]["parts"]
+                if p["key"] == "ch.inventare")
+    assert part["status"] == "ok, 1 gespeichert" and part["can_fetch"] is True and part["mode"] == "site"
+
+    assert env("admin").put("/api/admin/daten/ch.inventare", json={"enabled": False}).status_code == 200
+    assert env("admin").put("/api/admin/daten/ch.inventare", json={"enabled": True}).status_code == 200
+    from test_geodata import _queued
+
+    assert {"part": "ch.inventare"} in _queued("daten.fetch")

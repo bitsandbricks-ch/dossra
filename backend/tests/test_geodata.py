@@ -248,7 +248,7 @@ def test_search_groups_for_stored_and_linked_parts(env):
     assert tenders["total"] == 1 and tenders["items"][0]["title"].startswith("Neubau Schulhaus")
     assert "Keine amtliche Publikation" in tenders["note"]
     assert groups["ch.gwr"]["link"]["url"] == "/grundstuecke?q=Schulhaus"
-    assert groups["ch.inventare"]["link"]["external"] is True
+    assert "ch.inventare" not in groups  # site part: no hits stored, no group
     assert "ch.baugesuche" not in groups  # waiting for access: no group
 
     only = member.get("/api/daten/suche", params={"q": "Turnhalle ODER Schulhaus", "art": "ch.ausschreibungen"}).json()
