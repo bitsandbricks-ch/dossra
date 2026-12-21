@@ -356,8 +356,7 @@ export function FilePage() {
             </div>
           )}
           <div className="info-note">
-            Word, Excel und PowerPoint öffnen in derselben Ansicht als PDF-Vorschau, IFC-Modelle in 3D, DXF-Pläne als
-            Zeichnung. Scans haben eine Textebene aus der Texterkennung. Dossra ist eine Recherchehilfe, keine Prüfung.
+            Recherchehilfe, keine Prüfung.
           </div>
         </aside>
       </div>
@@ -390,10 +389,10 @@ function ElementInfo({ info }: { info: IfcElementInfo }) {
 
 /** Why the search in the file is not offered yet, by reading status (German, for the office). */
 export function notSearchable(f: FileDetails): { title: string; text: string } {
-  if (f.status === 'error') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dossra konnte die Datei nicht lesen.' };
-  if (f.status === 'skipped') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dossra liest diesen Dateityp nicht.' };
-  if (f.status !== 'indexed') return { title: 'Im Text noch nicht durchsucht.', text: 'Dossra liest die Datei noch. Die Suche in der Datei kommt, sobald der Text gelesen ist.' };
-  return { title: 'Kein Text gefunden.', text: 'Die Datei hat keine Textebene, und die Texterkennung hat darin nichts gelesen.' };
+  if (f.status === 'error') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Die Datei ist nicht lesbar.' };
+  if (f.status === 'skipped') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dieser Dateityp wird nicht gelesen.' };
+  if (f.status !== 'indexed') return { title: 'Im Text noch nicht durchsucht.', text: 'Die Datei wird noch gelesen.' };
+  return { title: 'Kein Text gefunden.', text: 'Die Datei hat keinen lesbaren Text.' };
 }
 
 function viewLabel(f: FileDetails, showText: boolean): string {

@@ -412,7 +412,7 @@ describe('search page', () => {
     await userEvent.click((await screen.findByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ })).querySelector('.card-snippet')!);
     const viewer = await screen.findByRole('region', { name: 'Vorschau' });
     const v = within(viewer);
-    expect(await v.findByText(/Text per Texterkennung \(OCR\) gelesen/)).toBeInTheDocument();
+    expect(await v.findByText(/Text aus der Texterkennung/)).toBeInTheDocument();
     expect(v.getByText('Treffer in der Datei')).toBeInTheDocument();
     expect(v.getByText('1 / 2')).toBeInTheDocument(); // pages 7 and 9 have matches, 7 is shown
     expect(v.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['S. 7', 'S. 9']);

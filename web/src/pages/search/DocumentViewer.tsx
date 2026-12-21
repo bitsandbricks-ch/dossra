@@ -168,7 +168,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
               </div>
             </div>
           )}
-          {info.ocr && <div className="panel-note">Text per Texterkennung (OCR) gelesen; er kann vom Original abweichen.</div>}
+          {info.ocr && <div className="panel-note">Text aus der Texterkennung, kann abweichen.</div>}
           <div className="panel-actions">
             <Link className="primary-button" style={{ flex: 1 }} to={fileHref(info.id, query, current)}>Datei öffnen</Link>
             {sourceId && (

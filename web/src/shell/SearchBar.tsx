@@ -4,7 +4,8 @@
  *
  * On the search page ("/") the field and the pills show and change the address (q, art, typ, projekt, quelle, jahr),
  * and the results follow the field as you type. On any other page they start empty, typing opens suggestions
- * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page.
+ * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page. On every page the empty field shows the
+ * last searches (board "Leer"); a search counts once you press Enter, pick a suggestion or stop typing on the search page.
  *
  * ⌘K (Ctrl+K) or "/" puts the cursor in the field from anywhere. On System and Meldungen only the field shows: the
  * filter pills would only be in the way there.
@@ -21,7 +22,8 @@ import { filterParams, readFilters, type Filters } from '../pages/search/filters
 import { useOptionalUser } from '../auth';
 import { searchPathFor } from './nav';
 import {
-  choiceId, choicesFor, complete, MIN_CHARS, rememberSearch, TYPE_DELAY_MS, TypeAheadPanel, useTypeAhead, type Choice,
+  choiceId, choicesFor, complete, MIN_CHARS, RecentPanel, recentSearches, rememberSearch, TYPE_DELAY_MS, TypeAheadPanel,
+  useTypeAhead, type Choice,
 } from './TypeAhead';
 
 /** Pages that show the search field without the filter pills. */
@@ -51,15 +53,19 @@ export function SearchBar() {
   const [active, setActive] = useState(-1);
   // Other pages: suggestions under the field while typing. The search page shows the results themselves instead.
   const ahead = useTypeAhead(draft, panelOpen && !onSearchPage);
-  const choices = ahead ? choicesFor(draft, ahead.result) : [];
+  // An empty field shows the last searches instead, on every page (board "Leer").
+  const recent: Choice[] = panelOpen && !draft.trim() ? recentSearches().slice(0, 5).map((text) => ({ kind: 'recent', text })) : [];
+  const showRecent = recent.length > 0;
   const showPanel = panelOpen && !onSearchPage && ahead !== null && draft.trim().length >= MIN_CHARS;
+  const choices = showRecent ? recent : ahead ? choicesFor(draft, ahead.result) : [];
+  const open = showPanel || showRecent;
 
   useEffect(() => {
     if (q !== pushed.current) setDraft(q); // back button, links, another page
     pushed.current = null;
   }, [q]);
   useEffect(() => setPanelOpen(false), [pathname]);
-  useEffect(() => setActive(-1), [ahead?.for]);
+  useEffect(() => setActive(-1), [ahead?.for, showRecent]);
 
   // The search page follows the field as you type (Mike: "Search on type not only on enter"). The first search
   // gets its own history entry; refining it replaces that entry, so Back does not step through every letter.
@@ -70,6 +76,7 @@ export function SearchBar() {
     if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS && text !== '*')) return;
     const timer = setTimeout(() => {
       pushed.current = text;
+      if (text !== '*') rememberSearch(text); // searches made by typing count as searches too
       go({ q: text || null, doc: null, seite: null }, q.trim() !== '');
     }, TYPE_DELAY_MS);
     return () => clearTimeout(timer);
@@ -131,7 +138,7 @@ export function SearchBar() {
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (!showPanel) return;
+    if (!open) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const n = choices.length;
@@ -161,10 +168,10 @@ export function SearchBar() {
               setDraft(e.currentTarget.value);
               setPanelOpen(true);
             }}
-            onKeyDown={onKeyDown} onBlur={() => setPanelOpen(false)}
-            role="combobox" aria-expanded={showPanel} aria-controls={showPanel ? 'ta-list' : undefined}
+            onKeyDown={onKeyDown} onFocus={() => setPanelOpen(true)} onBlur={() => setPanelOpen(false)}
+            role="combobox" aria-expanded={open} aria-controls={open ? 'ta-list' : undefined}
             aria-autocomplete="list"
-            aria-activedescendant={showPanel && choices[active] ? choiceId(choices[active]) : undefined}
+            aria-activedescendant={open && choices[active] ? choiceId(choices[active]) : undefined}
             placeholder={mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse, Stichwort oder Frage'}
             aria-label={mode === 'privat' ? 'Suche' : 'Suche im Büroarchiv'} autoComplete="off"
             spellCheck={false} autoFocus={onSearchPage && !q} />
@@ -186,6 +193,7 @@ export function SearchBar() {
             ))}
           </div>
         )}
+        {showRecent && <RecentPanel choices={recent} active={active} onChoose={choose} />}
         {showPanel && ahead && (
           <TypeAheadPanel typed={draft} result={ahead.result} choices={choices} active={active} onChoose={choose}
             onKind={(art) => {
