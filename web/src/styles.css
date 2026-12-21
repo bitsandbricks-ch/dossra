@@ -31,7 +31,7 @@ mark { background: none; color: var(--d-ink); box-shadow: inset 0 -6px 0 var(--d
 @media (prefers-reduced-motion: no-preference) { .fade { animation: d-fade 0.18s ease-out; } }
 @keyframes d-fade { from { opacity: 0; } to { opacity: 1; } }
 
-/* ── Shell: rail, top bar, axis strip, status bar ─────────────────────── */
+/* ── Shell: rail, top bar, status bar ─────────────────────── */
 .shell { min-height: 100vh; display: flex; }
 .rail { width: 84px; flex: 0 0 84px; border-right: 1px solid var(--d-ink); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; background: #fff; }
 .rail-logo { height: 64px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--d-ink); }
@@ -54,10 +54,6 @@ mark { background: none; color: var(--d-ink); box-shadow: inset 0 -6px 0 var(--d
 .kbd-button:hover { border-color: var(--d-ink); color: var(--d-ink); }
 .kbd-button kbd { font-family: var(--bnb-font-mono); font-size: 11px; border: 1px solid var(--d-line); padding: 0 4px; }
 .user-button { font-family: var(--bnb-font-mono); font-size: 12px; border: 1px solid var(--d-ink); padding: 3px 8px; background: #fff; color: var(--d-ink); cursor: pointer; }
-.axes { display: flex; padding: 0 40px; border-bottom: 1px solid var(--d-line); }
-.axes div { flex: 1; display: flex; justify-content: center; padding: 7px 0 5px; border-left: 1px dashed var(--d-line); }
-.axes div:last-child { border-right: 1px dashed var(--d-line); }
-.axes span { width: 18px; height: 18px; border: 1px solid #a1a1aa; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--bnb-font-mono); font-size: 10px; color: var(--d-faint); }
 .page { flex: 1; padding: 32px 40px 28px; display: flex; flex-direction: column; gap: 24px;
   background-image: radial-gradient(circle, #e4e4e7 1px, transparent 1px); background-size: 24px 24px; background-position: -12px -12px; }
 .statusbar { display: flex; align-items: center; gap: 22px; padding: 0 40px; min-height: 40px; border-top: 1px solid var(--d-ink); font-family: var(--bnb-font-mono); font-size: 11px; color: var(--d-muted); text-transform: uppercase; letter-spacing: 0.04em; flex-wrap: wrap; background: #fff; }
@@ -134,8 +130,6 @@ mark { background: none; color: var(--d-ink); box-shadow: inset 0 -6px 0 var(--d
 @media (max-width: 760px) {
   .rail { width: 64px; flex-basis: 64px; }
   .rail a.rail-item span { font-size: 8.5px; letter-spacing: 0.02em; }
-  .topbar, .axes, .page, .statusbar { padding-left: 16px; padding-right: 16px; }
-  .topbar { gap: 12px; }
-  .where, .axes { display: none; }
-  .search-input { font-size: 28px; }
+  .topbar,   .topbar { gap: 12px; }
+  .where,   .search-input { font-size: 28px; }
 }
