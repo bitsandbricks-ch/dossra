@@ -67,7 +67,7 @@ export function NormDetailPage() {
     if (!ok) return;
     try {
       await deleteNorm(norm.id);
-      navigate('/normen');
+      navigate('/grundlagen');
     } catch (e) {
       setError((e as Error).message);
     }
@@ -88,8 +88,8 @@ export function NormDetailPage() {
   return (
     <div className="reg">
       <div>
-        <Link to="/normen" className="label" style={{ textDecoration: 'none' }}>
-          ← Normenregister
+        <Link to="/grundlagen" className="label" style={{ textDecoration: 'none' }}>
+          ← Grundlagen
         </Link>
       </div>
       {error && (

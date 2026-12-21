@@ -5,7 +5,7 @@
  * Start is the home page and the search moves to /suche. docs/privat.md.
  */
 import {
-  IconBell, IconBook2, IconBookmark, IconCalendarEvent, IconFileText, IconFolder, IconHome, IconPhoto, IconReceipt,
+  IconBell, IconBookmark, IconCalendarEvent, IconFileText, IconFolder, IconHome, IconPhoto, IconReceipt,
   IconSearch, IconSettings,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
@@ -21,6 +21,8 @@ export interface Section {
   href: string;
   icon: ReactNode;
   adminOnly?: boolean;
+  /** Other paths that belong to this section (old addresses, detail pages elsewhere). */
+  also?: string[];
   /** Shown at the bottom of the rail. */
   bottom?: boolean;
   /** Hidden when this area is switched off under System › Funktionen. */
@@ -37,7 +39,7 @@ export const SECTIONS: Section[] = [
   { label: 'Suche', title: 'Suche im Büroarchiv', href: '/', icon: <IconSearch {...icon} /> },
   { label: 'Merkliste', title: 'Gespeicherte Suchen', href: '/gespeichert', icon: <IconBookmark {...icon} /> },
   { label: 'Projekte', title: 'Projekte', href: '/projekte', icon: <IconFolder {...icon} />, area: 'projects' },
-  { label: 'Normen', title: 'Normenregister', href: '/normen', icon: <IconBook2 {...icon} />, area: 'norms' },
+  { label: 'Grundlagen', title: 'Grundlagen', href: '/grundlagen', icon: <IconFileText {...icon} />, area: 'norms', also: ['/normen'] },
   { label: 'Meldungen', title: 'Meldungen', href: '/meldungen', icon: <IconBell {...icon} />, area: 'norms' },
   SYSTEM,
   SETUP,
@@ -65,9 +67,11 @@ export function sectionsFor(features: Features, mode?: Mode): Section[] {
   );
 }
 
-/** The section a path belongs to: "/projekte/12" -> Projekte. */
+const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(base + '/');
+
+/** The section a path belongs to: "/projekte/12" -> Projekte, "/normen/7" -> Grundlagen. */
 export function sectionFor(pathname: string, sections: Section[] = SECTIONS): Section {
-  return sections.find((s) => s.href !== '/' && (pathname === s.href || pathname.startsWith(s.href + '/'))) ?? sections[0];
+  return sections.find((s) => s.href !== '/' && [s.href, ...(s.also ?? [])].some((b) => under(pathname, b))) ?? sections[0];
 }
 
 /** Where the search page is: "/" in the office, "/suche" at home (Start is "/" there). */
