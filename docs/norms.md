@@ -21,13 +21,15 @@ People open the norm itself through the publisher's viewer or the office's licen
 ## Import
 
 `dossra seed-norms file.csv` or the admin screen. Columns: `code, edition, title, publisher, status, viewer_url,
-topics, keywords` (lists separated by `;`). Status `ungeprüft` imports as "gültig" and not verified.
+topics, keywords` (lists separated by `;`), optionally `pack, full_text_url, file_path, deadline` (see
+[grundlagen.md](grundlagen.md)). Status `ungeprüft` imports as "gültig" and not verified. Statuses: gültig, wird
+ersetzt (a new edition is announced), ersetzt, zurückgezogen, Entwurf.
 
 ## Pages (web UI)
 
 | Path | What it shows | Code |
 | --- | --- | --- |
-| `/normen` | The register as a Planliste. Filter by text, status and publisher (kept in the URL). Admins: "Norm erfassen", "CSV importieren". | `web/src/pages/norms/NormListPage.tsx` |
+| `/grundlagen` | The register with laws, own rules and contracts, filtered by pack (see [grundlagen.md](grundlagen.md)). Admins: "Eintrag erfassen", "CSV importieren". `/normen` redirects here. | `web/src/pages/norms/GrundlagenPage.tsx` |
 | `/normen/:id` | One entry: Planschild (number, edition, status, viewer link), the office's section notes, other editions, projects that work to it, open alerts, watched pages. Admins: edit, new edition, mark checked, delete. | `web/src/pages/norms/NormDetailPage.tsx` |
 | `/meldungen` | Alert inbox. Open or all, filter by kind, "Erledigt" (project lead for project alerts, admin otherwise; the server decides). | `web/src/pages/alerts/AlertsPage.tsx` |
 | `/meldungen/seiten` | Watched public pages with last check and change. Admins: add, pause, delete, "Jetzt prüfen". | `web/src/pages/alerts/WatchesPage.tsx` |
@@ -44,6 +46,7 @@ use `PATCH /api/watches/{id}` (rename, new URL, link to a norm, pause), `POST /a
 
 ## Tests
 
+- Grundlagen: see [grundlagen.md](grundlagen.md).
 - Web: `cd web && npm test`. The pages run against a fake server (`pages/norms/testing.tsx`).
 - API: `backend/tests/test_norms_api.py` runs against a real, throwaway Postgres database and is skipped without one:
   `DOSSRA_TEST_DATABASE_URL=postgresql+psycopg://dossra:dossra@localhost:5432/dossra_test uv run pytest`.

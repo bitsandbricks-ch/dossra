@@ -1,7 +1,18 @@
-/** The sections in the rail. Add a section here and a route in App.tsx. */
-import { IconBell, IconBook2, IconBookmark, IconFolder, IconSearch, IconSettings } from '@tabler/icons-react';
+/**
+ * The sections in the rail. Add a section here and a route in App.tsx.
+ *
+ * There are two sets: the office (DOSSRA_MODE=buero, the default) and home (DOSSRA_MODE=privat, Idee 18), where
+ * Start is the home page and the search moves to /suche. docs/privat.md.
+ */
+import {
+  IconBell, IconBookmark, IconCalendarEvent, IconFileText, IconFolder, IconHome, IconPhoto, IconReceipt,
+  IconSearch, IconSettings,
+} from '@tabler/icons-react';
 import type { ReactNode } from 'react';
+import { useOptionalUser } from '../auth';
 import type { AreaKey, Features } from '../features';
+
+export type Mode = 'buero' | 'privat';
 
 export interface Section {
   label: string;
@@ -10,6 +21,8 @@ export interface Section {
   href: string;
   icon: ReactNode;
   adminOnly?: boolean;
+  /** Other paths that belong to this section (old addresses, detail pages elsewhere). */
+  also?: string[];
   /** Shown at the bottom of the rail. */
   bottom?: boolean;
   /** Hidden when this area is switched off under System › Funktionen. */
@@ -19,25 +32,51 @@ export interface Section {
 }
 
 const icon = { size: 20, stroke: 1.6 };
+const SYSTEM: Section = { label: 'System', title: 'System', href: '/admin', icon: <IconSettings {...icon} />, adminOnly: true, bottom: true };
+const SETUP: Section = { label: 'Einrichtung', title: 'Einrichtung', href: '/einrichtung', icon: null, adminOnly: true, hidden: true };
 
 export const SECTIONS: Section[] = [
   { label: 'Suche', title: 'Suche im Büroarchiv', href: '/', icon: <IconSearch {...icon} /> },
   { label: 'Merkliste', title: 'Gespeicherte Suchen', href: '/gespeichert', icon: <IconBookmark {...icon} /> },
   { label: 'Projekte', title: 'Projekte', href: '/projekte', icon: <IconFolder {...icon} />, area: 'projects' },
-  { label: 'Normen', title: 'Normenregister', href: '/normen', icon: <IconBook2 {...icon} />, area: 'norms' },
+  { label: 'Grundlagen', title: 'Grundlagen', href: '/grundlagen', icon: <IconFileText {...icon} />, area: 'norms', also: ['/normen'] },
   { label: 'Meldungen', title: 'Meldungen', href: '/meldungen', icon: <IconBell {...icon} />, area: 'norms' },
-  { label: 'System', title: 'System', href: '/admin', icon: <IconSettings {...icon} />, adminOnly: true, bottom: true },
-  { label: 'Einrichtung', title: 'Einrichtung', href: '/einrichtung', icon: null, adminOnly: true, hidden: true },
+  SYSTEM,
+  SETUP,
 ];
 
-/** The sections with the office's names (Projekte -> Mandanten) and without switched-off areas. */
-export function sectionsFor(features: Features): Section[] {
+/** Privat mode: the mock board "Idee 18: Privat-Modus". */
+export const PRIVAT_SECTIONS: Section[] = [
+  { label: 'Start', title: 'Start', href: '/', icon: <IconHome {...icon} /> },
+  { label: 'Suche', title: 'Suche', href: '/suche', icon: <IconSearch {...icon} /> },
+  { label: 'Dateien', title: 'Dateien', href: '/dateien', icon: <IconFolder {...icon} /> },
+  { label: 'Fotos', title: 'Fotos', href: '/fotos', icon: <IconPhoto {...icon} /> },
+  { label: 'Steuern', title: 'Steuern', href: '/steuern', icon: <IconReceipt {...icon} /> },
+  { label: 'Fristen', title: 'Fristen', href: '/fristen', icon: <IconCalendarEvent {...icon} /> },
+  { label: 'Grundlagen', title: 'Grundlagen', href: '/grundlagen', icon: <IconFileText {...icon} /> },
+  SYSTEM,
+  SETUP,
+];
+
+/** The sections with the office's names (Projekte -> Mandanten) and without switched-off areas; at home the
+ * privat set. */
+export function sectionsFor(features: Features, mode?: Mode): Section[] {
+  if (mode === 'privat') return PRIVAT_SECTIONS;
   return SECTIONS.filter((s) => !s.area || features.areas[s.area]).map((s) =>
     s.area === 'projects' ? { ...s, label: features.labels.projects, title: features.labels.projects } : s,
   );
 }
 
-/** The section a path belongs to: "/projekte/12" -> Projekte. */
+const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(base + '/');
+
+/** The section a path belongs to: "/projekte/12" -> Projekte, "/normen/7" -> Grundlagen. */
 export function sectionFor(pathname: string, sections: Section[] = SECTIONS): Section {
-  return sections.find((s) => s.href !== '/' && (pathname === s.href || pathname.startsWith(s.href + '/'))) ?? sections[0];
+  return sections.find((s) => s.href !== '/' && [s.href, ...(s.also ?? [])].some((b) => under(pathname, b))) ?? sections[0];
+}
+
+/** Where the search page is: "/" in the office, "/suche" at home (Start is "/" there). */
+export const searchPathFor = (mode: Mode | undefined): string => (mode === 'privat' ? '/suche' : '/');
+
+export function useSearchPath(): string {
+  return searchPathFor(useOptionalUser()?.mode);
 }

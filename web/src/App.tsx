@@ -2,8 +2,8 @@
  * Routes. The shell (rail, top bar, status bar) stays while pages change inside it.
  *
  * Each area owns its own folder and its own routes file, so pages can be built without touching
- * this file: pages/projects/routes.tsx, pages/norms/routes.tsx, pages/alerts/routes.tsx,
- * pages/admin/routes.tsx, pages/saved/routes.tsx. See docs/web.md.
+ * this file: pages/projects/routes.tsx, pages/norms/routes.tsx (and /grundlagen), pages/alerts/routes.tsx,
+ * pages/admin/routes.tsx, pages/saved/routes.tsx, pages/home/routes.tsx (privat mode). See docs/web.md.
  */
 import { BnbProvider } from '@bitsandbricks/ui';
 import { Loader, MantineProvider } from '@mantine/core';
@@ -16,9 +16,11 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import AdminRoutes from './pages/admin/routes';
 import AlertsRoutes from './pages/alerts/routes';
+import { GrundlagenPage } from './pages/norms/GrundlagenPage';
 import NormsRoutes from './pages/norms/routes';
 import ProjectsRoutes from './pages/projects/routes';
 import SavedRoutes from './pages/saved/routes';
+import { privatRoutes } from './pages/home/routes';
 import { SearchPage } from './pages/search/SearchPage';
 import { SetupPage } from './pages/setup/SetupPage';
 import { Shell } from './shell/Shell';
@@ -51,15 +53,23 @@ function AppRoutes() {
     <Shell>
       {isAdmin(user) && !features.setup_done && <SetupRedirect />}
       <Routes>
-        <Route path="/" element={<SearchPage />} />
+        {user.mode === 'privat' ? (
+          // At home (DOSSRA_MODE=privat): Start at "/", the search at "/suche" (docs/privat.md).
+          privatRoutes
+        ) : (
+          <>
+            <Route path="/" element={<SearchPage />} />
+            <Route path="/projekte/*" element={area('projects', <ProjectsRoutes />)} />
+            <Route path="/grundlagen" element={area('norms', <GrundlagenPage />)} />
+            <Route path="/normen/*" element={area('norms', <NormsRoutes />)} />
+            <Route path="/meldungen/*" element={area('norms', <AlertsRoutes />)} />
+            <Route path="/suche" element={<Navigate to="/" replace />} />
+          </>
+        )}
         <Route path="/einrichtung" element={isAdmin(user) ? <SetupPage /> : <NotFoundPage />} />
-        <Route path="/projekte/*" element={area('projects', <ProjectsRoutes />)} />
-        <Route path="/normen/*" element={area('norms', <NormsRoutes />)} />
         <Route path="/gespeichert/*" element={<SavedRoutes />} />
-        <Route path="/meldungen/*" element={area('norms', <AlertsRoutes />)} />
         <Route path="/dateien/*" element={<Suspense fallback={<Loader color="dark" size="sm" aria-label="Lädt" />}><FilesRoutes /></Suspense>} />
         <Route path="/admin/*" element={isAdmin(user) ? <AdminRoutes /> : <NotFoundPage />} />
-        <Route path="/suche" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Shell>

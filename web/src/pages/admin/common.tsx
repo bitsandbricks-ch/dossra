@@ -1,6 +1,6 @@
 /** Small pieces every System page uses: the tab row, loading data, the error box, the test result line. */
 import { Loader } from '@mantine/core';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useFeatures, type AreaKey } from '../../features';
 import { formatNumber } from '../../format';
@@ -20,14 +20,16 @@ const TABS: { to: string; label: string; end?: boolean; area?: AreaKey }[] = [
 
 /**
  * Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right.
+ * A page can set its own title and put controls before the tabs (Übersicht, board "Idee 13").
  * `crumb` names a sub-page next to the title (board "Idee 17": "Funktionen › Daten aus Bund und Kantonen").
  */
-export function AdminTabs({ crumb }: { crumb?: string } = {}) {
+export function AdminTabs({ title = 'System', crumb, children }: { title?: string; crumb?: string; children?: ReactNode }) {
   const features = useFeatures();
   return (
     <div className={crumb ? 'admin-title with-crumb' : 'admin-title'}>
-      <h1>System</h1>
+      <h1>{title}</h1>
       {crumb && <span className="admin-crumb">{crumb}</span>}
+      {children}
       <nav className="admin-tabs" aria-label="System">
         {TABS.filter((t) => !t.area || features.areas[t.area]).map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => (isActive ? 'active' : '')}>

@@ -28,11 +28,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const { signOut } = useAuth();
   const { pathname } = useLocation();
   const features = useFeatures();
-  const all = sectionsFor(features);
+  const all = sectionsFor(features, me.mode);
   const section = sectionFor(pathname, all);
   const sections = all.filter((s) => !s.hidden && (!s.adminOnly || isAdmin(me)));
   const railLink = (s: Section) => (
-    <NavLink key={s.href} to={s.href} end={s.href === '/'} className={({ isActive }) => 'rail-item' + (isActive ? ' active' : '')}>
+    <NavLink key={s.href} to={s.href} end={s.href === '/'}
+      className={({ isActive }) => 'rail-item' + (isActive || (s.href !== '/' && section === s) ? ' active' : '')}>
       {s.icon}
       <span>{s.label}</span>
     </NavLink>
@@ -65,7 +66,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Menu.Label>
               {me.name || me.email}
               <br />
-              {me.email} · {me.role === 'admin' ? 'Administration' : 'Mitarbeitende'}
+              {me.email} · {me.role === 'admin' ? 'Administration' : me.mode === 'privat' ? 'Familie' : 'Mitarbeitende'}
             </Menu.Label>
             <Menu.Item onClick={() => void signOut()}>Abmelden</Menu.Item>
           </Menu.Dropdown>

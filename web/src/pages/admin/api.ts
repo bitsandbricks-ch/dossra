@@ -334,6 +334,68 @@ export interface DataOverview {
 export const dataOverview = () => get<DataOverview>('/api/admin/daten');
 export const switchData = (key: string, enabled: boolean) => put<{ key: string; enabled: boolean }>(`/api/admin/daten/${key}`, { enabled });
 export const fetchDataNow = (key: string) => post<{ queued: boolean }>(`/api/admin/daten/${key}/abfragen`, {});
+// ── Übersicht: "Was liegt auf meinem NAS?" (/admin) ─────────────────────────
+
+export interface OverviewKind {
+  key: string;
+  label: string;
+  /** File endings in this group, for the search link; empty for "Andere". */
+  ext: string[];
+  files: number;
+  bytes: number;
+}
+
+export interface NasOverview {
+  totals: {
+    bytes: number;
+    files: number;
+    folders: number;
+    sources: number;
+    indexed: number;
+    pending: number;
+    share_indexed: number;
+    recent_bytes: number;
+    recent_files: number;
+    recent_kind: string | null;
+    recent_days: number;
+  };
+  kinds: OverviewKind[];
+  formats: { ext: string; files: number; bytes: number }[];
+  /** Last 15 years, oldest first; the first bar also holds older files (older = true). */
+  years: { year: number; files: number; bytes: number; older: boolean }[];
+  facts: {
+    oldest: { id: string; name: string; modified: string } | null;
+    photos: number;
+    photos_located: number;
+    pages: number;
+    ocr_pages: number;
+    duplicate_bytes: number;
+    unreadable: number;
+    unchanged_bytes: number;
+    unchanged_files: number;
+    unchanged_years: number;
+  };
+  sources: { id: string; name: string }[];
+}
+
+/** One level of the "Grösste Ordner und Dateien" tree. With several sources and none chosen, the folders are the sources. */
+export interface TreeLevel {
+  source: string | null;
+  path: string;
+  files: number;
+  bytes: number;
+  folders: { source: string; path: string; name: string; files: number; bytes: number }[];
+  files_list: { id: string; name: string; ext: string; bytes: number; modified: string }[];
+  /** Files on this level not in files_list (only the biggest are listed). */
+  more_files: number;
+  more_bytes: number;
+}
+
+export const overviewTree = (source: string | null, path = '') =>
+  get<TreeLevel>('/api/admin/overview/tree', { quelle: source ?? undefined, pfad: path || undefined });
+
+export const nasOverview = (source: string | null) => get<NasOverview>('/api/admin/overview', { quelle: source ?? undefined });
+
 // ── Funktionen (System › Funktionen, setup step) ────────────────────────────
 
 export interface FeaturesState extends Features {

@@ -229,6 +229,7 @@ SYSTEM_SCHEDULES: dict[str, dict] = {
     "index.process_pending": {"label": "Neue Dateien indexieren", "interval_seconds": 300},
     "norms.check_watches": {"label": "Normen- und Gesetzesseiten prüfen", "cron": "0 6 * * 1"},
     "norms.check_replacements": {"label": "Ersetzte Normen melden", "cron": "30 5 * * *"},
+    "grundlagen.check_deadlines": {"label": "Fristen in Verträgen melden", "cron": "35 5 * * *"},
     "housekeeping.prune": {"label": "Alte Einträge aufräumen", "cron": "15 3 * * *"},
     "daten.fetch_all": {"label": "Daten aus Bund und Kantonen abrufen", "cron": "0 9 * * *"},
 }
