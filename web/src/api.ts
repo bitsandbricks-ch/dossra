@@ -153,12 +153,28 @@ export interface SearchParams {
   q: string;
   projekt?: string | null;
   typ?: string[];
+  /** Source ids (NAS shares and other connectors). */
+  quelle?: string[];
+  /** File year: "2023" or "2020-2023". */
+  jahr?: string | null;
   offset?: number;
   limit?: number;
 }
 
 export const search = (p: SearchParams, signal?: AbortSignal) =>
-  get<SearchResult>('/api/search', { q: p.q, projekt: p.projekt, typ: p.typ, offset: p.offset, limit: p.limit }, signal);
+  get<SearchResult>('/api/search', {
+    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, offset: p.offset, limit: p.limit,
+  }, signal);
+
+/** Choices for the filter dropdowns: only projects, sources and years this person can see. */
+export interface SearchOptions {
+  projects: { id: string; number: string; name: string; status: string }[];
+  sources: { id: string; name: string }[];
+  /** Newest first. */
+  years: number[];
+}
+
+export const searchOptions = () => get<SearchOptions>('/api/search/options');
 
 export interface DocumentInfo {
   id: string;

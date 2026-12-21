@@ -1,19 +1,19 @@
 /**
- * The search page. Everything that defines a search lives in the address (q, typ, projekt, offset,
- * doc, seite), so a search can be bookmarked, shared and reloaded:
+ * The search page. Everything that defines a search lives in the address (q, the filters projekt, typ,
+ * quelle, jahr and normen, then offset, doc, seite), so a search can be bookmarked, shared and reloaded:
  *
- *   /?q=holz UND brandschutz&typ=pdf,word&projekt=<id>&doc=<id>&seite=3
+ *   /?q=holz UND brandschutz&typ=pdf,word&projekt=<id>&jahr=2023&normen=aus&doc=<id>&seite=3
  *
  * The search field is a normal 16 px input in a card; results come as one list with matching norms
  * first; the opened document sits on the right.
  */
-import { Menu } from '@mantine/core';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
+import { ApiError, overview, search, searchOptions, type Overview, type SearchHit, type SearchOptions, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { DocumentViewer } from './DocumentViewer';
-import { extensionsFor, parseTypes, TYPE_FILTERS } from './filters';
+import { FilterBar } from './FilterBar';
+import { extensionsFor, filterParams, readFilters, type Filters } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { ResultsTable } from './ResultsTable';
 
@@ -22,8 +22,8 @@ export const PAGE_SIZE = 20;
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
-  const types = parseTypes(params.get('typ'));
-  const projekt = params.get('projekt');
+  const filters = readFilters(params);
+  const { projekt, typ: types, quelle, jahr, normen } = filters;
   const offset = Math.max(0, Number(params.get('offset')) || 0);
   const docId = params.get('doc');
   const pageNo = params.get('seite') ? Number(params.get('seite')) : null;
@@ -33,6 +33,11 @@ export function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [options, setOptions] = useState<SearchOptions | null>(null);
+
+  useEffect(() => {
+    searchOptions().then(setOptions, () => setOptions(null));
+  }, []);
 
   // Keep the field in step when the address changes (back button, ⌘K).
   useEffect(() => setDraft(q), [q]);
@@ -49,6 +54,7 @@ export function SearchPage() {
   }
 
   const typesKey = types.join(',');
+  const quelleKey = quelle.join(',');
   useEffect(() => {
     if (!q.trim()) {
       setResult(null);
@@ -58,7 +64,10 @@ export function SearchPage() {
     const ctrl = new AbortController();
     setLoading(true);
     setFailure(null);
-    search({ q, typ: extensionsFor(typesKey ? typesKey.split(',') : []), projekt, offset, limit: PAGE_SIZE }, ctrl.signal)
+    search({
+      q, typ: extensionsFor(typesKey ? typesKey.split(',') : []), projekt, quelle: quelleKey ? quelleKey.split(',') : [],
+      jahr, offset, limit: PAGE_SIZE,
+    }, ctrl.signal)
       .then((r) => setResult(r))
       .catch((e) => {
         if (ctrl.signal.aborted) return;
@@ -67,22 +76,22 @@ export function SearchPage() {
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [q, typesKey, projekt, offset]);
+  }, [q, typesKey, quelleKey, jahr, projekt, offset]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     update({ q: draft.trim() || null, doc: null, seite: null });
   }
 
-  function toggleType(key: string) {
-    const next = types.includes(key) ? types.filter((t) => t !== key) : [...types, key];
-    update({ typ: next.join(',') || null });
-  }
+  const changeFilters = (changes: Partial<Filters>) => update(filterParams(changes));
 
   const select = (hit: SearchHit) => update({ doc: hit.id, seite: null }, true);
   const selectedHit = result?.hits.find((h) => h.id === docId) ?? null;
   const projectCount = result ? new Set(result.hits.map((h) => h.project?.id).filter(Boolean)).size : 0;
-  const filtered = types.length > 0 || projekt !== null;
+  const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null;
+  // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
+  const norms = result && result.offset === 0 && normen !== 'aus' ? result.norms : [];
+  const hits = result && normen !== 'nur' ? result.hits : [];
 
   return (
     <>
@@ -93,6 +102,7 @@ export function SearchPage() {
         </div>
         <input id="q" className="search-input" value={draft} onChange={(e) => setDraft(e.currentTarget.value)}
           placeholder="Projekt, Norm oder Stichwort" autoComplete="off" spellCheck={false} autoFocus />
+        <FilterBar filters={filters} options={options} onChange={changeFilters} />
         <div className="search-meta">
           {result && (
             <span className="mono" style={{ textTransform: 'uppercase', letterSpacing: '0.04em' }} aria-live="polite">
@@ -110,30 +120,6 @@ export function SearchPage() {
           </span>
           <span style={{ flex: 1 }} />
           <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {projekt && (
-              <button type="button" className="chip" onClick={() => update({ projekt: null })} aria-label="Projektfilter entfernen">
-                Projekt: {result?.scope ? `${result.scope.number} ${result.scope.name}` : '…'} ×
-              </button>
-            )}
-            {types.map((key) => (
-              <button key={key} type="button" className="chip" onClick={() => toggleType(key)}
-                aria-label={`Filter ${TYPE_FILTERS.find((f) => f.key === key)?.label} entfernen`}>
-                Typ: {TYPE_FILTERS.find((f) => f.key === key)?.label} ×
-              </button>
-            ))}
-            <Menu position="bottom-end">
-              <Menu.Target>
-                <button type="button" className="chip-add">+ Filter</button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Label>Dateityp</Menu.Label>
-                {TYPE_FILTERS.map((f) => (
-                  <Menu.Item key={f.key} onClick={() => toggleType(f.key)} rightSection={types.includes(f.key) ? '✓' : null}>
-                    {f.label}
-                  </Menu.Item>
-                ))}
-              </Menu.Dropdown>
-            </Menu>
             {q.trim() && (
               <button type="button" className="chip-add" onClick={() => setSaving(true)}>Suche speichern</button>
             )}
@@ -160,13 +146,13 @@ export function SearchPage() {
                 <span className="label">Suchbegriff unklar</span>
                 <div>{result.error}</div>
               </div>
-            ) : result.hits.length === 0 && result.norms.length === 0 ? (
+            ) : hits.length === 0 && norms.length === 0 ? (
               <div className="notice">
                 <span className="label">Nicht gefunden</span>
                 <div>Nichts gefunden. Prüfe die Schreibweise{filtered ? ' oder suche im ganzen Archiv' : ''}.</div>
                 {filtered && (
                   <div>
-                    <button type="button" className="open-button" onClick={() => update({ typ: null, projekt: null })}>
+                    <button type="button" className="open-button" onClick={() => update({ typ: null, projekt: null, quelle: null, jahr: null })}>
                       Im ganzen Archiv suchen
                     </button>
                   </div>
@@ -174,14 +160,14 @@ export function SearchPage() {
               </div>
             ) : (
               <>
-                <ResultsTable hits={result.hits} norms={result.offset === 0 ? result.norms : []} offset={result.offset} selectedId={docId} onSelect={select} />
+                <ResultsTable hits={hits} norms={norms} offset={result.offset} selectedId={docId} onSelect={select} />
                 <div className="list-foot">
                   {result.offset > 0 && (
                     <button type="button" className="open-button" onClick={() => update({ offset: String(Math.max(0, offset - PAGE_SIZE)) }, true)}>
                       Zurück
                     </button>
                   )}
-                  {result.offset + result.hits.length < result.documents && (
+                  {normen !== 'nur' && result.offset + result.hits.length < result.documents && (
                     <button type="button" className="open-button" onClick={() => update({ offset: String(offset + PAGE_SIZE) }, true)}>
                       Weitere {formatNumber(Math.min(PAGE_SIZE, result.documents - result.offset - result.hits.length))} Treffer
                     </button>

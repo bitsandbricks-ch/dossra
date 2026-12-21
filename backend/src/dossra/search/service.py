@@ -96,8 +96,11 @@ class Searcher:
         return tantivy.Query.boolean_query(subs) if subs else None
 
     def search(self, q: str, *, groups: list[str], project_numbers: list[str] | None = None,
-               hidden_projects: list[str] | None = None, ext: list[str] | None = None, offset: int = 0,
+               hidden_projects: list[str] | None = None, ext: list[str] | None = None,
+               sources: list[str] | None = None, year: str | None = None, offset: int = 0,
                limit: int = 20, with_norms: bool = True) -> SearchResult:
+        """`sources` (source ids) and `year` ("2023" or "2020-2023", file date) narrow the file hits like `ext`;
+        they do not apply to norms."""
         t0 = time.monotonic()
         node = parse(q)
         if node is None:
@@ -119,6 +122,14 @@ class Searcher:
         if ext:
             filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
                 self.index.schema, "ext", [e.lower() for e in ext])))
+        if sources:
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
+                self.index.schema, "source", [x.lower() for x in sources])))
+        if year:
+            try:
+                filters.append((tantivy.Occur.Must, self.builder.year_range(year)))
+            except QueryError as exc:
+                return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
         searcher = self.index.searcher()
         hl = self._highlight_query(node)
         snip = tantivy.SnippetGenerator.create(searcher, hl, self.index.schema, "content") if hl else None

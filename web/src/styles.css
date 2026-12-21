@@ -76,6 +76,15 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--d-chip-line); border-radius: 999px; color: var(--d-chip-text); font: inherit; font-size: 13px; font-weight: 500; background: var(--d-chip); cursor: pointer; }
 .chip-add { padding: 4px 12px; border: 1px dashed #c9c9cf; border-radius: 999px; background: #fff; color: var(--d-muted); font: inherit; font-size: 13px; cursor: pointer; }
 .chip-add:hover { border-color: var(--d-muted); color: var(--d-ink); }
+.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.filter-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 12px; border: 1px solid var(--d-card-line); border-radius: 999px; background: #fff; color: var(--d-ink); font: inherit; font-size: 13px; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.filter-pill:hover { border-color: #c9c9cf; background: #fafafb; }
+.filter-pill b { font-weight: 600; }
+.filter-pill .caret { font-size: 10px; color: var(--d-muted); }
+.filter-pill.on { background: var(--d-chip); border-color: var(--d-chip-line); color: var(--d-chip-text); }
+.filter-pill.on .caret { color: var(--d-chip-text); }
+.filter-reset { border: 0; background: none; padding: 4px 6px; font: inherit; font-size: 13px; color: var(--d-muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.filter-reset:hover { color: var(--d-ink); }
 .notice { background: #fff; border: 1px solid var(--d-card-line); border-radius: 12px; padding: 20px 24px; display: flex; flex-direction: column; gap: 6px; }
 .notice.error { border-color: #f0c4c4; background: #fdf3f3; }
 

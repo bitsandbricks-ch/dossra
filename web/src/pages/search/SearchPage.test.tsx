@@ -18,6 +18,15 @@ function result(over: Partial<SearchResult> = {}): SearchResult {
   return { query: 'Holzelementbau', documents: 1, pages: 2, took_ms: 31, error: null, hits: [HIT], norms: [], scope: null, offset: 0, limit: 20, ...over };
 }
 
+const OPTIONS = {
+  projects: [{ id: 'p1', number: '2417', name: 'Doppelkindergarten Brunnen', status: 'aktiv' }],
+  sources: [{ id: 's1', name: 'Projekte' }, { id: 's2', name: 'Archiv' }],
+  years: [2025, 2024, 2023],
+};
+
+const NORM = { id: 'n1', code: 'SIA 358', edition: '2010', title: 'Geländer und Brüstungen', publisher: 'SIA', status: 'gültig',
+  viewer_url: 'https://shop.sia.ch/viewer/358', office_note: 'Bei Kindergärten Ziffer 3.1 beachten.', sections: [{ ziffer: '3.1', titel: 'Höhe' }], verified: false };
+
 function Where() {
   const loc = useLocation();
   return <output data-testid="where">{loc.pathname + loc.search}</output>;
@@ -65,19 +74,53 @@ describe('search page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Anführungszeichen nicht geschlossen.');
   });
 
-  it('sends type filters as file endings and shows them as chips', async () => {
-    const calls = mockFetch({ '/api/search': result() });
+  it('sends type filters as file endings; the Typ dropdown ticks and unticks them', async () => {
+    const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
     page('/?q=holz&typ=word,pdf');
     await screen.findByText('Brandschutzkonzept Kindergarten');
     const search = calls.find((c) => c.url.pathname === '/api/search')!;
     expect(search.url.searchParams.getAll('typ')).toEqual(['pdf', 'doc', 'docx', 'rtf', 'odt']);
-    await userEvent.click(screen.getByRole('button', { name: 'Filter Word entfernen' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Typ: PDF, Word' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Word/ }));
     expect(screen.getByTestId('where')).toHaveTextContent('typ=pdf');
+    expect(screen.getByTestId('where')).not.toHaveTextContent('word');
+  });
+
+  it('filters by project, source and year from the dropdowns, and sends them to the API', async () => {
+    const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
+    page('/?q=holz');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    await userEvent.click(await screen.findByRole('button', { name: 'Projekt' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Doppelkindergarten/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Quelle' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Archiv' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Jahr' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: '2024' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('projekt=p1');
+    expect(screen.getByTestId('where')).toHaveTextContent('quelle=s2');
+    expect(screen.getByTestId('where')).toHaveTextContent('jahr=2024');
+    const last = calls.filter((c) => c.url.pathname === '/api/search').at(-1)!;
+    expect(last.url.searchParams.get('projekt')).toBe('p1');
+    expect(last.url.searchParams.getAll('quelle')).toEqual(['s2']);
+    expect(last.url.searchParams.get('jahr')).toBe('2024');
+    expect(screen.getByRole('button', { name: 'Projekt: 2417 Doppelkindergarten Brunnen' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/\?q=holz$/);
+  });
+
+  it('hides norms or files with the Normen dropdown', async () => {
+    mockFetch({ '/api/search': result({ norms: [NORM] }), '/api/search/options': OPTIONS });
+    page('/?q=Geländer&normen=aus');
+    expect(await screen.findByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument();
+    expect(screen.queryByText('SIA 358')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Normen: Ohne Normen' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Nur Normen' }));
+    expect(await screen.findByText('SIA 358')).toBeInTheDocument();
+    expect(screen.queryByText('Brandschutzkonzept Kindergarten')).not.toBeInTheDocument();
   });
 
   it('lists matching norms in the result list, register only, before the files', async () => {
-    const norm = { id: 'n1', code: 'SIA 358', edition: '2010', title: 'Geländer und Brüstungen', publisher: 'SIA', status: 'gültig',
-      viewer_url: 'https://shop.sia.ch/viewer/358', office_note: 'Bei Kindergärten Ziffer 3.1 beachten.', sections: [{ ziffer: '3.1', titel: 'Höhe' }], verified: false };
+    const norm = NORM;
     mockFetch({ '/api/search': result({ norms: [norm] }) });
     page('/?q=Geländer');
     const row = await screen.findByRole('row', { name: 'SIA 358, Ausgabe 2010' });

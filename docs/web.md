@@ -47,8 +47,26 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 - **Every hit names its source:** document, page, and "nicht gefunden" when nothing matches.
 - **No HTML from files.** Snippets come as escaped text with `<b>` around matches; `snippetParts()` turns them into
   React text. Never use `dangerouslySetInnerHTML`.
-- **State in the address.** The search page keeps `q`, `typ`, `projekt`, `offset`, `doc` and `seite` in the URL, so a
-  search can be bookmarked and the back button works.
+- **State in the address.** The search page keeps `q`, the filters (`projekt`, `typ`, `quelle`, `jahr`, `normen`),
+  `offset`, `doc` and `seite` in the URL, so a search can be bookmarked and the back button works.
+
+## Search filters
+
+The pills under the search field (`pages/search/FilterBar.tsx`) are dropdowns. A pill turns green and names its value
+when a filter is applied; "Filter zurücksetzen" clears them all.
+
+| Pill | Address | Sent to `/api/search` as | Choices from |
+| --- | --- | --- | --- |
+| Projekt | `projekt=<id>` | `projekt` | `/api/search/options` (`projects`, active first; search box from 9 projects) |
+| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | fixed list |
+| Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` (`sources`); hidden with only one source |
+| Jahr | `jahr=2023` or `2022-2023` | `jahr` (file date) | `/api/search/options` (`years`) |
+| Normen | `normen=aus` or `nur` | not sent: the page hides norm rows or file rows | fixed list |
+
+`/api/search/options` lists only projects the person may see, and only sources and years where they can see at least
+one file, so the dropdowns never reveal what the NAS hides. Quelle and Jahr narrow the files only, never the norms.
+To add a filter: add the field to `Filters` and `readFilters()` in `filters.ts`, a `FilterMenu` in `FilterBar.tsx`, and
+(if the server must filter) a query parameter in `backend/src/dossra/api/search.py` and `Searcher.search()`.
 
 ## Adding a page to a section
 

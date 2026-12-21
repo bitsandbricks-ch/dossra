@@ -273,6 +273,23 @@ def test_project_scope(searcher):
     assert set(ids(searcher, "Fassade", ext=["JPG"])) == {"foto"}
 
 
+def test_year_and_source_filters(searcher):
+    assert set(ids(searcher, "Beton", year="2019")) == {"beton"}
+    assert set(ids(searcher, "Beton", year="2019-2021")) == {"beton", "holz_beton"}
+    assert set(ids(searcher, "Beton", sources=["test"])) == set(ids(searcher, "Beton"))
+    assert ids(searcher, "Beton", sources=["andere"]) == []
+    assert searcher.search("Beton", groups=ALL, year="neunzehn").error
+
+
+def test_filters_do_not_hide_norms(tmp_path):
+    index = SearchIndex(tmp_path)
+    index.replace_many({"n1": [IndexDoc(key="norm:n1", kind="norm", doc_id="n1", title="TEST 901 Holzbau", name="TEST 901",
+                                        path="2026", content="Holzbau", groups=["*"], mtime=datetime(2026, 1, 1, tzinfo=UTC),
+                                        ext="norm")]})
+    r = Searcher(index).search("Holzbau", groups=["projekte"], sources=["x"], year="2019")
+    assert [n.doc_id for n in r.norms] == ["n1"]
+
+
 def test_norms_are_separate_and_filtered(tmp_path):
     index = SearchIndex(tmp_path)
     index.replace_many({
