@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     # OCR: languages for Tesseract (deu+fra+ita for Swiss offices), and a size limit per file.
     ocr_languages: str = "deu+fra+ita+eng"
     ocr_max_mb: int = 200
+    # Files read and OCRed at the same time while indexing. Each OCR run of a PDF uses up to two CPU cores
+    # (extract/ocr.py), so 2 suits a 4-core server that also answers searches; raise it on a bigger machine.
+    index_workers: int = 2
     extract_max_mb: int = 200
     # Content hash (SHA-256) for System › Doppelte Dateien: files up to this size are read once to hash them,
     # also those Dossra doesn't extract (DWG, ZIP, PLN). 0 = no hashing beyond the files read for text anyway.

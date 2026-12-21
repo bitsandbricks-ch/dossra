@@ -166,6 +166,9 @@ def overview(s: Session = DB, p: Principal = Depends(principal)) -> dict:
         "pending": counts.get("pending", 0) + counts.get("processing", 0) + counts.get("meta", 0),
         "errors": counts.get("error", 0), "last_sync": last_sync.isoformat() if last_sync else None,
         "sources": s.scalar(select(func.count()).select_from(Source)) or 0,
+        # Header "NAS verbunden": switched-on sources whose last sync or check failed.
+        "source_problems": s.scalar(select(func.count()).select_from(Source).where(
+            Source.enabled.is_(True), Source.last_status.startswith("Fehler"))) or 0,
         "alerts": [{"id": str(a.id), "title": a.title, "kind": a.kind, "created": a.created_at.isoformat()} for a in alerts],
         "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "phase": x.phase} for x in recent],
     }

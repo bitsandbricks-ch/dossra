@@ -27,7 +27,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `theme.ts` | Planblau accent and square corners on the shared BitsAndBricks theme |
 | `styles.css` | the soft look: shell, results table, info cards, chips, buttons |
 | `format.ts` | Swiss dates and numbers, snippet and query helpers |
-| `shell/` | rail (`nav.tsx`), top bar and axis labels (`Shell.tsx`), status bar, ⌘K menu, logo |
+| `shell/` | header with NAS status and the rail (`Shell.tsx`, `nav.tsx`), the search bar on every page (`SearchBar.tsx`: field, filter pills, ⌘K and / focus it), status bar, logo |
 | `pages/search/` | the search page: results table (norm rows first, then files), filters, document viewer |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
 | `pages/licence/` | System › Lizenz (`/admin/lizenz`, a tab of the System pages) and the licence banner in the shell ([licensing.md](licensing.md)) |
@@ -84,4 +84,4 @@ To add a filter: add the field to `Filters` and `readFilters()` in `filters.ts`,
    the server (`/api/docs` shows them).
 4. Add a test next to it (`*.test.tsx`); `test/render.tsx` has `renderAt()` and `mockFetch()`.
 
-A new section needs a line in `shell/nav.tsx` (rail and ⌘K) and a route in `App.tsx`.
+A new section needs a line in `shell/nav.tsx` (the rail) and a route in `App.tsx`.

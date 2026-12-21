@@ -5,7 +5,7 @@ import { App } from './App';
 import { mockFetch } from './test/render';
 
 const ME = { id: 'u1', email: 'lea@muster-architektur.ch', name: 'Lea Muster', role: 'member', nas_groups: ['projekte'], office: 'Muster Architektur AG' };
-const OVERVIEW = { office: 'Muster Architektur AG', files: 31204, indexed: 31000, pending: 204, errors: 0, last_sync: null, sources: 1, alerts: [], projects: [] };
+const OVERVIEW = { office: 'Muster Architektur AG', files: 31204, indexed: 31000, pending: 204, errors: 0, last_sync: null, sources: 1, source_problems: 0, alerts: [], projects: [] };
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -85,6 +85,39 @@ describe('shell', () => {
     mockFetch({ '/api/auth/me': { ...ME, role: 'admin' }, '/api/overview': OVERVIEW });
     renderApp('/admin');
     expect(await screen.findByRole('link', { name: /System/ })).toBeInTheDocument();
+  });
+
+  it('shows the NAS status in the header, and when a source failed', async () => {
+    mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
+    renderApp('/projekte');
+    expect(await screen.findByText('NAS verbunden')).toBeInTheDocument();
+    vi.unstubAllGlobals();
+    mockFetch({ '/api/auth/me': ME, '/api/overview': { ...OVERVIEW, source_problems: 1 } });
+    renderApp('/projekte');
+    expect(await screen.findByText('NAS gestört')).toBeInTheDocument();
+  });
+
+  it('has the search bar on every page; Enter there opens the search page', async () => {
+    mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW, '/api/projects': [], '/api/search': { query: 'Holz', documents: 0, pages: 0, took_ms: 1, error: null, hits: [], norms: [], scope: null, offset: 0, limit: 20 } });
+    renderApp('/normen');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Suche im Büroarchiv' }), 'Holz{Enter}');
+    expect(await screen.findByText('Nicht gefunden')).toBeInTheDocument();
+  });
+
+  it('shows only the search field, no filter pills, on Meldungen', async () => {
+    mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
+    renderApp('/meldungen');
+    expect(await screen.findByRole('textbox', { name: 'Suche im Büroarchiv' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Filter' })).not.toBeInTheDocument();
+  });
+
+  it('puts the cursor in the search field with ⌘K', async () => {
+    mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
+    renderApp('/projekte');
+    const field = await screen.findByRole('textbox', { name: 'Suche im Büroarchiv' });
+    expect(field).not.toHaveFocus();
+    await userEvent.keyboard('{Meta>}k{/Meta}');
+    expect(field).toHaveFocus();
   });
 
   it('answers unknown addresses with "nicht gefunden"', async () => {

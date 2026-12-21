@@ -74,6 +74,7 @@ letters, soft hyphens go, and words split at a line end ("Brand-␤schutz") are 
 | Scanned pages OCRed per PDF | `pdf.OCR_MAX_PAGES` | 300 |
 | OCR time | `ocr.OCR_SECONDS_BASE` + `OCR_SECONDS_PER_PAGE` × pages | 60 s + 20 s/page |
 | CPU cores per OCR run | `ocr.OCR_JOBS` | 2 |
+| Files read and OCRed at the same time | `DOSSRA_INDEX_WORKERS` | 2 |
 | Image size | `image.MAX_PIXELS` (refused), `OCR_MAX_PIXELS` (scaled down for OCR) | 200 MP, 12 MP |
 | Video bytes read | `video.VIDEO_READ_BYTES` from the start and from the end; no file size limit | 16 MB + 16 MB |
 | ffprobe time | `video.FFPROBE_SECONDS` | 60 s |

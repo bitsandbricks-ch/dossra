@@ -71,3 +71,17 @@ def test_files_gone_from_the_database_are_cleaned_out_of_the_index(env):
     assert [h["name"] for h in first["hits"]] == ["bericht.docx"]  # the stale file did not take the slot
     again = client.get("/api/search", params={"q": "Holzelementbau"}).json()
     assert again["documents"] == 1  # and it is gone from the counts
+
+
+def test_overview_counts_sources_whose_last_check_failed(env):
+    from sqlalchemy import select
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Source
+
+    assert env["as"]("mit").get("/api/overview").json()["source_problems"] == 0
+    with session_scope() as s:
+        s.scalars(select(Source)).one().last_status = "Fehler: NAS nicht erreichbar"
+    data = env["as"]("mit").get("/api/overview").json()
+    assert data["sources"] == 1
+    assert data["source_problems"] == 1

@@ -11,12 +11,10 @@ import { formatAgo, formatNumber } from '../format';
 
 const REFRESH_MS = 60_000;
 
-export function StatusBar() {
+/** The office counts for the header and the status bar, read once a minute. */
+export function useOverview(): { data: Overview | null; failed: boolean } {
   const [data, setData] = useState<Overview | null>(null);
   const [failed, setFailed] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const me = useMe();
-
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -24,13 +22,22 @@ export function StatusBar() {
         (o) => alive && (setData(o), setFailed(false)),
         () => alive && setFailed(true),
       );
-      getLicence().then((l) => alive && setPaused(!l.indexing), () => undefined);
     load();
     const t = window.setInterval(load, REFRESH_MS);
     return () => {
       alive = false;
       window.clearInterval(t);
     };
+  }, []);
+  return { data, failed };
+}
+
+export function StatusBar({ data, failed }: { data: Overview | null; failed: boolean }) {
+  const [paused, setPaused] = useState(false);
+  const me = useMe();
+
+  useEffect(() => {
+    getLicence().then((l) => setPaused(!l.indexing), () => undefined);
   }, []);
 
   return (
