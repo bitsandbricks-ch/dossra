@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     data_dir: Path = Path("/var/lib/dossra")
     # Shown in the UI header.
     office_name: str = "Mein Büro"
+    # Schedules at fixed times (weekdays + time) run in this time zone, summer time included.
+    timezone: str = "Europe/Zurich"
     # Session cookies: set to true behind HTTPS.
     secure_cookies: bool = False
     session_hours: int = 12

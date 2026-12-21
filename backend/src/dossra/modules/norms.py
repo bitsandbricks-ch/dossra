@@ -76,7 +76,7 @@ def replace_edition(s: Session, old: Norm, *, edition: str, valid_from=None, tit
     old.status, old.replaced_by_id = "ersetzt", new.id
     s.flush()
     replacement_alerts(s)
-    jobs.enqueue(s, kind="norms.reindex")
+    jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
     return new
 
 
@@ -153,7 +153,7 @@ def import_csv(s: Session, data: str) -> int:
             n += 1
     link_replacements(s)
     replacement_alerts(s)
-    jobs.enqueue(s, kind="norms.reindex")
+    jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
     return n
 
 

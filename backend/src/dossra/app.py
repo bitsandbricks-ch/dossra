@@ -33,7 +33,8 @@ def _rebuild_if_needed() -> None:
     if getattr(get_index(), "needs_rebuild", False):
         log.info("index schema changed, rebuilding from the database")
         with session_scope() as s:
-            jobs.enqueue(s, kind="index.rebuild", idempotency_key=f"rebuild:schema:{SCHEMA_VERSION}")
+            jobs.enqueue(s, kind="index.rebuild", idempotency_key=f"rebuild:schema:{SCHEMA_VERSION}",
+                         dedupe_key=jobs.ALL)
 
 
 @contextlib.asynccontextmanager
@@ -61,11 +62,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    from .api import admin, auth, files, licence, projects, saved_searches, search, standort
+    from .api import admin, admin_jobs, auth, files, licence, projects, saved_searches, search, standort
     from .api import norms as norms_api
 
     app = FastAPI(title="Dossra", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
-    for r in (auth.router, search.router, projects.router, norms_api.router, admin.router, standort.router,
+    for r in (auth.router, search.router, projects.router, norms_api.router, admin.router, admin_jobs.router, standort.router,
               saved_searches.router, files.router, licence.router):
         app.include_router(r)
 
