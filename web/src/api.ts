@@ -79,6 +79,8 @@ export interface Me {
   role: string;
   nas_groups: string[];
   office: string;
+  /** buero (default) or privat: Dossra at home (docs/privat.md). */
+  mode?: 'buero' | 'privat';
   /** System › Funktionen: switches, areas and labels (src/features.ts). */
   features?: Features;
 }
