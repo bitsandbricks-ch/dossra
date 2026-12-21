@@ -126,3 +126,23 @@ describe('shell', () => {
     expect(await screen.findByText(/Diese Seite gibt es nicht/)).toBeInTheDocument();
   });
 });
+
+describe('privat mode', () => {
+  it('shows the home rail and the Start page at /', async () => {
+    mockFetch({
+      '/api/auth/me': { ...ME, office: 'Zuhause · Familien-NAS', mode: 'privat' },
+      '/api/overview': OVERVIEW,
+      '/api/home/start': () => new Response('{"detail":"x"}', { status: 500 }),
+      '/api/home/zuhause': { address: null, found: false, facts: [], note: null },
+    });
+    renderApp('/');
+    const rail = await screen.findByRole('navigation', { name: 'Bereiche' });
+    for (const label of ['Start', 'Suche', 'Dateien', 'Fotos', 'Steuern', 'Fristen', 'Grundlagen']) {
+      expect(rail).toHaveTextContent(label);
+    }
+    expect(rail).not.toHaveTextContent('Normen');
+    expect(screen.getByText('Zuhause · Familien-NAS')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Datei, Foto, Rechnung oder Stichwort')).toBeInTheDocument();
+    expect(await screen.findByText('Dossra · Privat')).toBeInTheDocument();
+  });
+});
