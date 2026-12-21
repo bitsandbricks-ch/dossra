@@ -2,8 +2,8 @@
 Grundlagen entry, and the newest version seen. Existing watches stay page watches, except Fedlex and EUR-Lex links,
 which switch to their law source (their next check sets the version without an alert).
 
-Revision ID: 0009
-Revises: 0008
+Revision ID: 0010
+Revises: 0009
 Create Date: 2026-12-21 16:40:00
 """
 
@@ -12,8 +12,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = '0009'
-down_revision = '0008'
+revision = '0010'
+down_revision = '0009'
 branch_labels = None
 depends_on = None
 
