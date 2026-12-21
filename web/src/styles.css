@@ -45,7 +45,7 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 /* ── Shell: rail, top bar, status bar ──────────────────────────────────── */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
 .shell-body { flex: 1; display: flex; min-height: 0; }
-.rail { width: 84px; flex: 0 0 84px; border-right: 1px solid var(--d-card-line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; box-sizing: border-box; position: sticky; top: 64px; height: calc(100vh - 64px); background: #fff; }
+.rail { width: 84px; flex: 0 0 84px; border-right: 1px solid var(--d-card-line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; box-sizing: border-box; position: sticky; top: 64px; height: calc(100vh - 64px - 34px); background: #fff; }
 .rail a.rail-item { width: 70px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0; border-radius: 8px; text-decoration: none; color: var(--d-muted); transition: background 0.15s, color 0.15s; }
 .rail a.rail-item span { font-size: 10.5px; font-weight: 500; }
 .rail a.rail-item:hover { color: var(--d-ink); background: #f4f4f5; }
@@ -85,7 +85,7 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .user-button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--d-chip); color: var(--d-waldgruen); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
 .page { flex: 1; padding: 28px 32px; display: flex; flex-direction: column; gap: 24px;
   background-color: var(--d-bg); background-image: radial-gradient(rgba(24, 24, 27, 0.09) 1px, transparent 1px); background-size: 20px 20px; }
-.statusbar { display: flex; align-items: center; gap: 22px; padding: 0 40px; min-height: 34px; border-top: 1px solid var(--d-card-line); font-size: 12px; color: var(--d-muted); flex-wrap: wrap; background: #fff; }
+.statusbar { display: flex; align-items: center; gap: 22px; padding: 0 40px; height: 34px; overflow: hidden; border-top: 1px solid var(--d-card-line); font-size: 12px; color: var(--d-muted); flex-wrap: wrap; background: #fff; position: sticky; bottom: 0; z-index: 20; box-sizing: border-box; } /* always visible at the bottom of the window */
 .statusbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .statusbar a { color: inherit; }
 
@@ -141,7 +141,7 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .list-foot { padding: 12px 0 0 14px; font-size: 13px; color: var(--d-muted); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .aside { flex: 1 1 300px; max-width: 420px; min-width: 280px; display: flex; flex-direction: column; gap: 20px; }
 /* The opened document stays in view while the list scrolls (Mike: "pin on scroll"). */
-.search-body .aside { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.search-body .aside { position: sticky; top: 80px; max-height: calc(100vh - 64px - 34px - 32px); overflow-y: auto; }
 
 /* Info cards (norm card, document head): a white card with a grid of small labelled cells. */
 .schild { background: #fff; border: 1px solid var(--d-card-line); border-radius: 12px; overflow: hidden; }
