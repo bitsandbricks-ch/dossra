@@ -70,6 +70,13 @@ class WatchIn(BaseModel):
     norm_id: uuid.UUID | None = None
 
 
+class WatchPatch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    url: HttpUrl | None = None
+    norm_id: uuid.UUID | None = None
+    enabled: bool | None = None
+
+
 def _card(n: Norm, extra: dict[str, Any] | None = None) -> dict:
     return {"id": str(n.id), "code": n.code, "edition": n.edition, "title": n.title, "publisher": n.publisher,
             "status": n.status, "valid_from": n.valid_from.isoformat() if n.valid_from else None,
@@ -181,14 +188,20 @@ async def import_norms(file: UploadFile, s: Session = DB, p: Principal = Depends
 # --- alerts -------------------------------------------------------------------------------------------------------
 
 @router.get("/alerts")
-def list_alerts(open_only: bool = True, s: Session = DB, p: Principal = Depends(principal)) -> list[dict]:
+def list_alerts(open_only: bool = True, kind: str | None = None, norm_id: uuid.UUID | None = None, s: Session = DB,
+                p: Principal = Depends(principal)) -> list[dict]:
     visible = {x.id for x in s.scalars(proj.visible_query(p))}
     q = select(Alert).order_by(Alert.created_at.desc()).limit(200)
     if open_only:
         q = q.where(Alert.resolved_at.is_(None))
+    if kind:
+        q = q.where(Alert.kind == kind)
+    if norm_id:
+        q = q.where(Alert.norm_id == norm_id)
     return [{"id": str(a.id), "kind": a.kind, "title": a.title, "body": a.body, "created": a.created_at.isoformat(),
              "resolved": a.resolved_at.isoformat() if a.resolved_at else None,
-             "norm_id": str(a.norm_id) if a.norm_id else None, "project_id": str(a.project_id) if a.project_id else None}
+             "norm_id": str(a.norm_id) if a.norm_id else None, "project_id": str(a.project_id) if a.project_id else None,
+             "watch_id": str(a.watch_id) if a.watch_id else None}
             for a in s.scalars(q) if a.project_id is None or a.project_id in visible]
 
 
@@ -222,6 +235,33 @@ def add_watch(body: WatchIn, s: Session = DB, p: Principal = Depends(admin)) -> 
     s.flush()
     audit.record(s, p.id, "watch.create", str(w.id), url=w.url)
     return {"id": str(w.id)}
+
+
+@router.patch("/watches/{wid}")
+def patch_watch(wid: uuid.UUID, body: WatchPatch, s: Session = DB, p: Principal = Depends(admin)) -> dict:
+    """Rename, move to another URL, link to a norm, or pause. A new URL starts fresh (no old fingerprint)."""
+    w = s.get(Watch, wid)
+    if w is None:
+        raise HTTPException(404, "Nicht gefunden.")
+    changes = body.model_dump(exclude_unset=True)
+    if "url" in changes and changes["url"] is not None:
+        changes["url"] = str(changes["url"])
+        if changes["url"] != w.url:
+            w.last_hash = w.last_checked_at = w.last_changed_at = w.last_status = None
+    for k, v in changes.items():
+        if k in ("name", "url", "enabled") and v is None:
+            continue
+        setattr(w, k, v)
+    audit.record(s, p.id, "watch.update", str(w.id), fields=",".join(changes))
+    return {"ok": True}
+
+
+@router.post("/watches/check", status_code=202)
+def check_watches_now(s: Session = DB, p: Principal = Depends(admin)) -> dict:
+    """Queue a check of all watched pages now instead of waiting for the weekly run."""
+    jobs.enqueue(s, kind="norms.check_watches")
+    audit.record(s, p.id, "watch.check", None)
+    return {"queued": True}
 
 
 @router.delete("/watches/{wid}", status_code=204)

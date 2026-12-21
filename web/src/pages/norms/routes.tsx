@@ -1,15 +1,19 @@
 /**
- * Routes under the Normenregister section. This folder (web/src/pages/norms/) belongs to the Normenregister pages;
- * replace the placeholder with them. Paths here are relative to the section's path in App.tsx.
+ * Routes under /normen (paths are relative to the section's path in App.tsx):
+ *   /normen       the register (NormListPage)
+ *   /normen/:id   one entry (NormDetailPage)
  */
 import { Route, Routes } from 'react-router-dom';
-import { Placeholder } from '../Placeholder';
+import { NotFoundPage } from '../NotFoundPage';
+import { NormDetailPage } from './NormDetailPage';
+import { NormListPage } from './NormListPage';
 
 export default function NormsRoutes() {
   return (
     <Routes>
-      <Route index element={<Placeholder title="Normenregister" />} />
-      <Route path="*" element={<Placeholder title="Normenregister" />} />
+      <Route index element={<NormListPage />} />
+      <Route path=":id" element={<NormDetailPage />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
