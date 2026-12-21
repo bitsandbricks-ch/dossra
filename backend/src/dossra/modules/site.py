@@ -33,6 +33,7 @@ from ..core.models import Project, ProjectSite
 from ..geo import geoadmin, oereb
 from ..geo.geoadmin import GeoError
 from ..search.index import fold
+from . import project_types
 from . import projects as proj
 
 log = logging.getLogger("dossra.site")
@@ -71,6 +72,7 @@ GWR_ENERGY = {
 GWR_CATEGORY = {1010: "Provisorische Unterkunft", 1020: "Wohngebäude", 1030: "Wohngebäude mit Nebennutzung",
                 1040: "Gebäude mit teilweiser Wohnnutzung", 1060: "Gebäude ohne Wohnnutzung", 1080: "Sonderbau"}
 
+PART = "grundstueck"  # the project part this module serves (modules/project_types.py)
 REFRESH_DAYS = 180  # older data is fetched again when the tab is opened
 
 
@@ -286,6 +288,10 @@ def request(s: Session, project: Project, *, force: bool = False, actor_id: str 
     row = s.get(ProjectSite, project.id)
     if q is None or not get_settings().outbound_enabled:
         return row
+    # Only types with the Grundstück part fetch, and only while their module may start new work (Idee 22). An ended
+    # module keeps what was fetched, read-only.
+    if not project_types.part_writable(s, project.type, PART):
+        return row
     stale = row is not None and row.fetched_at is not None and (datetime.now(UTC) - row.fetched_at).days > REFRESH_DAYS
     if row is not None and row.query == q and not force and not stale:
         return row
@@ -309,6 +315,13 @@ def fetch_job(ctx: JobContext) -> dict:
         row = s.get(ProjectSite, pid)
         if row is None:
             raise PermanentJobError("Projekt gelöscht")
+        x = s.get(Project, pid)
+        if x is None or not project_types.part_writable(s, x.type, PART):
+            if row.fetched_at:
+                row.status, row.error = "fertig", None
+            else:
+                row.status, row.error = "fehler", "Dieser Projekttyp hat kein Grundstück, oder sein Modul ist abgelaufen."
+            return {"skipped": "licence"}
         query = row.query
     try:
         with geoadmin.client() as c:
@@ -375,6 +388,8 @@ def resolve_field(s: Session, p: Principal, field: str, value: str) -> list[str]
     if col == "es":
         want = {"1": "i", "2": "ii", "3": "iii", "4": "iv"}.get(want, want)
     visible = proj.visible_query(p).subquery()
+    with_part = [t.id for t in project_types.TYPES if PART in t.parts]  # a Tech project has no parcel fields
     rows = s.execute(select(Project.number, getattr(ProjectSite, col)).join(
-        ProjectSite, ProjectSite.project_id == Project.id).where(Project.id.in_(select(visible.c.id)))).all()
+        ProjectSite, ProjectSite.project_id == Project.id).where(Project.id.in_(select(visible.c.id)),
+                                                                Project.type.in_(with_part))).all()
     return [number.lower() for number, v in rows if v and fold(str(v)).lower().replace(" ", "") == want]

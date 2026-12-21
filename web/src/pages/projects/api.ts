@@ -30,10 +30,50 @@ export const VISIBILITY_LABEL: Record<Visibility, string> = {
   mitglieder: 'Nur Mitglieder',
 };
 
+/**
+ * Project types (board "Idee 22"). The type decides which module parts (tabs) a project shows. "allgemein" is Basis
+ * and always there; every other type needs its module in the licence. Server: backend/src/dossra/modules/project_types.py.
+ */
+export type ProjectTypeId = 'allgemein' | 'architektur' | 'ingenieur' | 'immobilien' | 'tech' | 'treuhand' | 'privat';
+/** Module parts a type can add to a project. Only the Grundstück tab is built so far. */
+export type ProjectPart = 'grundstueck';
+
+export interface ProjectTypeOption {
+  id: ProjectTypeId;
+  label: string;
+  hint: string;
+  module: string | null;
+  parts: ProjectPart[];
+  /** Module state: active, trial, grace, expired, not_licensed ("active" for Allgemein). */
+  state: string;
+  /** "Test, noch 23 Tage" and the like; null for Allgemein. */
+  state_label: string | null;
+  /** May be picked for a new project. */
+  selectable: boolean;
+  /** Is or was in the licence. Types that never were stay out of the picker. */
+  licensed: boolean;
+}
+
+export interface ProjectTypes {
+  types: ProjectTypeOption[];
+  /** The type a new project starts with (from the office's preset). */
+  default: ProjectTypeId;
+}
+
+/** What a project of its type shows. writable false = the module ended: tabs stay, read-only. */
+export interface ProjectTypeInfo {
+  id: ProjectTypeId;
+  label: string;
+  parts: ProjectPart[];
+  writable: boolean;
+}
+
 export interface ProjectSummary {
   id: string;
   number: string;
   name: string;
+  type: ProjectTypeId;
+  type_label: string;
   phase: string | null;
   status: ProjectStatus;
   municipality: string | null;
@@ -86,12 +126,14 @@ export interface ProjectDetail extends ProjectSummary {
   alerts: ProjectAlert[];
   my_role: MemberRole | null;
   can_edit: boolean;
+  type_info: ProjectTypeInfo;
 }
 
 /** The fields of the create and edit form. */
 export interface ProjectInput {
   number: string;
   name: string;
+  type: ProjectTypeId | null;
   phase: string | null;
   status: ProjectStatus;
   address: string | null;
@@ -127,7 +169,8 @@ export interface NormOption {
 
 const base = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
-export const listProjects = (params: { q?: string; status?: string }) => get<ProjectSummary[]>('/api/projects', params);
+export const listProjects = (params: { q?: string; status?: string; typ?: string }) => get<ProjectSummary[]>('/api/projects', params);
+export const projectTypes = () => get<ProjectTypes>('/api/projects/types');
 export const getProject = (id: string) => get<ProjectDetail>(base(id));
 export const createProject = (body: ProjectInput) => post<ProjectSummary>('/api/projects', body);
 export const updateProject = (id: string, body: Partial<ProjectInput>) => patch<ProjectSummary>(base(id), body);
@@ -150,8 +193,9 @@ export const unlinkNorm = (id: string, normId: string) => del<void>(`${base(id)}
 
 // --- Grundstück tab (/api/projects/{id}/grundstueck) ---------------------------------------------------------------
 
-/** laeuft: being fetched; fertig: data there; fehler; keine_adresse: project has no address or EGRID; aus: outbound off. */
-export type SiteStatus = 'laeuft' | 'fertig' | 'fehler' | 'keine_adresse' | 'aus';
+/** laeuft: being fetched; fertig: data there; fehler; keine_adresse: project has no address or EGRID; aus: outbound off;
+ * modul_aus: the project type's module ended before anything was fetched. */
+export type SiteStatus = 'laeuft' | 'fertig' | 'fehler' | 'keine_adresse' | 'aus' | 'modul_aus';
 
 export interface SiteTheme {
   code: string;
@@ -194,6 +238,8 @@ export interface SiteInfo {
   oereb_pdf: { name: string; at: string } | null;
   baudaten: { icon: string; title: string; detail: string; url: string }[];
   outbound: boolean;
+  /** false: the type's module ended. Stored data stays readable; no new fetch, no new ÖREB PDF. */
+  writable: boolean;
 }
 
 const siteUrl = (id: string) => `/api/projects/${encodeURIComponent(id)}/grundstueck`;

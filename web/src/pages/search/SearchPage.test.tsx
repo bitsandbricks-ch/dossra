@@ -166,6 +166,16 @@ describe('search page', () => {
     expect(screen.getByTestId('where')).not.toHaveTextContent('word');
   });
 
+  it('shows only files with a Dateityp: no norm rows, no project cards (Mike: norms still showed)', async () => {
+    mockFetch({ '/api/search': result({ norms: [NORM],
+      projects: [{ id: 'p1', number: '2417', name: 'Doppelkindergarten Brunnen', phase: 'Ausführung', hits: 3 }] }) });
+    page('/?q=holz&typ=word');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    expect(screen.queryByText('SIA 358')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Nur hier suchen/ })).toBeNull();
+    expect(screen.queryByText('Nur hier suchen')).toBeNull();
+  });
+
   // One menu per test: Mantine's menu transitions do not finish reliably in jsdom when several open in a row.
   it.each([
     ['Projekt', /Doppelkindergarten/, 'projekt', 'p1', 'Projekt: 2417 Doppelkindergarten Brunnen'],
