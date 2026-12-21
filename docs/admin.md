@@ -6,9 +6,9 @@ The System section is for admins only. `App.tsx` shows it to admins, and every `
 | Page | Path | What it does |
 |---|---|---|
 | Übersicht | `/admin` | "Was liegt auf meinem NAS?": size, files, share indexed, growth, space by type, formats, data per year, facts, biggest folders and files as a tree; "Index neu aufbauen" at the bottom. Details: [overview.md](overview.md) |
-| Datenquellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
+| Datenquellen | `/admin/quellen` | One row per source: address, files, last read, state in plain German; ⋯ menu with Duplizieren, Jetzt lesen, Verbindung testen, Pausieren, Entfernen |
 | Quelle hinzufügen | `/admin/quellen/neu` | Pick a connector, fill in its form, "Verbindung testen", save |
-| Quelle | `/admin/quellen/:id` | Test, "Jetzt lesen", folder rules, edit connection, unreadable files, remove |
+| Quelle | `/admin/quellen/:id` | Sections Verbindung, Lesen, Wer sieht was (folder rules), Öffnen auf dem Mac, a save bar; state, last runs and actions on the right |
 | Funktionen › Daten aus Bund und Kantonen | `/admin/funktionen/daten` | Public data modules (Schweiz, Kanton Schwyz): switch modules and parts on and off, see each source's access terms and last query. Details: [data-modules.md](data-modules.md) |
 | Ausschlüsse | `/admin/ausschluesse` | Rules that keep files out of search: a folder, a name pattern, file types or one file, always or only for some search words. Only hide, never widen rights. Details: [search.md](search.md#ausschlüsse-dateien-von-der-suche-ausnehmen) |
 | Doppelte Dateien | `/admin/doppelte` | Files with identical content (SHA-256): original, copies, space taken twice; filters, list for Excel. Never deletes. Details: [duplicates.md](duplicates.md) |
@@ -60,3 +60,20 @@ empty before the first sync). Saving or deleting a rule queues a background job 
   `DOSSRA_TEST_DATABASE_URL=postgresql+psycopg://dossra:dossra@localhost:5432/dossra_test` (the tables in that
   database are dropped and created again); without it the tests are skipped.
 - Web: `cd web && npm test` (`settingsForm.test.ts`, `AdminPages.test.tsx` with a fake server).
+
+## Datenquellen (boards "Idee 24" and "Idee 24b")
+
+- **State in plain German.** `backend/src/dossra/modules/source_status.py` turns `Source.last_status` (what the last
+  sync or test wrote, often a connector's raw error) into `state_state` (ok, error, paused, never), `state_text`
+  ("Passwort fehlt", "Anmeldung abgelehnt", "Freigabe nicht gefunden", "NAS nicht erreichbar", …) and
+  `state_hint` (what to do). A new connector error that people see often: add a line to `KNOWN` there.
+- **Duplizieren.** `POST /api/admin/sources/{id}/duplicate` with `name`, the settings that differ (e.g.
+  `{"share": "Administration"}`) and `copy_rules`. The server copies the other settings, the sealed secrets (sealed
+  again for the new id, never sent to the browser), default groups and OCR, then starts a first read. Folder rules
+  only with `copy_rules`, because another share rarely has the same folders. The open address for the Mac is cleared:
+  it belonged to the old share.
+- **The form** (`SourceForm.tsx`) still comes from the connector's settings schema. `exclude` goes to Lesen,
+  `open_url` to Öffnen auf dem Mac, `username` next to the password, the rest to Verbindung. A share connector gets
+  one address field; its parts open with "Einzeln bearbeiten". The save bar lists what differs from the stored source.
+  Folder rules apply at once, apart from the save bar.
+- `GET /api/admin/sources/{id}` adds the last five `sources.sync` runs and the next automatic read.

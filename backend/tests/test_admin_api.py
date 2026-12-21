@@ -128,3 +128,55 @@ def test_folders_for_rule_picker(client, tmp_path):
     assert [(f["path"], f["files"]) for f in top] == [("Office", 1), ("Projekte", 3)]
     sub = client.get(f"/api/admin/sources/{src['id']}/folders", params={"parent": "Projekte/"}).json()
     assert [(f["path"], f["name"], f["files"]) for f in sub] == [("Projekte/2104", "2104", 1), ("Projekte/2402", "2402", 2)]
+
+
+def test_duplicate_source_takes_over_password_and_asks_only_for_what_differs(client):
+    body = {"name": "NAS Projekte", "provider_id": "smb.share",
+            "settings": {"server": "nas.buero.local", "share": "Projekte", "username": "dossra", "exclude": ["*.tmp"]},
+            "secrets": {"password": "geheim-123"}, "default_groups": ["projekte"], "ocr_enabled": False}
+    src = client.post("/api/admin/sources", json=body).json()
+    assert client.put("/api/admin/rules", json={"source_id": src["id"], "path_prefix": "HR", "groups": []}).status_code < 300
+
+    r = client.post(f"/api/admin/sources/{src['id']}/duplicate",
+                    json={"name": "NAS Administration", "settings": {"share": "Administration"}, "sync": False})
+    assert r.status_code == 201, r.text
+    copy = r.json()
+    assert "geheim-123" not in r.text
+    assert copy["id"] != src["id"] and copy["name"] == "NAS Administration"
+    assert copy["settings"]["share"] == "Administration" and copy["settings"]["server"] == "nas.buero.local"
+    assert copy["settings"]["exclude"] == ["*.tmp"] and copy["ocr_enabled"] is False
+    assert copy["default_groups"] == ["projekte"] and copy["secrets"][0]["set"] is True
+    assert copy["rules"] == 0 and copy["address"] == "smb://nas.buero.local/Administration"
+
+    # The password really came along: a check with the copy's stored secrets does not say it is missing.
+    chk = client.post("/api/admin/sources/check", json={"provider_id": "smb.share", "source_id": copy["id"],
+                                                       "settings": {**copy["settings"], "server": "127.0.0.1", "port": 1}})
+    assert "Fehlt" not in (chk.json()["detail"] or "")
+
+    with_rules = client.post(f"/api/admin/sources/{src['id']}/duplicate",
+                             json={"name": "NAS Kopie", "copy_rules": True, "sync": False}).json()
+    assert with_rules["rules"] == 1
+    bad = client.post(f"/api/admin/sources/{src['id']}/duplicate", json={"name": "x", "settings": {"port": "kein"}})
+    assert bad.status_code == 422
+    assert client.post(f"/api/admin/sources/{uuid.uuid4()}/duplicate", json={"name": "x"}).status_code == 404
+
+
+def test_source_detail_has_plain_state_runs_and_next_run(client):
+    src = client.post("/api/admin/sources", json={
+        "name": "NAS", "provider_id": "smb.share", "secrets": {"password": "pw"},
+        "settings": {"server": "nas", "share": "P", "username": "u"}}).json()
+    assert src["state_state"] == "never"
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Job, Source
+    with session_scope() as s:
+        x = s.get(Source, uuid.UUID(src["id"]))
+        x.last_status = "Fehler: secret 'password' is not set"
+        s.add(Job(kind="sources.sync", dedupe_key=src["id"], status="succeeded",
+                  result={"files": 10, "new": 3, "changed": 1, "removed": 0}, finished_at=datetime.now(UTC)))
+    d = client.get(f"/api/admin/sources/{src['id']}").json()
+    assert d["state_state"] == "error" and d["state_text"] == "Passwort fehlt" and "Passwort" in d["state_hint"]
+    assert d["runs"][0]["text"] == "3 neu, 1 geändert" and d["runs"][0]["ok"] is True
+    assert "next_run" in d
+    client.patch(f"/api/admin/sources/{src['id']}", json={"enabled": False})
+    assert client.get(f"/api/admin/sources/{src['id']}").json()["state_state"] == "paused"

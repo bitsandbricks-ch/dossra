@@ -20,7 +20,9 @@ const SOURCE: Source = {
   settings: { server: 'nas', share: 'Projekte', base_path: '', username: 'dossra', port: 445, encrypt: false, open_url: null, exclude: [] },
   secrets: [{ key: 'password', label: 'Passwort des NAS-Kontos', set: true }], default_groups: ['projekte'],
   ocr_enabled: true, enabled: true, last_sync: null, status: null, files: 12, indexed: 10, errors: 0,
+  address: 'smb://nas/Projekte', state_state: 'ok', state_text: 'OK', state_hint: null, rules: 1,
 };
+const SOURCE_DETAIL = { ...SOURCE, runs: [{ id: 'j9', status: 'succeeded', ok: true, text: '3 neu, 1 geändert', at: '2026-12-21T02:14:00Z' }], next_run: null };
 
 type Call = { method: string; url: string; body: unknown };
 let calls: Call[] = [];
@@ -62,12 +64,14 @@ describe('new source', () => {
     const user = userEvent.setup();
     show('/admin/quellen/neu');
     await user.click(await screen.findByRole('button', { name: /NAS-Freigabe \(SMB\)/ }));
-    await user.type(screen.getByLabelText('Adresse einfügen'), 'smb://dossra@nas.buero.local/Projekte/2024');
+    await user.type(screen.getByLabelText('Adresse'), 'smb://dossra@nas.buero.local/Projekte/2024');
+    expect(screen.getByText('nas.buero.local')).toBeInTheDocument(); // the parts, read from the address
+    expect(screen.getByLabelText(/^Benutzername/)).toHaveValue('dossra');
+    expect(screen.getByLabelText(/^Name in Dossra/)).toHaveValue('Projekte');
+    await user.click(screen.getByRole('button', { name: 'Einzeln bearbeiten' }));
     expect(screen.getByLabelText(/^Server/)).toHaveValue('nas.buero.local');
     expect(screen.getByLabelText(/^Freigabe/)).toHaveValue('Projekte');
     expect(screen.getByLabelText(/^Unterordner/)).toHaveValue('2024');
-    expect(screen.getByLabelText(/^Benutzername/)).toHaveValue('dossra');
-    expect(screen.getByLabelText(/^Name/)).toHaveValue('Projekte');
     await user.type(screen.getByLabelText(/^Passwort des NAS-Kontos/), 'geheim');
     await user.click(screen.getByRole('button', { name: 'Verbindung testen' }));
     expect(await screen.findByText(/Verbindung ok: Freigabe lesbar/)).toBeInTheDocument();
@@ -79,10 +83,54 @@ describe('new source', () => {
   });
 });
 
+describe('source list', () => {
+  it('shows the state in plain words and duplicates a source with another share', async () => {
+    mockServer({
+      'GET /api/admin/sources': [SOURCE, { ...SOURCE, id: 's2', name: 'NAS Archiv', state_state: 'error', state_text: 'Passwort fehlt' }],
+      'GET /api/admin/providers': [SMB],
+      'POST /api/admin/sources/s1/duplicate': { ...SOURCE, id: 's3', name: 'NAS Administration', queued: true },
+      'GET /api/admin/sources/s3': { ...SOURCE_DETAIL, id: 's3', name: 'NAS Administration' },
+      'GET /api/admin/groups': [],
+      'GET /api/admin/rules': [],
+    });
+    const user = userEvent.setup();
+    show('/admin/quellen');
+    expect(await screen.findByText('Passwort fehlt')).toBeInTheDocument();
+    expect(screen.getAllByText('smb://nas/Projekte')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Weitere Aktionen für NAS Projekte' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Duplizieren' }));
+    const share = await screen.findByLabelText(/^Freigabe/);
+    await user.clear(share);
+    await user.type(share, 'Administration');
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('NAS Administration'); // the name follows the share
+    expect(screen.getByText('übernommen')).toBeInTheDocument(); // the password comes along, never its value
+    await user.click(screen.getByRole('checkbox', { name: /Ordnerregeln übernehmen \(1 Regel\)/ }));
+    await user.click(screen.getByRole('button', { name: 'Kopie anlegen und lesen' }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/duplicate'))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith('/duplicate'))!.body).toMatchObject({
+      name: 'NAS Administration', copy_rules: true, settings: { server: 'nas', share: 'Administration', username: 'dossra', open_url: null },
+    });
+    expect(await screen.findByRole('heading', { name: 'NAS Administration' })).toBeInTheDocument();
+  });
+});
+
 describe('source detail', () => {
+  it('says what failed and what to do', async () => {
+    mockServer({
+      'GET /api/admin/sources/s1': { ...SOURCE_DETAIL, state_state: 'error', state_text: 'Passwort fehlt', state_hint: 'Trag das Passwort ein.' },
+      'GET /api/admin/providers': [SMB],
+      'GET /api/admin/groups': [],
+      'GET /api/admin/rules': [],
+    });
+    show('/admin/quellen/s1');
+    expect(await screen.findByText('Letzter Lauf fehlgeschlagen')).toBeInTheDocument();
+    expect(screen.getByText('Trag das Passwort ein.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '3 neu, 1 geändert' })).toHaveAttribute('href', '/admin/aufgaben/j9');
+  });
+
   it('never shows the stored password and keeps it when left empty', async () => {
     mockServer({
-      'GET /api/admin/sources': [SOURCE],
+      'GET /api/admin/sources/s1': SOURCE_DETAIL,
       'GET /api/admin/providers': [SMB],
       'GET /api/admin/groups': ['projekte'],
       'GET /api/admin/rules': [{ id: 'r1', source_id: 's1', path: '_Office/Personal', groups: [], note: 'nur GL' }],
@@ -96,10 +144,14 @@ describe('source detail', () => {
     const pw = screen.getByLabelText(/^Passwort des NAS-Kontos/);
     expect(pw).toHaveValue('');
     expect(screen.getByText(/Gespeichert \(verschlüsselt\)/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Änderungen speichern' }));
+    expect(screen.getByText('Alles gespeichert.')).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: 'Gescannte PDFs mit OCR lesen' }));
+    expect(screen.getByText(/1 Änderung nicht gespeichert: OCR/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
     const saved = calls.find((c) => c.method === 'PATCH')!.body as Record<string, unknown>;
     expect(saved.secrets).toEqual({});
+    expect(saved.ocr_enabled).toBe(false);
     expect(saved).not.toHaveProperty('provider_id');
   });
 });
@@ -386,5 +438,15 @@ describe('overview formats', () => {
     expect(formatPercent(0.9999)).toBe('99,9 %');
     expect(formatPercent(1)).toBe('100 %');
     expect(typeQuery(['pdf'])).toBe('typ:pdf');
+  });
+});
+
+describe('formatIn', () => {
+  it('says how long until the next run', async () => {
+    const { formatIn } = await import('./SourceDetailPage');
+    const now = new Date('2026-12-21T10:00:00Z');
+    expect(formatIn('2026-12-21T10:12:00Z', now)).toBe('in 12 Min.');
+    expect(formatIn('2026-12-21T13:00:00Z', now)).toBe('in 3 Std.');
+    expect(formatIn('2026-12-21T09:59:00Z', now)).toBe('gleich');
   });
 });
