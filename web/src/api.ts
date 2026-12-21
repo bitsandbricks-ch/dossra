@@ -1,0 +1,204 @@
+/**
+ * The API client: one small fetch wrapper and the calls the shell and the search page use.
+ *
+ * Other pages (projects, norms, admin) keep their own calls next to the page, in a file like
+ * `pages/projects/api.ts`, built on `get`, `post`, `put` and `del` from here. That way each page
+ * owns its own code and this file stays short. The server's full contract is at /api/docs.
+ */
+
+/** An answer the server refused. `status` is the HTTP status; `message` is the server's German text. */
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+/** Called on every 401, so the app can show the sign-in page. Set once in AuthProvider. */
+let onUnauthorized: (() => void) | null = null;
+export function setUnauthorizedHandler(fn: (() => void) | null): void {
+  onUnauthorized = fn;
+}
+
+type Params = Record<string, string | number | boolean | string[] | null | undefined>;
+
+/** `/api/search` + `{q: 'holz', typ: ['pdf', 'docx']}` -> `/api/search?q=holz&typ=pdf&typ=docx`. Empty values are left out. */
+export function withParams(path: string, params?: Params): string {
+  if (!params) return path;
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue;
+    if (Array.isArray(value)) value.forEach((v) => qs.append(key, v));
+    else qs.append(key, String(value));
+  }
+  const s = qs.toString();
+  return s ? `${path}?${s}` : path;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin', // the session is an HttpOnly cookie
+    headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    let message = res.status >= 500 ? 'Der Server antwortet nicht richtig. Versuch es gleich nochmals.' : 'Anfrage abgelehnt.';
+    try {
+      const data = await res.json();
+      // FastAPI answers {detail: "text"} or, for invalid input, {detail: [{msg: ...}]}.
+      if (typeof data?.detail === 'string') message = data.detail;
+      else if (Array.isArray(data?.detail) && data.detail[0]?.msg) message = 'Eingabe ungültig: ' + data.detail[0].msg;
+    } catch {
+      // not JSON: keep the default text
+    }
+    if (res.status === 401 && onUnauthorized && !path.startsWith('/api/auth/')) onUnauthorized();
+    throw new ApiError(res.status, message);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export const get = <T>(path: string, params?: Params, signal?: AbortSignal) => request<T>('GET', withParams(path, params), undefined, signal);
+export const post = <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {});
+export const put = <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {});
+export const patch = <T>(path: string, body?: unknown) => request<T>('PATCH', path, body ?? {});
+export const del = <T>(path: string) => request<T>('DELETE', path);
+
+// ── Sign-in (/api/auth/*) ───────────────────────────────────────────────────
+
+export interface Me {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  nas_groups: string[];
+  office: string;
+}
+
+export const login = (email: string, password: string) => post<Me>('/api/auth/login', { email, password });
+export const logout = () => post<{ ok: boolean }>('/api/auth/logout');
+export const me = () => get<Me>('/api/auth/me');
+
+// ── Search and documents (/api/search, /api/documents/*) ───────────────────
+
+export interface ProjectRef {
+  id: string;
+  number: string;
+  name: string;
+  phase?: string | null;
+}
+
+export interface SearchHit {
+  id: string;
+  name: string;
+  title: string | null;
+  ext: string;
+  path: string;
+  folder: string;
+  source: string | null;
+  open_url: string | null;
+  /** Text around the match; the matched words are wrapped in <b>…</b>, everything else is escaped. */
+  snippet: string;
+  /** Page label of the best match ("7", "Blatt 2"), or null for files without pages. */
+  page: string | null;
+  /** Other pages with matches. */
+  pages: string[];
+  modified: string;
+  size: number;
+  ocr: boolean;
+  project: ProjectRef | null;
+}
+
+export interface NormSection {
+  ziffer: string;
+  titel?: string;
+  notiz?: string;
+}
+
+/** A row of the norm register. Register only: never holds or shows norm text (SIA licence). */
+export interface NormCard {
+  id: string;
+  code: string;
+  edition: string | null;
+  title: string;
+  publisher: string | null;
+  status: 'gültig' | 'ersetzt' | 'zurückgezogen' | 'Entwurf' | string;
+  viewer_url: string | null;
+  office_note: string | null;
+  /** Section numbers with the office's own words, never SIA text. */
+  sections: NormSection[];
+  verified: boolean;
+}
+
+export interface SearchResult {
+  query: string;
+  documents: number;
+  pages: number;
+  took_ms: number;
+  /** The query could not be read (unbalanced quote, bracket); German text for the person. */
+  error: string | null;
+  hits: SearchHit[];
+  norms: NormCard[];
+  scope: { id: string; number: string; name: string } | null;
+  offset: number;
+  limit: number;
+}
+
+export interface SearchParams {
+  q: string;
+  projekt?: string | null;
+  typ?: string[];
+  offset?: number;
+  limit?: number;
+}
+
+export const search = (p: SearchParams, signal?: AbortSignal) =>
+  get<SearchResult>('/api/search', { q: p.q, projekt: p.projekt, typ: p.typ, offset: p.offset, limit: p.limit }, signal);
+
+export interface DocumentInfo {
+  id: string;
+  name: string;
+  title: string | null;
+  path: string;
+  ext: string;
+  size: number;
+  modified: string;
+  status: string;
+  note: string | null;
+  ocr: boolean;
+  open_url: string | null;
+  pages: { no: number; label: string | null; chars: number }[];
+}
+
+export interface DocumentPageText {
+  no: number;
+  label: string | null;
+  text: string;
+}
+
+export const documentInfo = (id: string) => get<DocumentInfo>(`/api/documents/${encodeURIComponent(id)}`);
+export const documentPage = (id: string, no: number) =>
+  get<DocumentPageText>(`/api/documents/${encodeURIComponent(id)}/pages/${no}`);
+/** The file itself, read by the server through the NAS connection (for people without the NAS mounted). */
+export const documentFileUrl = (id: string) => `/api/documents/${encodeURIComponent(id)}/file`;
+
+// ── Start page and status bar (/api/overview) ──────────────────────────────
+
+export interface Overview {
+  office: string;
+  files: number;
+  indexed: number;
+  pending: number;
+  errors: number;
+  last_sync: string | null;
+  sources: number;
+  alerts: { id: string; title: string; kind: string; created: string }[];
+  projects: ProjectRef[];
+}
+
+export const overview = () => get<Overview>('/api/overview');
