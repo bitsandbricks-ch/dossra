@@ -186,6 +186,7 @@ export function SearchPage() {
             )}
           </section>
 
+          {(docId || result.norms.length > 0) && (
           <aside className="aside">
             {docId && (
               <DocumentViewer id={docId} hit={selectedHit} query={q} page={pageNo}
@@ -198,6 +199,7 @@ export function SearchPage() {
               </>
             )}
           </aside>
+          )}
         </div>
       )}
     </>

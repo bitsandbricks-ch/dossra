@@ -12,7 +12,7 @@
   --d-waldgruen-tint: #f4f8f5;
   --d-waldgruen-line: #d5e2d8;
   --d-ink: #18181b;
-  --d-line: #e4e4e7;
+  --d-line: #e0e0e4;
   --d-line-soft: #ececef;
   --d-muted: #52525b;
   --d-faint: #6b6b75; /* 5.3:1 on white, ok for small labels */
@@ -42,7 +42,7 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .rail { width: 84px; flex: 0 0 84px; border-right: 1px solid var(--d-card-line); display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 12px; box-sizing: border-box; position: sticky; top: 0; height: 100vh; background: #fff; }
 .rail-logo { height: 64px; width: 100%; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
 .rail a.rail-item { width: 70px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 0; border-radius: 8px; text-decoration: none; color: var(--d-muted); transition: background 0.15s, color 0.15s; }
-.rail a.rail-item span { font-size: 11px; font-weight: 500; }
+.rail a.rail-item span { font-size: 10.5px; font-weight: 500; }
 .rail a.rail-item:hover { color: var(--d-ink); background: #f4f4f5; }
 .rail a.rail-item.active { color: var(--d-planblau); background: #e8edf4; }
 .rail-spacer { flex: 1; }
@@ -127,7 +127,7 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .page-button { min-width: 30px; height: 26px; padding: 0 6px; border: 1px solid var(--d-card-line); border-radius: 6px; background: #fff; font-family: var(--bnb-font-mono); font-size: 12px; cursor: pointer; color: var(--d-ink); }
 .page-button.hit { border-color: var(--d-chip-line); background: var(--d-chip); color: var(--d-chip-text); }
 .page-button.current { background: var(--d-planblau); border-color: var(--d-planblau); color: #fff; }
-.page-text { white-space: pre-wrap; font-size: 13px; line-height: 1.55; max-height: 60vh; overflow: auto; background: #fff; border: 1px solid var(--d-line-soft); border-radius: 8px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(24, 24, 27, 0.06); }
+.page-text { white-space: pre-wrap; font-size: 13px; line-height: 1.55; max-height: 60vh; overflow: auto; background: #fff; border: 1px solid var(--d-line-soft); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08), 0 8px 24px -12px rgba(24, 24, 27, 0.2); }
 
 /* ── Sign-in ───────────────────────────────────────────────────────────── */
 .login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box;
