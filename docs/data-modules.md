@@ -15,6 +15,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 | **Kanton Nidwalden** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics) |
 | **Kanton Zürich** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics), Denkmal und Archäologie |
 | **Kanton Aargau** | Grundstücke, eigene Auszüge vom Kanton, Denkmal (later), Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Gewässerraum, Planungszonen) |
+| **Kanton Glarus** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand), Denkmal und Archäologie |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
@@ -161,6 +162,9 @@ The Zürich heritage check reads `https://maps.zh.ch/wfs/OGDZHWFS`: dataset 368 
 Aargau has WMS layers for heritage (`https://wms.geo.ag.ch/public/ch_ag_geo_ka_denkmalschutzobj/wms` and
 `…/ch_ag_geo_ka_bauinventarobj/wms`). On 22.12.2026 the canton had switched the server off over the holidays, so
 `ag.denkmal` is still "later".
+
+The Glarus heritage check reads `https://wfs.geo.gl.ch/` (WFS 1.1.0): monuments as points and areas, and archaeological
+zones. "im Verzeichnis" and "im Inventar" follow the date fields `verzeichnis` and `inventar` of the canton.
 
 A new canton starts with `_canton(...)` in `catalog.py`: it adds the parts every canton has (parcels, own exports,
 Umwelt), and `extra` takes the rest.

@@ -408,3 +408,16 @@ def test_denkmal_zh_monuments_and_archaeological_zones():
     assert ("Rathaus", "Limmatquai 55 · 1694-1701 · Einstufung kantonal · Kanton Zürich") in {
         (h.title, h.summary) for h in hits}
     assert any(h.kind == "Archäologie (Kanton)" and h.title.startswith("Archäologische Zone ZURI") for h in hits)
+
+
+# --- Kanton Glarus ----------------------------------------------------------------------------------------------------
+
+
+def test_denkmal_gl_asks_the_older_wfs_version():
+    glarus = sites.Place("p", "2026-05", "Stadtkirche", 2723620, 1211020, "GL")
+    calls: list[httpx.Request] = []
+    with httpx.Client(transport=transport({"wfs.geo.gl.ch": recorded("gl_denkmal.xml")}, calls)) as c:
+        hits = sites.CHECKS["gl.denkmal"](c, glarus, no_pause)
+        assert sites.CHECKS["gl.denkmal"](c, SCHWYZ, no_pause) == []
+    assert calls[0].url.params["VERSION"] == "1.1.0" and calls[0].url.params["TYPENAME"] == sites.GL_TYPES
+    assert "Kath. Kirche St. Fridolin" in {h.title for h in hits}

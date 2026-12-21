@@ -395,6 +395,7 @@ UMWELT_TOPICS: dict[str, tuple[str, ...]] = {
     "NW": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
     "ZH": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
     "AG": (WATER_ZONES, WATER_SPACE, PLANNING_ZONES),
+    "GL": (WATER_ZONES, WATER_SPACE, FOREST_LINES),
 }
 _UMWELT_KIND = {WATER_ZONES: "Gewässerschutz", WATER_SPACE: "Gewässerraum", FOREST_LINES: "Waldabstand",
                 PLANNING_ZONES: "Planungszone"}
@@ -577,6 +578,34 @@ def check_denkmal_zh(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]
     return out
 
 
+# Geoportal Glarus (WFS 1.1.0, other parameter names). Open data, also commercial, with source.
+GL_WFS = "https://wfs.geo.gl.ch/"
+GL_ARCHAEOLOGY = "ch.gl.society.archaeologischezonen"
+GL_TYPES = f"ch.gl.society.denkmalschutzobjekte_punkte,ch.gl.society.denkmalschutzobjekte_flaechen,{GL_ARCHAEOLOGY}"
+
+
+def check_denkmal_gl(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """Monuments (points and areas) and archaeological zones of the canton."""
+    if (place.canton or "").upper() != "GL":
+        return []
+    out: dict[str, Entry] = {}
+    for layer, a in wfs_features(c, GL_WFS, GL_TYPES, place, INVENTORY_RADIUS, "Geoportal Glarus",
+                                 {"VERSION": "1.1.0", "TYPENAME": GL_TYPES, "MAXFEATURES": 50}):
+        if layer == GL_ARCHAEOLOGY:
+            key = f"archaeologie:{a.get('id') or '?'}"
+            out[key] = _entry(place, key, "Archäologische Zone", kind="Archäologie (Kanton)", summary="Kanton Glarus",
+                              url="https://map.geo.gl.ch/")
+            continue
+        key = f"denkmal:{a.get('t_ili_tid') or a.get('bezeichnung') or '?'}"
+        listed = "im Verzeichnis" if a.get("verzeichnis") else "im Inventar" if a.get("inventar") else None
+        out[key] = _entry(place, key, a.get("bezeichnung") or "Denkmalschutzobjekt", kind="Denkmal (Kanton)",
+                          summary=" · ".join(x for x in (a.get("strasse_hausnummer"), a.get("ort"),
+                                                         a.get("kategorie_denkmalschutz"), listed, "Kanton Glarus")
+                                             if x),
+                          url="https://map.geo.gl.ch/")
+    return list(out.values())
+
+
 CHECKS: dict[str, Check] = {
     "ch.inventare": check_inventare,
     "ch.gefahren": check_gefahren,
@@ -587,6 +616,7 @@ CHECKS: dict[str, Check] = {
     "ur.denkmal": check_denkmal_ur,
     "lu.denkmal": check_denkmal_lu,
     "zh.denkmal": check_denkmal_zh,
+    "gl.denkmal": check_denkmal_gl,
     **{f"{kt.lower()}.umwelt": partial(check_umwelt, canton=kt) for kt in UMWELT_TOPICS},
 }
 
@@ -606,6 +636,7 @@ NOTES: dict[str, str] = {
     "ur.denkmal": f"{_ADDRESS} Quelle: Lisag AG, GIS Uri.",
     "lu.denkmal": f"{_ADDRESS} Quelle: © rawi Kanton Luzern.",
     "zh.denkmal": f"{_ADDRESS} Quelle: GIS-ZH, Kanton Zürich.",
+    "gl.denkmal": f"{_ADDRESS} Quelle: Kanton Glarus.",
     **{f"{kt.lower()}.umwelt": f"{_ADDRESS} Quelle: Kanton {kt}, geodienste.ch. Massgebend ist der ÖREB-Auszug."
        for kt in UMWELT_TOPICS},
 }

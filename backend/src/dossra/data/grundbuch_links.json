@@ -39,5 +39,10 @@
     "label": "Grundbuchauszug Kanton AG bestellen",
     "url": "https://www.ag.ch/de/themen/planen-bauen/grundbuch-vermessung/grundbuch/bestellung-grundbuchdokumente",
     "note": "Anfrage beim zuständigen Grundbuchamt. Die öffentlichen Angaben gibt es ohne Interessennachweis."
+  },
+  "GL": {
+    "label": "Grundbuchauszug Kanton GL bestellen",
+    "url": "https://www.gl.ch/verwaltung/volkswirtschaft-und-inneres/wirtschaft-und-arbeit/grundbuchamt/dienstleistungen.html/5437",
+    "note": "CHF 25.00 pro Auszug, über my.gl.ch, schriftlich oder per Telefon."
   }
 }
