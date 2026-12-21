@@ -222,7 +222,7 @@ def sync_source(ctx: JobContext) -> dict:
         src.last_sync_at = datetime.now(UTC)
         src.last_status = (f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht, "
                            f"{unchanged} unverändert")
-        _refresh_norm_texts(s, changed=listed["Geändert"], touched=regrouped > 0 or bool(gone))
+        _refresh_norm_texts(s, changed=listed["Geändert"] + listed["Neu"], touched=regrouped > 0 or bool(gone))
         joblog.step("Neue Dateien zum Indexieren einplanen")
         jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}",
                      dedupe_key=jobs.ALL)
@@ -233,17 +233,21 @@ def sync_source(ctx: JobContext) -> dict:
 
 
 def _refresh_norm_texts(s: Session, changed: list[str], touched: bool) -> None:
-    """Grundlagen entries whose full text comes from an office file follow that file: new NAS groups or a deleted
-    file reach the index at once (norms.reindex); a changed file is read again once its new text is in."""
-    paths = dict(s.execute(select(Norm.file_path, Norm.id).where(Norm.text_indexed.is_(True),
-                                                                  Norm.file_path.is_not(None))).all())
-    if not paths:
+    """Grundlagen entries whose full text comes from a NAS file or folder follow it: new NAS groups or a deleted file
+    reach the index at once (norms.reindex); a changed file is read again once its new text is in."""
+    linked = s.execute(select(Norm.id, Norm.file_path).where(Norm.text_indexed.is_(True), Norm.file_path.is_not(None),
+                                                             Norm.upload_name.is_(None))).all()
+    if not linked:
         return
-    for path in set(changed) & set(paths):
-        s.get(Norm, paths[path]).text_status = "wartet"
-        jobs.enqueue(s, kind="grundlagen.load_text", payload={"norm_id": str(paths[path])},
-                     dedupe_key=str(paths[path]), run_after=datetime.now(UTC) + timedelta(minutes=10))
-    if touched or set(changed) & set(paths):
+    hit = False
+    for nid, path in linked:
+        path = path.strip("/")
+        if any(c == path or c.startswith(path + "/") for c in changed):
+            hit = True
+            s.get(Norm, nid).text_status = "wartet"
+            jobs.enqueue(s, kind="grundlagen.load_text", payload={"norm_id": str(nid)}, dedupe_key=str(nid),
+                         run_after=datetime.now(UTC) + timedelta(minutes=10))
+    if touched or hit:
         jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
 
 
@@ -584,18 +588,18 @@ def norm_index_doc(n: Norm) -> IndexDoc:
 
 def norm_text_docs(s: Session, n: Norm) -> list[IndexDoc]:
     """One index entry per page of the entry's full text ("Volltext im Index"), so a hit names its page.
-    Text from an office file is visible only to the file's NAS groups; text from a public link to everyone."""
+    Text from a file on the NAS (a linked file, or each file of a linked folder) is visible only to that file's NAS
+    groups; text from a public link or an uploaded copy to everyone in the office."""
     if not (n.text_indexed and n.text_status == "geladen"):
         return []
-    groups = ["*"]
-    if n.file_path:
-        doc = s.scalars(select(Document).where(Document.rel_path == n.file_path)).first()
-        if doc is None:
-            return []
-        groups = list(doc.groups or [])
-    pages = s.scalars(select(NormPage).where(NormPage.norm_id == n.id).order_by(NormPage.page_no))
+    pages = list(s.scalars(select(NormPage).where(NormPage.norm_id == n.id).order_by(NormPage.page_no)))
+    doc_ids = {p.document_id for p in pages if p.document_id}
+    groups = dict(s.execute(select(Document.id, Document.groups).where(Document.id.in_(doc_ids))).all()) if doc_ids \
+        else {}
+    # A page from a NAS file carries that file's groups; a public text or an uploaded copy is for the whole office.
     return [IndexDoc(key=f"norm:{n.id}:{p.page_no}", kind="norm", doc_id=str(n.id), title=f"{n.code} {n.title}",
-                     name=n.code, path=n.edition, content=p.text, groups=groups, page=p.page_no, page_label=p.label,
+                     name=n.code, path=n.edition, content=p.text, page=p.page_no, page_label=p.label,
+                     groups=list(groups.get(p.document_id) or []) if p.document_id else ["*"],
                      mtime=n.text_loaded_at or n.updated_at or datetime.now(UTC), ext="norm", source=n.publisher)
             for p in pages]
 

@@ -99,5 +99,6 @@ export const SAMPLE_NORM = {
   text_error: null,
   text_pages: 0,
   text_loaded_at: null,
+  upload_name: null,
   projects: 2,
 };

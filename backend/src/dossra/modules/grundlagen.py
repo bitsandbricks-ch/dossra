@@ -20,8 +20,9 @@ import logging
 import re
 import threading
 import time
+import uuid
 from datetime import UTC, date, datetime, timedelta
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
 
 import httpx
@@ -29,6 +30,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..core import jobs
+from ..core.config import get_settings as app_settings
 from ..core.db import session_scope
 from ..core.jobs import JobContext, PermanentJobError
 from ..core.models import NORM_PACKS, AppSetting, Document, DocumentPage, Norm, NormPage
@@ -83,7 +85,7 @@ def text_mode(n: Norm) -> str:
     file), else 'register'."""
     if n.text_indexed and n.text_status == "geladen":
         return "index"
-    return "volltext" if (n.full_text_url or n.file_path) else "register"
+    return "volltext" if (n.full_text_url or n.file_path or n.upload_name) else "register"
 
 
 def get_settings(s: Session) -> dict:
@@ -109,22 +111,27 @@ def save_settings(s: Session, *, paid_full_text: bool, actor_id=None) -> dict:
 
 
 def check_full_text(code: str, publisher: str | None, full_text_url: str | None, file_path: str | None,
-                    text_indexed: bool = False, paid_allowed: bool = True) -> str | None:
-    """The error text when an entry's full text is not allowed, else None."""
+                    text_indexed: bool = False, paid_allowed: bool = True, uploaded: bool = False) -> str | None:
+    """The error text when an entry's full text is not allowed, else None. `uploaded`: the office's own PDF is
+    stored in Dossra (counts as the office's own copy, like `file_path`)."""
     if not is_paid(code, publisher):
         return None
-    if not paid_allowed and (full_text_url or file_path or text_indexed):
+    if not paid_allowed and (full_text_url or file_path or text_indexed or uploaded):
         return (f"{code} ist eine bezahlte Norm und das Büro führt bezahlte Normen nur als Register (Nummer, "
                 "Ausgabe, Status). Kein Volltext-Link, keine Datei.")
-    if text_indexed and not file_path:
+    if text_indexed and not (file_path or uploaded):
         return (f"{code} ist eine bezahlte Norm: den Volltext liest Dossra nur aus der eigenen Kopie des Büros. "
-                "Bitte «Datei im Büroarchiv» angeben.")
+                "Bitte das PDF hochladen oder «Datei im Büroarchiv» angeben.")
     return None
 
 
 def default_licence_note(n: Norm, today: date | None = None) -> str:
     """What the office can say about the text's source and terms, for an entry switched to full text."""
     day = (today or date.today()).strftime("%d.%m.%Y")
+    if n.upload_name:
+        own = "Lizenz des Büros. " if is_paid(n.code, n.publisher) else ""
+        return (f"Eigene Kopie des Büros, in Dossra hochgeladen ({n.upload_name}). {own}Datei und Text bleiben im "
+                f"Büro. Volltext eingeschaltet am {day}.")
     if n.file_path:
         if is_paid(n.code, n.publisher):
             return (f"Eigene Kopie des Büros ({n.file_path}), Lizenz des Büros. Text bleibt im Büro. "
@@ -143,6 +150,10 @@ def default_licence_note(n: Norm, today: date | None = None) -> str:
 log = logging.getLogger("dossra.grundlagen")
 USER_AGENT = "Dossra/0.1 (Grundlagen)"
 MAX_DOWNLOAD = 80_000_000
+
+
+# One page of text: its label ("S. 4", "SIA 265.pdf, S. 4"), the text, and the NAS file it came from (or None).
+TextPage = tuple[str, str, uuid.UUID | None]
 
 
 class LoadError(Exception):
@@ -173,41 +184,125 @@ def _download(url: str, client: httpx.Client | None = None) -> tuple[bytes, str]
     return r.content, ext or "txt"
 
 
-def _pages_from_file(s: Session, n: Norm) -> list[tuple[str, str]]:
-    doc = s.scalars(select(Document).where(Document.rel_path == n.file_path)).first()
-    if doc is None:
-        raise LoadError("Die Datei ist noch nicht im Index. Sie wird beim nächsten Abgleich gelesen.")
-    pages = s.scalars(select(DocumentPage).where(DocumentPage.document_id == doc.id).order_by(DocumentPage.page_no))
-    return [(p.label, p.text) for p in pages]
+MAX_UPLOAD = 150_000_000
 
 
-def _pages_from_url(url: str, client: httpx.Client | None) -> list[tuple[str, str]]:
+def upload_path(norm_id) -> Path:
+    """Where the office's own uploaded copy is kept: in the data folder, next to the index, never sent anywhere."""
+    return app_settings().data_dir / "grundlagen" / f"{norm_id}.pdf"
+
+
+def has_upload(n: Norm) -> bool:
+    return bool(n.upload_name) and upload_path(n.id).is_file()
+
+
+def save_upload(s: Session, n: Norm, data: bytes, name: str) -> None:
+    """Keep the office's PDF for this entry and load its text ("Volltext im Index" goes on). Raises ValueError."""
+    if not data.startswith(b"%PDF-"):
+        raise ValueError("Bitte ein PDF hochladen.")
+    if len(data) > MAX_UPLOAD:
+        raise ValueError("Das PDF ist zu gross (höchstens 150 MB).")
+    err = check_full_text(n.code, n.publisher, n.full_text_url, n.file_path, True, get_settings(s)["paid_full_text"],
+                          uploaded=True)
+    if err:
+        raise ValueError(err)
+    path = upload_path(n.id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+    n.upload_name = (PurePosixPath(name.replace("\\", "/")).name or "Kopie.pdf")[:300]
+    n.text_indexed = True
+    n.licence_note = default_licence_note(n)
+    request_text(s, n)
+
+
+def remove_upload(s: Session, n: Norm) -> None:
+    """Delete the uploaded copy. The text then comes from the NAS file or the link, if there is one, else it goes."""
+    upload_path(n.id).unlink(missing_ok=True)
+    n.upload_name = None
+    if n.text_indexed and (n.file_path or n.full_text_url):
+        n.licence_note = default_licence_note(n)
+        request_text(s, n)
+    elif n.text_indexed:
+        drop_text(s, n)
+        jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
+    s.flush()
+
+
+def _pages_from_upload(n: Norm) -> list[TextPage]:
+    path = upload_path(n.id)
+    if not path.is_file():
+        raise LoadError("Das hochgeladene PDF fehlt im Datenordner. Bitte neu hochladen.")
+    try:
+        out = extract(path.read_bytes(), "pdf", path=n.upload_name)
+    except ExtractError as exc:
+        raise LoadError(str(exc)) from exc
+    return [(p.label, p.text, None) for p in out.pages]
+
+
+MAX_FOLDER_FILES = 200
+
+
+def nas_documents(s: Session, path: str) -> tuple[str, list[Document]]:
+    """("datei", [doc]) when the path is a file in the index, ("ordner", docs below it) when it is a folder, else
+    ("", [])."""
+    path = path.strip().strip("/")
+    doc = s.scalars(select(Document).where(Document.rel_path == path)).first()
+    if doc is not None:
+        return "datei", [doc]
+    like = path.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%"
+    docs = list(s.scalars(select(Document).where(Document.rel_path.like(like, escape="\\"))
+                          .order_by(Document.rel_path).limit(MAX_FOLDER_FILES + 1)))
+    return ("ordner", docs) if docs else ("", [])
+
+
+def _pages_from_nas(s: Session, n: Norm) -> list[TextPage]:
+    kind, docs = nas_documents(s, n.file_path or "")
+    if not docs:
+        raise LoadError("Datei oder Ordner ist noch nicht im Index. Sie werden beim nächsten Abgleich gelesen.")
+    if len(docs) > MAX_FOLDER_FILES:
+        raise LoadError(f"Der Ordner hat mehr als {MAX_FOLDER_FILES} Dateien. Bitte einen engeren Ordner wählen.")
+    out = []
+    for doc in docs:
+        pages = s.scalars(select(DocumentPage).where(DocumentPage.document_id == doc.id).order_by(DocumentPage.page_no))
+        for p in pages:
+            # In a folder, a page names its file too: "SIA 265.pdf, S. 4".
+            label = f"{doc.name}, {p.label}" if kind == "ordner" else p.label
+            out.append((label, p.text, doc.id))
+    return out
+
+
+def _pages_from_url(url: str, client: httpx.Client | None) -> list[TextPage]:
     data, ext = _download(url, client)
     try:
         out = extract(data, ext, path=url)
     except ExtractError as exc:
         raise LoadError(str(exc)) from exc
-    return [(p.label, p.text) for p in out.pages]
+    return [(p.label, p.text, None) for p in out.pages]
 
 
 def load_text(s: Session, n: Norm, client: httpx.Client | None = None) -> int:
-    """Read the entry's full text into norm_page: from the office's own file first, else from its public link.
-    Returns the number of pages. Raises LoadError; the caller stores it on the entry."""
-    err = check_full_text(n.code, n.publisher, n.full_text_url, n.file_path, True, get_settings(s)["paid_full_text"])
+    """Read the entry's full text into norm_page: from the uploaded copy, else the office's file on the NAS, else
+    its public link. Returns the number of pages. Raises LoadError; the caller stores it on the entry."""
+    err = check_full_text(n.code, n.publisher, n.full_text_url, n.file_path, True, get_settings(s)["paid_full_text"],
+                          uploaded=bool(n.upload_name))
     if err:
         raise LoadError(err)
-    if n.file_path:
-        pages = _pages_from_file(s, n)
+    if n.upload_name:
+        pages = _pages_from_upload(n)
+    elif n.file_path:
+        pages = _pages_from_nas(s, n)
     elif n.full_text_url:
         pages = _pages_from_url(n.full_text_url, client)
     else:
         raise LoadError("Kein Volltext-Link und keine Datei im Büroarchiv.")
-    pages = [(label, text) for label, text in pages if text.strip()]
+    pages = [(label, text_, doc_id) for label, text_, doc_id in pages if text_.strip()]
     if not pages:
         raise LoadError("Kein Text gefunden (leere oder gescannte Datei ohne Texterkennung).")
     s.execute(delete(NormPage).where(NormPage.norm_id == n.id))
-    for i, (label, text_) in enumerate(pages, start=1):
-        s.add(NormPage(norm_id=n.id, page_no=i, label=label[:100] or f"S. {i}", text=text_))
+    for i, (label, text_, doc_id) in enumerate(pages, start=1):
+        s.add(NormPage(norm_id=n.id, page_no=i, label=label[:100] or f"S. {i}", text=text_, document_id=doc_id))
     n.text_status, n.text_error, n.text_pages = "geladen", None, len(pages)
     n.text_loaded_at = datetime.now(UTC)
     s.flush()

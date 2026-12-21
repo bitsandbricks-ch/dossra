@@ -226,3 +226,61 @@ def test_alerts_and_deadlines_show_under_the_title(env):
     with session_scope() as s:
         assert gl.deadline_alerts(s) == 1
         assert gl.deadline_alerts(s) == 0  # once per deadline
+
+
+def test_uploaded_copy_is_stored_indexed_and_can_go_back_to_link_only(env, tmp_path, monkeypatch):
+    from test_extract import make_pdf
+
+    from dossra.modules import grundlagen as gl
+
+    monkeypatch.setattr(gl, "upload_path", lambda nid: tmp_path / "grundlagen" / f"{nid}.pdf")
+    ids = _setup(env)
+    admin = env["as"]("admin_ohne")
+    pdf = make_pdf(["Titelblatt", "Holzbau Bemessung der Brettschichtholzträger"])
+    r = admin.post(f"/api/norms/{ids['SIA 265']}/datei", files={"file": ("SIA 265 2021.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    card = r.json()
+    assert card["upload_name"] == "SIA 265 2021.pdf" and card["text_indexed"] and card["text_status"] == "wartet"
+    assert "in Dossra hochgeladen (SIA 265 2021.pdf)" in card["licence_note"]
+    assert (tmp_path / "grundlagen" / f"{ids['SIA 265']}.pdf").read_bytes() == pdf
+    _run_loader(ids["SIA 265"])
+    # The uploaded copy is for the whole office: even the admin without NAS groups finds it, with the page.
+    found = env["as"]("admin_ohne").get("/api/search", params={"q": "Brettschichtholzträger"}).json()["norms"]
+    assert [(n["code"], n["page"]) for n in found] == [("SIA 265", "S. 2")]
+    d = env["as"]("mit").get(f"/api/grundlagen/{ids['SIA 265']}").json()
+    assert d["source"] == "Eigene Kopie (hochgeladen)" and d["upload_url"] == f"/api/norms/{ids['SIA 265']}/datei"
+    got = env["as"]("mit").get(d["upload_url"])
+    assert got.status_code == 200 and got.content == pdf
+    # Not a PDF: refused.
+    admin = env["as"]("admin_ohne")
+    r = admin.post(f"/api/norms/{ids['SIA 265']}/datei", files={"file": ("x.pdf", b"hello", "application/pdf")})
+    assert r.status_code == 422 and "PDF" in r.json()["detail"]
+    # "Nur Link": the text goes, the file stays.
+    card = admin.patch(f"/api/norms/{ids['SIA 265']}", json={"text_indexed": False}).json()
+    assert card["text_pages"] == 0 and card["upload_name"] == "SIA 265 2021.pdf" and card["text"] == "volltext"
+    # Removing the upload deletes the file.
+    assert admin.delete(f"/api/norms/{ids['SIA 265']}/datei").json()["upload_name"] is None
+    assert not (tmp_path / "grundlagen" / f"{ids['SIA 265']}.pdf").exists()
+    # Paid standards switched to register-only: no upload.
+    admin.put("/api/grundlagen-einstellungen", json={"paid_full_text": False})
+    r = admin.post(f"/api/norms/{ids['SIA 265']}/datei", files={"file": ("a.pdf", pdf, "application/pdf")})
+    assert r.status_code == 422 and "nur als Register" in r.json()["detail"]
+
+
+def test_linked_nas_folder_keeps_each_files_groups(env):
+    ids = _setup(env, citing_groups=("projekte", "leitung"))
+    admin = env["as"]("admin_ohne")
+    r = admin.patch(f"/api/norms/{ids['SIA 265']}", json={"file_path": "Normen", "text_indexed": True})
+    assert r.status_code == 200, r.text
+    _run_loader(ids["SIA 265"])
+    card = env["as"]("admin_ohne").get(f"/api/norms/{ids['SIA 265']}").json()
+    assert card["text_status"] == "geladen" and card["text_pages"] == 2
+    # "mit" (projekte) sees holz0.pdf only: the folder's text is found, labelled with the file, never holz1's groups.
+    found = env["as"]("mit").get("/api/search", params={"q": "Tragwerk"}).json()["norms"]
+    assert [(n["code"], n["page"]) for n in found] == [("SIA 265", "holz0.pdf, 1")]
+    d = env["as"]("mit").get(f"/api/grundlagen/{ids['SIA 265']}").json()
+    assert d["folder"]["path"] == "Normen" and d["folder"]["files"] == 1 and d["file_id"] is None
+    # The picker lists only what this person may see.
+    picks = env["as"]("mit").get("/api/grundlagen-pfade", params={"q": "norm"}).json()
+    assert {"path": "Normen", "kind": "ordner", "files": 1} in picks
+    assert [x["path"] for x in picks if x["kind"] == "datei"] == ["Normen/holz0.pdf"]

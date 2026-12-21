@@ -66,6 +66,8 @@ export interface Norm {
   text_error: string | null;
   text_pages: number;
   text_loaded_at: string | null;
+  /** File name of the office's own PDF uploaded in Dossra, if any. */
+  upload_name: string | null;
 }
 
 export type TextMode = 'index' | 'volltext' | 'register';
@@ -116,16 +118,13 @@ export const deleteNorm = (id: string) => del<void>(`/api/norms/${encodeURICompo
 export const newEdition = (id: string, body: { edition: string; valid_from?: string | null; title?: string | null }) =>
   post<Norm>(`/api/norms/${encodeURIComponent(id)}/new-edition`, body);
 
-/**
- * Upload a CSV register (columns: code, edition, title, publisher, status, viewer_url, topics, keywords).
- * The shared client only sends JSON, so this one call uses fetch with a form directly.
- */
-export async function importCsv(file: File): Promise<{ imported: number }> {
+/** POST a file as a form. The shared client only sends JSON, so uploads use fetch with a form directly. */
+async function postFile<T>(url: string, file: File, failed: string): Promise<T> {
   const form = new FormData();
   form.append('file', file);
-  const res = await fetch('/api/norms/import', { method: 'POST', credentials: 'same-origin', body: form });
+  const res = await fetch(url, { method: 'POST', credentials: 'same-origin', body: form });
   if (!res.ok) {
-    let message = 'Der Import hat nicht geklappt.';
+    let message = failed;
     try {
       const data = await res.json();
       if (typeof data?.detail === 'string') message = data.detail;
@@ -136,6 +135,22 @@ export async function importCsv(file: File): Promise<{ imported: number }> {
   }
   return res.json();
 }
+
+/** Upload a CSV register (columns: code, edition, title, publisher, status, viewer_url, topics, keywords). */
+export const importCsv = (file: File) => postFile<{ imported: number }>('/api/norms/import', file, 'Der Import hat nicht geklappt.');
+
+/** The office's own PDF of an entry: kept in Dossra's data folder, its text goes into the index. */
+export const uploadCopy = (id: string, file: File) =>
+  postFile<Norm>(`/api/norms/${encodeURIComponent(id)}/datei`, file, 'Das Hochladen hat nicht geklappt.');
+export const deleteCopy = (id: string) => del<Norm>(`/api/norms/${encodeURIComponent(id)}/datei`);
+
+/** A file or folder on the NAS for "Mit NAS verknüpfen" (only what you may see). */
+export interface NasPath {
+  path: string;
+  kind: 'datei' | 'ordner';
+  files: number;
+}
+export const nasPaths = (q: string) => get<NasPath[]>('/api/grundlagen-pfade', { q });
 
 /** One row of the Grundlagen list (/api/grundlagen). */
 export interface GrundlageRow {
@@ -170,6 +185,10 @@ export interface GrundlageDetail extends Norm {
   source: string | null;
   /** The office's own file holding the full text, when you may see it. */
   file_id: string | null;
+  /** A linked NAS folder, with how many of its files you may see. */
+  folder: { path: string; source_id: string; files: number } | null;
+  /** Where to open the uploaded copy. */
+  upload_url: string | null;
   previous: string | null;
   newer: { id: string; edition: string } | null;
   cited: { count: number; files: { id: string; name: string; file_name: string; ext: string; where: string; page: number | null }[] };

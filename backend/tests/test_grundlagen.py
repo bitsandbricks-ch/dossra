@@ -40,7 +40,7 @@ def test_paid_full_text_only_from_the_office_copy_and_only_while_allowed():
 
 def test_text_mode():
     entry = SimpleNamespace(code="SR 235.1", publisher="Fedlex", full_text_url="https://fedlex.admin.ch",
-                            file_path=None, text_indexed=False, text_status=None)
+                            file_path=None, text_indexed=False, text_status=None, upload_name=None)
     assert gl.text_mode(entry) == "volltext"
     entry.text_indexed, entry.text_status = True, "wartet"
     assert gl.text_mode(entry) == "volltext"  # until the text is in
@@ -52,10 +52,10 @@ def test_text_mode():
 
 def test_default_licence_note_names_source_and_terms():
     vkf = SimpleNamespace(code="VKF-BSR 16-15", publisher="VKF", file_path=None,
-                          full_text_url="https://www.bsvonline.ch/x.pdf")
+                          full_text_url="https://www.bsvonline.ch/x.pdf", upload_name=None)
     note = gl.default_licence_note(vkf, date(2026, 12, 21))
     assert "© VKF" in note and "nur Link" in note
-    sia = SimpleNamespace(code="SIA 265", publisher="SIA", file_path="Normen/SIA 265.pdf", full_text_url=None)
+    sia = SimpleNamespace(code="SIA 265", publisher="SIA", file_path="Normen/SIA 265.pdf", full_text_url=None, upload_name=None)
     assert "Eigene Kopie des Büros (Normen/SIA 265.pdf)" in gl.default_licence_note(sia)
 
 
