@@ -22,3 +22,29 @@ People open the norm itself through the publisher's viewer or the office's licen
 
 `dossra seed-norms file.csv` or the admin screen. Columns: `code, edition, title, publisher, status, viewer_url,
 topics, keywords` (lists separated by `;`). Status `ungeprüft` imports as "gültig" and not verified.
+
+## Pages (web UI)
+
+| Path | What it shows | Code |
+| --- | --- | --- |
+| `/normen` | The register as a Planliste. Filter by text, status and publisher (kept in the URL). Admins: "Norm erfassen", "CSV importieren". | `web/src/pages/norms/NormListPage.tsx` |
+| `/normen/:id` | One entry: Planschild (number, edition, status, viewer link), the office's section notes, other editions, projects that work to it, open alerts, watched pages. Admins: edit, new edition, mark checked, delete. | `web/src/pages/norms/NormDetailPage.tsx` |
+| `/meldungen` | Alert inbox. Open or all, filter by kind, "Erledigt" (project lead for project alerts, admin otherwise; the server decides). | `web/src/pages/alerts/AlertsPage.tsx` |
+| `/meldungen/seiten` | Watched public pages with last check and change. Admins: add, pause, delete, "Jetzt prüfen". | `web/src/pages/alerts/WatchesPage.tsx` |
+
+The pages use the shared soft look in `web/src/styles.css`. `pages/norms/register.css` adds only a few extras (a quiet
+button, warning tags, the Meldungen tabs), scoped under `.reg`.
+
+Every norm page shows the register notice: register only, the norm itself is in the publisher's viewer, and Dossra
+is a research aid, not a compliance check. The section form says "Keinen Normtext abschreiben" next to the fields.
+
+API calls live next to the pages (`pages/norms/api.ts`, `pages/alerts/api.ts`). Besides the routes above, the pages
+use `PATCH /api/watches/{id}` (rename, new URL, link to a norm, pause), `POST /api/watches/check` (queue
+`norms.check_watches` now) and the `kind` and `norm_id` filters on `GET /api/alerts`.
+
+## Tests
+
+- Web: `cd web && npm test`. The pages run against a fake server (`pages/norms/testing.tsx`).
+- API: `backend/tests/test_norms_api.py` runs against a real, throwaway Postgres database and is skipped without one:
+  `DOSSRA_TEST_DATABASE_URL=postgresql+psycopg://dossra:dossra@localhost:5432/dossra_test uv run pytest`.
+  It empties all tables before each test, so the database name must end in `_test` (CI, with its throwaway Postgres, is the exception).

@@ -1,0 +1,25 @@
+/*
+ * Extras for the norm and alert pages on top of the shared soft look in web/src/styles.css: page layout, a quiet
+ * secondary button, warning and plain tags, the Meldungen tabs. Scoped under .reg, the root of each page.
+ */
+.reg { display: flex; flex-direction: column; gap: 24px; }
+.reg > .planliste-wrap { flex: none; }
+.reg .card { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.reg .warn-note { font-size: 13px; }
+
+/* A quiet button next to the primary one (Abbrechen, Löschen, Neue Ausgabe). */
+.reg .soft-button { height: 38px; padding: 0 14px; border: 1px solid var(--d-card-line); border-radius: 8px; background: #fff; color: var(--d-ink);
+  font: inherit; font-size: 14px; cursor: pointer; }
+.reg .soft-button:hover { border-color: #c9c9cf; background: #fafafb; }
+.reg .soft-button.danger { color: #b91c1c; }
+
+/* Status tags: "ersetzt" and "zurückgezogen" in the warning colours, "Entwurf" plain. */
+.reg .tag.warn { background: #fdf6e7; border-color: #f1dfb8; color: #8a5700; }
+.reg .tag.plain { background: #fafafb; border-color: var(--d-card-line); color: var(--d-muted); }
+
+/* Section tabs (Eingang / Beobachtete Seiten): a soft segmented control. */
+.reg .reg-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--d-line-soft); border-radius: 10px; align-self: flex-start; }
+.reg .reg-tabs a { padding: 5px 14px; border-radius: 8px; color: var(--d-muted); text-decoration: none; font-size: 14px; font-weight: 500; }
+.reg .reg-tabs a.active { background: #fff; color: var(--d-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+
+.reg .head-title { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; }
