@@ -22,7 +22,12 @@ It takes about 30 seconds and is deterministic. The output goes to `demo-data/ou
 | `Dossra-Demo.zip` | The same share, plus `_dossra/` with the three files below. |
 | `seed.json` | Projects, users, project roles and access rules for `dossra seed demo-data/out/seed.json` |
 | `norm-register.csv` | Register rows for `dossra seed-norms demo-data/out/norm-register.csv` (columns `code,edition,title,publisher,status,viewer_url,topics,keywords`) |
-| `manifest.json` | One entry per file: path, project, kind, date, `needs_ocr`, `restricted_to_groups`, `expected_terms`, `edge_case` |
+| `manifest.json` | One entry per file: path, project, kind, date, `needs_ocr`, `restricted_to_groups`, `expected_terms`, `text_source`, `edge_case` |
+
+`expected_terms` are checked against each file's real text when the generator runs, so every term
+occurs in the file. `text_source` says where that text is: `text_layer` (PDF text, Office, CSV, IFC),
+`ocr` (scan-only PDF, terms are what OCR should find), `exif` (JPG metadata, ASCII so umlauts are
+written as ae/oe/ue) or `none` (no searchable text, terms empty).
 
 ## What's in the share
 
