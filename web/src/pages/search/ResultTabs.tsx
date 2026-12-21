@@ -4,18 +4,10 @@
  * kinds with results have a tab. A new kind in ART_KINDS gets its tab by itself, and so does a public data part with its own
  * entries (DataGroups.tsx), such as Ausschreibungen.
  */
-import {
-  IconBook2, IconBuildingBank, IconCube, IconFile, IconFolder, IconLayoutList, IconMessage2, IconPhoto, IconRulerMeasure, type Icon,
-} from '@tabler/icons-react';
 import type { DataGroup } from '../../api';
 import { formatNumber } from '../../format';
 import { useFeatures } from '../../features';
 import { ART_KINDS, type Filters } from './filters';
-
-const ICONS: Record<string, Icon> = {
-  alle: IconLayoutList, ki: IconMessage2, dateien: IconFile, normen: IconBook2, '3d': IconCube, bilder: IconPhoto, projekte: IconFolder,
-  plaene: IconRulerMeasure,
-};
 
 export function ResultTabs({ filters, counts, data, ai, onAi, onChange }: {
   filters: Filters;
@@ -34,16 +26,12 @@ export function ResultTabs({ filters, counts, data, ai, onAi, onChange }: {
   const chosen = filters.art ?? (filters.normen === 'nur' ? ['normen'] : []);
   const kinds = ART_KINDS.filter((k) => (k.key !== 'normen' || areas.norms) && (k.key !== 'projekte' || (areas.projects && !filters.projekt))
     && (chosen.includes(k.key) || counts[k.key] > 0));
-  const tab = (key: string, label: string, on: boolean, changes: Record<string, string | null>, count?: number) => {
-    const TabIcon = ICONS[key] ?? IconBuildingBank; // public data
-    return (
-      <button key={key} type="button" className={on ? 'on' : undefined} aria-current={on ? 'page' : undefined}
-        onClick={() => onChange({ tab: null, art: null, normen: null, doc: null, seite: null, ...changes })}>
-        <TabIcon size={17} stroke={1.6} aria-hidden />
-        {label}{count !== undefined && <span className="tab-count">{formatNumber(count)}</span>}
-      </button>
-    );
-  };
+  const tab = (key: string, label: string, on: boolean, changes: Record<string, string | null>, count?: number) => (
+    <button key={key} type="button" className={on ? 'on' : undefined} aria-current={on ? 'page' : undefined}
+      onClick={() => onChange({ tab: null, art: null, normen: null, doc: null, seite: null, ...changes })}>
+      {label}{count !== undefined && <span className="tab-count">{formatNumber(count)}</span>}
+    </button>
+  );
   return (
     <nav className="result-tabs" aria-label="Ergebnisse">
       {tab('alle', 'Alle', !onAi && chosen.length === 0, {})}
