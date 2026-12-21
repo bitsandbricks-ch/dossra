@@ -16,14 +16,19 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
+import { useOptionalUser } from '../auth';
+import { searchPathFor } from './nav';
 
 /** Pages that show the search field without the filter pills. */
 const FIELD_ONLY = ['/admin', '/meldungen'];
 
 export function SearchBar() {
   const { pathname } = useLocation();
-  const onSearchPage = pathname === '/';
-  const fieldOnly = FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const mode = useOptionalUser()?.mode;
+  const searchPath = searchPathFor(mode);
+  const onSearchPage = pathname === searchPath;
+  // At home (privat mode) the pills show on the search page only; elsewhere they would crowd the Start page.
+  const fieldOnly = (mode === 'privat' && !onSearchPage) || FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const q = onSearchPage ? params.get('q') ?? '' : '';
@@ -55,7 +60,7 @@ export function SearchBar() {
     next.delete('offset');
     next.delete('anzahl'); // a new search or filter starts at the first results
     if (onSearchPage) setParams(next);
-    else navigate(`/?${next.toString()}`);
+    else navigate(`${searchPath}?${next.toString()}`);
   }
 
   function submit(e: FormEvent) {
@@ -69,7 +74,8 @@ export function SearchBar() {
         <div className="searchbar-field">
           <IconSearch size={18} stroke={1.8} aria-hidden className="searchbar-icon" />
           <input ref={input} id="q" className="searchbar-input" value={draft} onChange={(e) => setDraft(e.currentTarget.value)}
-            placeholder="Projekt, Norm, Adresse oder Stichwort" aria-label="Suche im Büroarchiv" autoComplete="off"
+            placeholder={mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse oder Stichwort'}
+            aria-label={mode === 'privat' ? 'Suche' : 'Suche im Büroarchiv'} autoComplete="off"
             spellCheck={false} autoFocus={onSearchPage && !q} />
           <SyntaxHelp />
           <kbd className="searchbar-kbd" aria-hidden>⌘K</kbd>

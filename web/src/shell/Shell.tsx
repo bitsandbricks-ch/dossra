@@ -9,7 +9,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { LogoMark, Wordmark } from './Logo';
-import { SECTIONS, sectionFor } from './nav';
+import { sectionFor, sectionsFor } from './nav';
 import { SearchBar } from './SearchBar';
 import { StatusBar, useOverview } from './StatusBar';
 import type { Overview } from '../api';
@@ -26,9 +26,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const { signOut } = useAuth();
   const { pathname } = useLocation();
-  const section = sectionFor(pathname);
-  const sections = SECTIONS.filter((s) => !s.adminOnly || isAdmin(me));
-  const railLink = (s: (typeof SECTIONS)[number]) => (
+  const section = sectionFor(pathname, me.mode);
+  const sections = sectionsFor(me.mode).filter((s) => !s.adminOnly || isAdmin(me));
+  const railLink = (s: (typeof sections)[number]) => (
     <NavLink key={s.href} to={s.href} end={s.href === '/'} className={({ isActive }) => 'rail-item' + (isActive ? ' active' : '')}>
       {s.icon}
       <span>{s.label}</span>
@@ -62,7 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Menu.Label>
               {me.name || me.email}
               <br />
-              {me.email} · {me.role === 'admin' ? 'Administration' : 'Mitarbeitende'}
+              {me.email} · {me.role === 'admin' ? 'Administration' : me.mode === 'privat' ? 'Familie' : 'Mitarbeitende'}
             </Menu.Label>
             <Menu.Item onClick={() => void signOut()}>Abmelden</Menu.Item>
           </Menu.Dropdown>

@@ -20,7 +20,7 @@ class Login(BaseModel):
 
 def _me(p: auth.Principal) -> dict:
     return {"id": str(p.id), "email": p.email, "name": p.name, "role": p.role, "nas_groups": list(p.nas_groups),
-            "office": get_settings().office_name}
+            "office": get_settings().office_name, "mode": get_settings().mode}
 
 
 @router.post("/login")

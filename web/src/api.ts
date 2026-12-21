@@ -78,6 +78,8 @@ export interface Me {
   role: string;
   nas_groups: string[];
   office: string;
+  /** buero (default) or privat: Dossra at home (docs/privat.md). */
+  mode?: 'buero' | 'privat';
 }
 
 export const login = (email: string, password: string) => post<Me>('/api/auth/login', { email, password });
