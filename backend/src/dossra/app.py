@@ -20,6 +20,7 @@ from .core.scheduler import Scheduler
 
 # Job handlers register themselves on import.
 from .modules import grundlagen, housekeeping, indexing, norms  # noqa: F401  isort: skip
+from .geodata import service as _geodata  # noqa: F401  isort: skip
 from .modules import site  # noqa: F401  isort: skip  (Grundstück tab, own line to keep merges simple)
 
 log = logging.getLogger("dossra")
@@ -72,6 +73,7 @@ def create_app() -> FastAPI:
         admin_overview,
         ai,
         auth,
+        daten,
         features,
         files,
         folders,
@@ -92,7 +94,7 @@ def create_app() -> FastAPI:
               admin_jobs.router, admin_duplicates.router, admin_exclusions.router, admin_overview.router, features.router,
               standort.router,
               saved_searches.router, files.router, licence.router, home.router,
-              folders.router):
+              folders.router, daten.router):
         app.include_router(r)
     app.include_router(ai.router)  # KI-Antworten (Idee 23)
     app.include_router(admin_ai.router)

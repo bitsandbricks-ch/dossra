@@ -1,0 +1,247 @@
+"""On/off for data modules and parts, the fetch jobs, and the search over fetched entries.
+
+Rules (board "Idee 17"):
+
+- A part is on when it and its module are on. No ``data_setting`` row = the catalogue's default.
+- Off = not queried and nothing stored: switching a part (or its module) off deletes its entries.
+- Switching a feed part on fetches it right away; ``daten.fetch_all`` fetches every feed part daily.
+- Parts with ``own_search`` get their own result group in search and a value in the "Art" filter.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import UTC, datetime
+from urllib.parse import quote
+
+from sqlalchemy import delete, func, literal_column, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from ..core import jobs
+from ..core.config import get_settings
+from ..core.db import session_scope
+from ..core.jobs import JobContext, PermanentJobError
+from ..core.models import DataItem, DataSetting
+from . import catalog
+from .catalog import MODULE_BY_KEY, MODULE_OF, MODULES, PARTS, Part
+from .fetchers import FETCHERS, NOTES, FetchError
+
+# Entries older than this (by publication date) are removed after each fetch.
+KEEP_DAYS = 365
+
+
+def settings(s: Session) -> dict[str, DataSetting]:
+    return {x.key: x for x in s.scalars(select(DataSetting))}
+
+
+def _switch(rows: dict[str, DataSetting], key: str) -> bool:
+    row = rows.get(key)
+    return row.enabled if row is not None else catalog.default_on(key)
+
+
+def is_enabled(s: Session, key: str, rows: dict[str, DataSetting] | None = None) -> bool:
+    """True if this module, or this part and its module, are switched on. Unknown keys are off.
+
+    A key of a canton whose module is not built yet (e.g. "zh.grundstuecke") has no switch, so it stays on.
+    """
+    if not catalog.known(key):
+        return _unbuilt_canton(key)
+    rows = settings(s) if rows is None else rows
+    if key in MODULE_BY_KEY:
+        return _switch(rows, key)
+    return _switch(rows, MODULE_OF[key].key) and _switch(rows, key)
+
+
+def _unbuilt_canton(key: str) -> bool:
+    code = key.split(".", 1)[0].upper()
+    return code.lower() not in MODULE_BY_KEY and any(c == code for c, _ in catalog.CANTONS)
+
+
+def enabled_cantons(s: Session, rows: dict[str, DataSetting] | None = None) -> list[str]:
+    rows = settings(s) if rows is None else rows
+    return [m.canton for m in MODULES if m.canton and is_enabled(s, m.key, rows)]
+
+
+def searchable_parts(s: Session) -> list[Part]:
+    """Parts that are on and have their own result group (feed or link). The "Art" filter offers these."""
+    rows = settings(s)
+    return [p for p in PARTS.values() if p.own_search and p.mode in ("feed", "link") and is_enabled(s, p.key, rows)]
+
+
+def set_enabled(s: Session, key: str, enabled: bool, actor_id: uuid.UUID | None) -> None:
+    """Switch a module or part. Parts that end up off lose their entries; feed parts that end up on are fetched."""
+    if not catalog.known(key):
+        raise KeyError(key)
+    before = settings(s)
+    affected = list(MODULE_BY_KEY[key].parts) if key in MODULE_BY_KEY else [PARTS[key]]
+    was_on = {p.key: is_enabled(s, p.key, before) for p in affected}
+    row = before.get(key)
+    if row is None:
+        row = DataSetting(key=key, enabled=enabled)
+        s.add(row)
+    row.enabled = enabled
+    row.updated_by = actor_id
+    s.flush()
+    after = settings(s)
+    for p in affected:
+        now_on = is_enabled(s, p.key, after)
+        if was_on[p.key] and not now_on:
+            s.execute(delete(DataItem).where(DataItem.part_key == p.key))
+        elif now_on and p.mode == "feed":
+            jobs.enqueue(s, kind="daten.fetch", payload={"part": p.key}, dedupe_key=p.key,
+                         actor_id=str(actor_id) if actor_id else None)
+    # A canton switched on or off changes what the feeds ask for.
+    if key in MODULE_BY_KEY and MODULE_BY_KEY[key].canton:
+        for p in PARTS.values():
+            if p.mode == "feed" and is_enabled(s, p.key, after):
+                jobs.enqueue(s, kind="daten.fetch", payload={"part": p.key}, dedupe_key=p.key)
+
+
+def item_counts(s: Session) -> dict[str, int]:
+    return dict(s.execute(select(DataItem.part_key, func.count()).group_by(DataItem.part_key)).all())
+
+
+# --- jobs --------------------------------------------------------------------------------------------------------------
+
+
+def _record(key: str, ok: bool, status: str) -> None:
+    with session_scope() as s:
+        row = s.get(DataSetting, key)
+        if row is None:
+            row = DataSetting(key=key, enabled=catalog.default_on(key))
+            s.add(row)
+        row.last_run_at = datetime.now(UTC)
+        row.last_ok = ok
+        row.last_status = status[:300]
+
+
+def store(s: Session, key: str, entries: list) -> int:
+    """Insert or update entries of one part; returns how many there are now."""
+    for e in entries:
+        values = {"title": e.title[:1000], "summary": e.summary, "kind": (e.kind or None) and e.kind[:100],
+                  "published": e.published, "place": e.place and e.place[:200], "canton": e.canton and e.canton[:2],
+                  "url": e.url, "data": e.data, "fetched_at": func.now()}
+        s.execute(insert(DataItem).values(id=uuid.uuid4(), part_key=key, external_id=e.external_id[:200], **values)
+                  .on_conflict_do_update(constraint="uq_data_item_part_external", set_=values))
+    s.execute(delete(DataItem).where(DataItem.part_key == key,
+                                     DataItem.published < func.current_date() - KEEP_DAYS))
+    return s.scalar(select(func.count()).select_from(DataItem).where(DataItem.part_key == key)) or 0
+
+
+@jobs.handler("daten.fetch")
+def fetch_part(ctx: JobContext) -> dict:
+    key = ctx.payload.get("part")
+    if key not in FETCHERS:
+        raise PermanentJobError(f"Kein Abruf für {key!r}.")
+    with session_scope() as s:
+        if not is_enabled(s, key):
+            return {"skipped": "ausgeschaltet"}
+        cantons = enabled_cantons(s)
+    if not get_settings().outbound_enabled:
+        _record(key, False, "Externe Abfragen sind ausgeschaltet (DOSSRA_OUTBOUND_ENABLED).")
+        return {"skipped": "outbound off"}
+    try:
+        entries = FETCHERS[key](cantons)
+    except FetchError as exc:
+        _record(key, False, str(exc))
+        raise PermanentJobError(str(exc)) from exc
+    with session_scope() as s:
+        if not is_enabled(s, key):  # switched off while we were fetching: store nothing
+            return {"skipped": "ausgeschaltet"}
+        total = store(s, key, entries)
+    _record(key, True, f"{len(entries)} abgerufen, {total} gespeichert")
+    return {"fetched": len(entries), "stored": total}
+
+
+@jobs.handler("daten.fetch_all")
+def fetch_all(ctx: JobContext) -> dict:
+    with session_scope() as s:
+        rows = settings(s)
+        keys = [k for k in FETCHERS if is_enabled(s, k, rows)]
+        for k in keys:
+            jobs.enqueue(s, kind="daten.fetch", payload={"part": k}, dedupe_key=k)
+    return {"parts": keys}
+
+
+# --- search -------------------------------------------------------------------------------------------------------------
+
+_TOKEN = re.compile(r'"[^"]*"|\S+')
+_AND = {"UND", "AND", "&&"}
+_OR = {"ODER", "OR", "||"}
+_NOT = {"NICHT", "NOT"}
+
+
+def web_query(q: str) -> str | None:
+    """Dossra's search language -> Postgres websearch syntax ("phrase", or, -word). Fields, brackets, * and ~ are
+    dropped. None when nothing is left to search for; "" for "*" (everything)."""
+    if q.strip() == "*":
+        return ""
+    out: list[str] = []
+    negate = False
+    for tok in _TOKEN.findall(q):
+        if tok in _AND:
+            continue
+        if tok in _OR:
+            out.append("or")
+            continue
+        if tok in _NOT:
+            negate = True
+            continue
+        if tok.startswith('"'):
+            word = tok if len(tok) > 2 else ""
+        else:
+            word = tok.strip("()")
+            neg = word.startswith("-")
+            word = re.sub(r"^[a-zäöü]+:", "", word.lstrip("-"))
+            word = re.sub(r"~\d*$", "", word).rstrip("*")
+            negate = negate or neg
+        if word:
+            out.append(("-" if negate else "") + word)
+        negate = False
+    while out and out[0] == "or":
+        out.pop(0)
+    while out and out[-1] == "or":
+        out.pop()
+    return " ".join(out) or None
+
+
+def search(s: Session, q: str, art: list[str] | None = None, limit: int = 5) -> list[dict]:
+    """One group per searchable part that is on (only those in ``art`` when given)."""
+    wq = web_query(q)
+    groups: list[dict] = []
+    for p in searchable_parts(s):
+        if art and p.key not in art:
+            continue
+        group = {"key": p.key, "name": p.name, "module": MODULE_OF[p.key].name, "source": p.source,
+                 "access": {"key": p.access.key, "label": p.access.label, "icon": p.access.icon},
+                 "mode": p.mode, "note": NOTES.get(p.key), "total": 0, "items": [], "link": None}
+        if p.mode == "link":
+            if wq is None or not q.strip() or q.strip() == "*":
+                continue
+            plain = " ".join(w for w in wq.split() if w != "or" and not w.startswith("-")).replace('"', "")
+            target = p.link_url.replace("{q}", quote(plain)) if p.link_url else None
+            group["link"] = {"label": p.link_label, "url": target, "external": bool(target and target.startswith("http"))}
+            groups.append(group)
+            continue
+        if wq is None:
+            continue
+        base = select(DataItem).where(DataItem.part_key == p.key)
+        order = [DataItem.published.desc().nulls_last()]
+        if wq:
+            doc = func.to_tsvector(literal_column("'german'::regconfig"), func.concat_ws(
+                " ", DataItem.title, DataItem.summary, DataItem.place, DataItem.kind, DataItem.canton))
+            tsq = func.websearch_to_tsquery(literal_column("'german'::regconfig"), wq)
+            base = base.where(doc.op("@@")(tsq))
+            order = [func.ts_rank(doc, tsq).desc(), *order]
+        total = s.scalar(select(func.count()).select_from(base.subquery())) or 0
+        if not total:
+            continue
+        items = s.scalars(base.order_by(*order).limit(limit))
+        group["total"] = total
+        group["items"] = [{"id": str(x.id), "title": x.title, "summary": x.summary, "kind": x.kind,
+                           "published": x.published.isoformat() if x.published else None, "place": x.place,
+                           "canton": x.canton, "url": x.url} for x in items]
+        groups.append(group)
+    return groups

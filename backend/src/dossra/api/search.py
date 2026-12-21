@@ -17,6 +17,7 @@ from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
 from ..extract import SUPPORTED
+from ..geodata import service as geodata
 from ..modules import ai_settings, exclusions, features, site
 from ..modules import projects as proj
 from ..providers.runtime import instance
@@ -196,6 +197,8 @@ def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
         "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status} for x in projects],
         "sources": [{"id": str(i), "name": n} for i, n in sources],
         "years": [int(y) for y in years],
+        # "Art" filter: public data parts with their own search that are on (geodata, board "Idee 17").
+        "kinds": [{"key": x.key, "name": x.name} for x in geodata.searchable_parts(s)],
     }
 
 

@@ -92,6 +92,13 @@ export function fileExtensions(f: Filters): string[] {
   return both.length ? both : ['-']; // nothing fits both: ask for an ending no file has
 }
 
+/** A public data part with its own search, as an Art value (e.g. "ch.ausschreibungen", board "Idee 17"). */
+export const isDataKind = (key: string) => /^[a-z]{2}\.[a-z0-9_-]{1,60}$/.test(key);
+/** Data parts asked for by Art: [] = all that are on (no Art filter). */
+export const dataKinds = (f: Filters) => (f.art === null ? [] : f.art.filter(isDataKind));
+/** Whether to show result groups from public data at all. */
+export const wantsData = (f: Filters) => f.art === null || f.art.some(isDataKind);
+
 /** Show project cards among the results. */
 export const artProjects = (f: Filters) => f.typ.length === 0 && (f.art === null || f.art.includes('projekte'));
 
@@ -105,7 +112,7 @@ export interface Filters {
   /** "2023" or "2022-2023". */
   jahr: string | null;
   normen: NormMode;
-  /** Art kinds ticked (ART_KINDS keys); null: all. */
+  /** Art kinds ticked (ART_KINDS keys and public data part keys); null: all. */
   art: string[] | null;
   /** "Nur in" a folder (Idee 7): its path below the source root, with one source in `quelle`. */
   ordner: string | null;
@@ -123,7 +130,9 @@ export function readFilters(params: URLSearchParams): Filters {
     quelle: (params.get('quelle') ?? '').split(',').filter(Boolean),
     jahr: jahr && /^\d{4}(-\d{4})?$/.test(jahr) ? jahr : null,
     normen: normen === 'aus' || normen === 'nur' ? normen : null,
-    art: params.has('art') ? (params.get('art') ?? '').split(',').filter((k) => ART_KINDS.some((a) => a.key === k)) : null,
+    art: params.has('art')
+      ? (params.get('art') ?? '').split(',').filter((k) => ART_KINDS.some((a) => a.key === k) || isDataKind(k))
+      : null,
     ordner: params.get('ordner') || null,
     unterordner: params.get('unterordner') !== 'nein',
   };
