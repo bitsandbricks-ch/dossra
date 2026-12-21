@@ -16,6 +16,7 @@ from ..core.access import may_see
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
+from ..modules import features
 from ..modules import projects as proj
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
@@ -79,7 +80,8 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
             "text_searched": h.has_text, "text_note": None if h.has_text else _text_note(d), "score": round(h.score, 4),
             "project": {"id": str(pr.id), "number": pr.number, "name": pr.name, "phase": pr.phase} if pr else None,
         })
-    norm_ids = [uuid.UUID(n.doc_id) for n in r.norms]
+    # System › Funktionen: with "Normen und Gesetze" switched off, search shows files only (the register stays).
+    norm_ids = [uuid.UUID(n.doc_id) for n in r.norms] if features.area_on(s, "norms") else []
     norms = []
     if norm_ids:
         by_id = {n.id: n for n in s.scalars(select(Norm).where(Norm.id.in_(norm_ids)))}

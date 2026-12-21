@@ -44,10 +44,11 @@ from ..core.models import (
     ProjectFolder,
     Source,
 )
-from ..extract import SUPPORTED, VIDEO_EXT, VIDEO_READ_BYTES, ExtractError, extract
+from ..extract import READ_ENDS, SUPPORTED, VIDEO_READ_BYTES, ExtractError, extract
 from ..providers.runtime import instance
 from ..providers.sdk import NotFound, ProviderError
 from ..search.index import IndexDoc, get_index
+from . import features
 from .licence import indexing_allowed
 
 log = logging.getLogger("dossra.indexing")
@@ -56,6 +57,7 @@ BATCH = 25  # files per process_pending run, written to the index with one commi
 HASH_BATCH = 200
 SYNC_LINES = 100  # per kind (new, changed, deleted): files named one by one in the sync job's log
 DOC_PROCESSING = "processing"
+SWITCHED_OFF = "Inhalt ausgeschaltet (System › Funktionen): nur Name und Ordner durchsuchbar"
 
 
 # --- helpers ------------------------------------------------------------------------------------------------------
@@ -269,16 +271,21 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
         src = s.get(Source, d.source_id)
         provider = instance(src)
         ref, ext, size, ocr, rel_path = d.ref, d.ext, d.size, src.ocr_enabled, d.rel_path
+        # System › Funktionen: content that is switched off is found by name and folder only.
+        read, ocr_on, photo_meta = features.reads(features.get(s), ext)
+        ocr = ocr and ocr_on
     pages = []
     title = note = None
     ocr_used = False
     error = None
     status = DOC_INDEXED
     digest = None
-    # Videos are read at both ends only (metadata), so they have no size limit.
-    if ext in SUPPORTED and (ext in VIDEO_EXT or size <= settings.extract_max_mb * 1024 * 1024):
+    # Videos and audio are read at both ends only (metadata), so they have no size limit.
+    if ext in SUPPORTED and not read:
+        note = SWITCHED_OFF
+    elif ext in SUPPORTED and (ext in READ_ENDS or size <= settings.extract_max_mb * 1024 * 1024):
         try:
-            if ext in VIDEO_EXT:
+            if ext in READ_ENDS:
                 head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
                 ex = extract(head, ext, path=rel_path, tail=tail, size=size)
             else:
@@ -287,6 +294,8 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
                 ex = extract(data, ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
             pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
+            if not photo_meta:
+                pages = [p for p in pages if p.label != "Bildinfo"]
         except NotFound:
             file_line(rel_path, "Nicht mehr vorhanden", "wird beim nächsten Abgleich entfernt")
             return None  # deleted meanwhile; the next sync removes it

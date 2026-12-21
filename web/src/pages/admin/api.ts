@@ -3,6 +3,7 @@
  * Passwords and other secrets are write-only: the server never sends them back, only whether one is set.
  */
 import { del, get, patch, post, put, withParams } from '../../api';
+import type { AreaKey, ContentKey, Features, PresetKey } from '../../features';
 
 // ── People ──────────────────────────────────────────────────────────────────
 
@@ -278,3 +279,21 @@ export const listDuplicates = (f: DuplicateFilters, limit = 50) =>
   get<DuplicateList>('/api/admin/duplicates', { ...duplicateParams(f), limit });
 export const duplicatesCsvUrl = (f: DuplicateFilters) => withParams('/api/admin/duplicates.csv', duplicateParams(f));
 export const hashMissing = () => post<{ queued: boolean; job_id: string | null }>('/api/admin/duplicates/hash');
+
+// ── Funktionen (System › Funktionen, setup step) ────────────────────────────
+
+export interface FeaturesState extends Features {
+  /** Every preset with its switches and labels (not "eigene"). */
+  presets: Record<string, Pick<Features, 'content' | 'areas' | 'labels'>>;
+  /** After a change: the file endings Dossra reads again. */
+  reread?: string[];
+}
+
+export interface FeaturesInput {
+  preset?: PresetKey;
+  content?: Partial<Record<ContentKey, boolean>>;
+  areas?: Partial<Record<AreaKey, boolean>>;
+}
+
+export const getFeatures = () => get<FeaturesState>('/api/admin/features');
+export const saveFeatures = (f: FeaturesInput) => put<FeaturesState>('/api/admin/features', f);

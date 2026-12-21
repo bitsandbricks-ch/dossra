@@ -14,6 +14,8 @@ interface AuthState {
   user: api.Me | null | undefined;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Ask /me again, e.g. after System › Funktionen changed what the rail shows. */
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -60,7 +62,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [setUser]);
 
-  const value = useMemo(() => ({ user, signIn, signOut }), [user, signIn, signOut]);
+  const refresh = useCallback(async () => {
+    setUser(await api.me());
+  }, [setUser]);
+
+  const value = useMemo(() => ({ user, signIn, signOut, refresh }), [user, signIn, signOut, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
@@ -83,3 +89,10 @@ export function useOptionalUser(): api.Me | null {
 }
 
 export const isAdmin = (u: api.Me | null | undefined) => u?.role === 'admin';
+
+/** Ask /me again (after System › Funktionen changed). Does nothing outside <AuthProvider> (page tests). */
+export function useRefreshMe(): () => Promise<void> {
+  return useContext(AuthContext)?.refresh ?? noop;
+}
+
+const noop = async () => {};
