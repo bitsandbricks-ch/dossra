@@ -102,13 +102,14 @@ def test_tenders_of_the_canton(env):  # noqa: F811
     with session_scope() as s:
         assert s.scalar(select(Job).where(Job.kind == "daten.fetch", Job.dedupe_key == "ch.ausschreibungen"))
         s.add(DataSetting(key="ch.ausschreibungen", enabled=True, last_run_at=datetime.now(UTC), last_ok=True))
+        s.add(DataSetting(key="zg", enabled=False))
         for i, kt in enumerate(["SZ"] * 12 + ["ZG"]):
             s.add(DataItem(part_key="ch.ausschreibungen", external_id=str(i), title=f"Los {i}", canton=kt,
                            published=date(2026, 12, 1) + timedelta(days=i)))
     part = _part(c.get(f"/api/grundstuecke/{sz}/daten").json(), "ch.ausschreibungen")
     assert part["total"] == 12 and len(part["items"]) == 10 and part["items"][0]["title"] == "Los 11"
     assert part["scope"] == "Kanton SZ"
-    # Zug is not switched on as a module, so its tenders are not read: say so instead of "nothing found".
+    # The module Zug is switched off, so its tenders are not read: say so instead of "nothing found".
     assert _part(c.get(f"/api/grundstuecke/{zg}/daten").json(), "ch.ausschreibungen")["status"] == "kanton_aus"
 
 

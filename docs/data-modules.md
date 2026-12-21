@@ -11,6 +11,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 | **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, eigene Auszüge vom Kanton (upload per parcel, [grundstuecke.md](grundstuecke.md)), Amtsblatt (Planauflagen, later), Förderung (off); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand, Planungszonen), Denkmal und Archäologie |
 | **Kanton Uri** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed, PDF only); per project: Umwelt (Gewässerschutz, Waldabstand, Planungszonen), Denkmal und Archäologie |
 | **Kanton Luzern** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Planungszonen), Denkmal und Archäologie |
+| **Kanton Obwalden** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics) |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
@@ -45,8 +46,8 @@ Other cantons are listed as "folgt" until someone builds their module.
 simap.ch is asked for publications of the last 60 days whose order address is in a canton that is switched on
 (`orderAddressCantons`), at most 15 pages of 20. Nothing else is sent.
 
-The Amtsblattportal is asked daily for building applications (Schwyz: tenant `kabsz`, sub-rubric `BA-SZ05`)
-of the last 60 days. Only the list is read (title, office, date, number), never the publication text with the names
+The Amtsblattportal is asked daily for building applications of the last 60 days, in the cantons that are switched on
+and listed in `AMTSBLATT_CANTONS` (for example Schwyz: tenant `kabsz`, sub-rubric `BA-SZ05`). Only the list is read (title, office, date, number), never the publication text with the names
 of applicants and owners. Expired publications drop out with the next run. To add a canton, add its tenant and
 sub-rubric to `AMTSBLATT_CANTONS` in `geodata/fetchers.py`.
 
@@ -131,7 +132,8 @@ canton offers at <https://geodienste.ch/info/services.json> (fields `publication
 | SZ | Amtsblattportal `kabsz`, `BA-SZ05` | [Open data licence](https://geodienste.ch/pdfs/SZ/planerischer_gewaesserschutz/portrayal/Open%20Data%20Lizenz%20AFU.pdf): also commercial, cite the source | all four |
 | UR | not on the portal, gazette is PDF only | [GIS Uri terms, June 2024](https://documents.lisag.ch/PDF/Nutzungsbestimmungen/Nutzungsbestimmungen_GIS_Uri.pdf): open government data, also commercial, "Quelle: Lisag AG". geodienste.ch still restricts the **hazard maps** of UR to non-commercial use, so they are not queried | no Gewässerraum yet |
 | LU | not on the portal | [Terms](https://geoportal.lu.ch/geodaten/nutzungsbedingungen): open data also commercial, cite "© <Jahr>, rawi Kanton Luzern"; restricted data needs a permit | no Gewässerraum, no Waldabstandslinien |
-| OW, NW | `kabow` `BA-OW05`, `kabnw` `BA-NW05` | [GIS Daten AG](https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf): commercial use needs written permission, no continuous automated extraction. **Not queried** until they agree | (all four) |
+| OW | `kabow`, `BA-OW05` | [GIS Daten AG](https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf): commercial use needs written permission, no continuous automated extraction. Mike decided on 22.12.2026 to use the data; we ask per project or parcel only, never in bulk | all four |
+| NW | `kabnw`, `BA-NW05` | as OW | all four |
 | ZH | `kabzh`, `BP-ZH01` | "Freie Nutzung"; [full terms](https://geo.zh.ch/terms-of-use) still to be read | all four |
 | AG | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht"; full terms still to be read | no Waldabstandslinien |
 | GL | not on the portal | [OGD terms](https://geodienste.ch/pdfs/GL/planerischer_gewaesserschutz/portrayal/ktgl-ogd-geo-20260622.pdf): also commercial, cite the source | no Planungszonen |

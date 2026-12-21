@@ -383,8 +383,10 @@ def _labels_json(r: dict) -> list[str]:
 
 def test_import_an_export_from_the_canton(env, tmp_path, monkeypatch):
     from dossra.core.config import get_settings
+    from dossra.geodata import catalog
 
     monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
+    monkeypatch.delitem(catalog.PARTS, "zg.importe", raising=False)
     c = env["as"]("lead")
     ids = {x["label"]: x["id"] for x in c.get("/api/grundstuecke").json()["items"]}
     url = f"/api/grundstuecke/{ids['Schwyz 4410']}/importe"
@@ -400,7 +402,7 @@ def test_import_an_export_from_the_canton(env, tmp_path, monkeypatch):
     assert other.get(url).json()["items"][0]["can_delete"] is False
     assert other.delete(f"{url}/{item['id']}").status_code == 403
     assert other.get(f"/api/grundstuecke/{ids['Ingenbohl 3120']}/importe/{item['id']}").status_code == 404
-    # Zug has no checked terms yet: nothing is stored.
+    # A canton without a part for imports has no checked terms: nothing is stored.
     zug = f"/api/grundstuecke/{ids['Oberägeri 1234']}/importe"
     assert "noch nicht geprüft" in other.get(zug).json()["refusal"]
     assert other.post(zug, files={"file": ("zonen.geojson", body)}).status_code == 422
