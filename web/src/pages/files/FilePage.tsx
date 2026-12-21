@@ -305,10 +305,10 @@ export function FilePage() {
         <aside className="file-info" aria-label="Dateidetails">
           <div className="info-block">
             <div className="info-grid">
-              <div><div className="file-label">Typ</div><div className="v mono">{file.ext.toUpperCase() || '–'}{file.page_count && (kind === 'pdf' || kind === 'text') ? ` · ${file.page_count} ${file.page_count === 1 ? 'Seite' : 'Seiten'}` : ''}</div></div>
-              <div><div className="file-label">Grösse</div><div className="v mono">{formatBytes(file.size)}</div></div>
-              <div><div className="file-label">Geändert</div><div className="v mono">{formatDate(file.modified)}</div></div>
-              <div><div className="file-label">Gelesen</div><div className="v mono">{formatDate(file.indexed_at) || '–'}</div></div>
+              <div><div className="file-label">Typ</div><div className="v">{file.ext.toUpperCase() || '–'}{file.page_count && (kind === 'pdf' || kind === 'text') ? ` · ${file.page_count} ${file.page_count === 1 ? 'Seite' : 'Seiten'}` : ''}</div></div>
+              <div><div className="file-label">Grösse</div><div className="v">{formatBytes(file.size)}</div></div>
+              <div><div className="file-label">Geändert</div><div className="v">{formatDate(file.modified)}</div></div>
+              <div><div className="file-label">Gelesen</div><div className="v">{formatDate(file.indexed_at) || '–'}</div></div>
               <div><div className="file-label">Phase</div><div className="v">{file.project?.phase || '–'}</div></div>
               <div><div className="file-label">Textebene</div><div className="v">{textLayer(file)}</div></div>
             </div>

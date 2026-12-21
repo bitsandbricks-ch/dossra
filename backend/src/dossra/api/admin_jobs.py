@@ -35,6 +35,7 @@ RESULT_WORDS = {
     "files": "Dateien", "new": "neu", "changed": "geändert", "removed": "gelöscht", "regrouped": "Rechte geändert",
     "done": "indexiert", "failed": "mit Fehler", "documents": "Dateien", "norms": "Normen", "checked": "geprüft",
     "alerts": "Meldungen", "jobs": "alte Einträge", "sessions": "Sitzungen", "sources": "Quellen",
+    "hashed": "Prüfsummen", "skipped": "übersprungen",
 }
 
 
@@ -43,9 +44,9 @@ def result_text(result: dict | None) -> str | None:
         return None
     if isinstance(result.get("skipped"), str):
         return f"Übersprungen: {result['skipped']}"
-    parts = [f"{v:,} {RESULT_WORDS[k]}".replace(",", "'") for k, v in result.items()
-             if k in RESULT_WORDS and isinstance(v, int)]
-    return ", ".join(parts) or None
+    counts = [(k, v) for k, v in result.items() if k in RESULT_WORDS and isinstance(v, int) and not isinstance(v, bool)]
+    shown = [(k, v) for k, v in counts if v] or counts[:1]  # "23 indexiert", not "23 indexiert, 0 mit Fehler"
+    return ", ".join(f"{v:,} {RESULT_WORDS[k]}".replace(",", "'") for k, v in shown) or None
 
 
 class _Context:
@@ -105,7 +106,8 @@ def stand_of(j: Job, state: str, c: _Context) -> str | None:
     if state == "waiting":
         return j.last_error or "Wartet auf einen freien Platz."  # a deferral says why
     if state == "succeeded_hints":
-        return c.first_warning.get(j.id) or result_text(j.result)
+        # One hint: say it. Several (one line per skipped file): the counts say more than the first file.
+        return (c.first_warning.get(j.id) if j.warnings == 1 else None) or result_text(j.result)
     if state == "succeeded":
         return result_text(j.result)
     if state == "merged":

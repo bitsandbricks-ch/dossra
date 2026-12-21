@@ -8,19 +8,22 @@
 - ``index.refresh_meta`` re-applies groups and project labels after folder rules or project folders change, from the
   stored text, without reading the NAS again.
 - ``index.rebuild`` rebuilds the whole index from the database (after an upgrade or a lost volume).
+- ``index.hash_missing`` computes the SHA-256 content hash of files that don't have one yet (files indexed before
+  hashes existed). New and changed files get theirs in ``index.process_pending``. See docs/duplicates.md.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextvars
+import hashlib
 import logging
 import uuid
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from ..core import joblog, jobs
@@ -32,6 +35,7 @@ from ..core.models import (
     DOC_ERROR,
     DOC_INDEXED,
     DOC_PENDING,
+    NO_HASH,
     AccessRule,
     Document,
     DocumentPage,
@@ -50,6 +54,8 @@ from .licence import indexing_allowed
 log = logging.getLogger("dossra.indexing")
 
 BATCH = 25  # files per process_pending run, written to the index with one commit
+HASH_BATCH = 200
+SYNC_LINES = 100  # per kind (new, changed, deleted): files named one by one in the sync job's log
 DOC_PROCESSING = "processing"
 
 
@@ -157,6 +163,7 @@ def sync_source(ctx: JobContext) -> dict:
     joblog.step("Dateien vergleichen")
     joblog.progress(0, len(files))
     new = changed = removed = regrouped = 0
+    listed: dict[str, list[str]] = {"Neu": [], "Geändert": [], "Gelöscht": []}
     added: list[Document] = []
     with session_scope() as s:
         src = s.get(Source, sid)
@@ -173,10 +180,13 @@ def sync_source(ctx: JobContext) -> dict:
                              mtime=f.modified_at, open_url=f.open_url, status=status, groups=groups)
                 s.add(d)
                 added.append(d)
+                listed["Neu"].append(f.path)
                 new += 1
             elif d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1 or d.status == DOC_ERROR:
                 d.size, d.mtime, d.rel_path, d.name, d.ext = f.size, f.modified_at, f.path, f.name, f.ext
                 d.open_url, d.groups, d.status, d.error = f.open_url, groups, status, None
+                d.sha256 = None
+                listed["Geändert"].append(f.path)
                 changed += 1
             elif sorted(d.groups) != groups or d.rel_path != f.path:
                 d.groups, d.rel_path, d.open_url = groups, f.path, f.open_url
@@ -184,6 +194,7 @@ def sync_source(ctx: JobContext) -> dict:
                 if d.status == DOC_INDEXED:
                     d.status = "meta"
         gone = [d.id for ref, d in existing.items() if ref not in files]
+        listed["Gelöscht"] = [d.rel_path for ref, d in existing.items() if ref not in files]
         if gone:
             s.execute(delete(Document).where(Document.id.in_(gone)))
             removed = len(gone)
@@ -197,6 +208,7 @@ def sync_source(ctx: JobContext) -> dict:
         new_ids = [d.id for d in added]
         for i in range(0, len(new_ids), 500):
             push_documents(s, new_ids[i:i + 500], names_only=True)
+        _log_sync(listed, unchanged=len(files) - new - changed)
         src.last_sync_at = datetime.now(UTC)
         src.last_status = f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht"
         joblog.step("Neue Dateien zum Indexieren einplanen")
@@ -205,6 +217,27 @@ def sync_source(ctx: JobContext) -> dict:
     for doc_id in gone:
         get_index().delete_document(str(doc_id))
     return {"files": len(files), "new": new, "changed": changed, "removed": removed, "regrouped": regrouped}
+
+
+def _log_sync(listed: dict[str, list[str]], unchanged: int) -> None:
+    """One job-log line per new, changed or deleted file (up to SYNC_LINES of each), and a count of the rest."""
+    for word, paths in listed.items():
+        for path in sorted(paths)[:SYNC_LINES]:
+            log.info("%s: %s", word, path)
+        if len(paths) > SYNC_LINES:
+            more = len(paths) - SYNC_LINES
+            log.info("%s: %s weitere %s (nicht einzeln aufgeführt)", word, swiss(more), "Datei" if more == 1 else "Dateien")
+    log.info("%s Dateien unverändert (nicht neu gelesen)", swiss(unchanged))
+
+
+def swiss(n: int) -> str:
+    return f"{n:,}".replace(",", "'")
+
+
+def file_line(path: str, outcome: str, detail: str | None = None, level: int = logging.INFO) -> None:
+    """The job-log line for one file: "Indexiert: Projekte/…/plan.pdf · 12 Seiten". Successes show as OK."""
+    extra = joblog.OK if level == logging.INFO and outcome.startswith("Indexiert") else None
+    log.log(level, "%s: %s%s", outcome, path, f" · {detail}" if detail else "", extra=extra)
 
 
 # --- reading files ------------------------------------------------------------------------------------------------
@@ -243,8 +276,12 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
 
     Returns the status the document gets once it is in the index (indexed or error), or None when the file is gone.
     The document stays "processing" until ``process_pending`` has written the batch to the index."""
-    if meta_only:
-        return DOC_INDEXED  # only groups or path changed: the stored pages are written again as they are
+    if meta_only:  # only groups or path changed: the stored pages are written again as they are
+        with session_scope() as s:
+            path = s.scalar(select(Document.rel_path).where(Document.id == doc_id))
+        if path is not None:
+            file_line(path, "Indexiert", "nur Rechte oder Ordner geändert, Text unverändert")
+        return DOC_INDEXED
     settings = get_settings()
     with session_scope() as s:
         d = s.get(Document, doc_id)
@@ -259,6 +296,7 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
     error = None
     status = DOC_INDEXED
     max_bytes = settings.extract_max_mb * 1024 * 1024
+    digest = None
     try:
         if ext in VIDEO_EXT:  # read at both ends only (metadata), so no size limit
             head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
@@ -268,6 +306,8 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
             # The content decides how to read a file, the name is a hint (extract/filetype.py): a log without an
             # extension is read as text, a binary file named .txt is not.
             data = asyncio.run(provider.read_file(ref, max_bytes)) if ext in SUPPORTED and size <= max_bytes else None
+            if data is not None:  # read whole: its hash for the duplicates page comes for free
+                digest = hashlib.sha256(data).hexdigest()
             head = data if data is not None else asyncio.run(provider.read_ends(ref, size, SNIFF_BYTES))[0]
             as_ext, type_note = resolve(ext, head, SUPPORTED)
             if as_ext is None:
@@ -279,19 +319,24 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
             else:
                 if data is None:
                     data = asyncio.run(provider.read_file(ref, max_bytes))
+                    digest = hashlib.sha256(data).hexdigest()
                 ex = extract(data, as_ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
                 pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, type_note or ex.note
     except NotFound:
+        file_line(rel_path, "Nicht mehr vorhanden", "wird beim nächsten Abgleich entfernt")
         return None  # deleted meanwhile; the next sync removes it
     except ExtractError as exc:
         error, status = str(exc), DOC_ERROR
     except ProviderError as exc:
         error, status = f"Lesen fehlgeschlagen: {exc}", DOC_ERROR
+    if digest is None:
+        digest = file_hash(provider, ref, size)
     with session_scope() as s:
         d = s.get(Document, doc_id)
         if d is None:
             return None
+        d.sha256 = digest
         s.execute(delete(DocumentPage).where(DocumentPage.document_id == doc_id))
         for i, p in enumerate(pages, 1):
             if p.text:
@@ -300,7 +345,31 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
         d.page_count, d.ocr_used = len(pages), ocr_used
         d.error = error or note
         d.indexed_at = datetime.now(UTC)
+    _log_result(rel_path, ext, status, error, note, pages, ocr_used)
     return status
+
+
+def _log_result(path: str, ext: str, status: str, error: str | None, note: str | None, pages: list,
+                ocr_used: bool) -> None:
+    """Say in the job log what happened to one file: indexed (pages, OCR), name only, skipped, or failed."""
+    if status == DOC_ERROR:
+        if error and error.startswith("Lesen fehlgeschlagen"):
+            file_line(path, "Fehler", error, logging.ERROR)
+        else:
+            file_line(path, "Übersprungen", error, logging.WARNING)  # password, broken file: a hint, not a failure
+        return
+    if ext not in SUPPORTED:
+        file_line(path, "Indexiert", f"nur Name und Ordner (.{ext or '?'} wird nicht gelesen)")
+        return
+    if note and not pages:
+        file_line(path, "Indexiert", note)
+        return
+    parts = [f"{len(pages)} {'Seite' if len(pages) == 1 else 'Seiten'}" if pages else "kein Text gefunden"]
+    if ocr_used:
+        parts.append("Text per OCR erkannt")
+    if note:
+        parts.append(note)
+    file_line(path, "Indexiert", ", ".join(parts))
 
 
 def _process_safely(doc_id: uuid.UUID, meta_only: bool) -> str | None:
@@ -308,11 +377,13 @@ def _process_safely(doc_id: uuid.UUID, meta_only: bool) -> str | None:
     try:
         return _process_one(doc_id, meta_only)
     except Exception as exc:  # noqa: BLE001
-        log.warning("document %s failed: %s", doc_id, exc)
         with session_scope() as s:
             d = s.get(Document, doc_id)
             if d is not None:
                 d.status, d.error = DOC_ERROR, f"{type(exc).__name__}: {exc}"[:1000]
+                file_line(d.rel_path, "Fehler", f"{type(exc).__name__}: {exc}", logging.ERROR)
+            else:
+                log.error("document %s failed: %s", doc_id, exc)
         return None
 
 
@@ -344,11 +415,63 @@ def process_pending(ctx: JobContext) -> dict:
             batch = [doc_id for doc_id, st in done.items() if st == status]
             if batch:
                 s.execute(update(Document).where(Document.id.in_(batch)).values(status=status))
-    if len(ids) == BATCH:
-        with session_scope() as s:
+    with session_scope() as s:
+        if len(ids) == BATCH:
             jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:next:{ctx.job_id}",
                          dedupe_key=jobs.ALL)
-    return {"done": len(done), "failed": len(ids) - len(done), "more": len(ids) == BATCH}
+        elif s.scalar(select(_missing_hash().exists())):
+            jobs.enqueue(s, kind="index.hash_missing", idempotency_key=f"hash:after:{ctx.job_id}",
+                         dedupe_key=jobs.ALL)
+    skipped = sum(1 for st in done.values() if st == DOC_ERROR)
+    return {"done": len(done) - skipped, "skipped": skipped, "failed": len(ids) - len(done), "more": len(ids) == BATCH}
+
+
+# --- content hashes (duplicates) ----------------------------------------------------------------------------------
+
+def file_hash(provider, ref: str, size: int) -> str | None:
+    """SHA-256 of a file Dossra didn't read whole for its text. NO_HASH if it is too large or can't be read,
+    None if it is gone (the next sync removes it)."""
+    limit = get_settings().hash_max_mb * 1024 * 1024
+    if size > limit:
+        return NO_HASH
+    try:
+        return asyncio.run(provider.sha256(ref, limit))
+    except NotFound:
+        return None
+    except ProviderError as exc:
+        log.warning("could not hash %s: %s", ref, exc)
+        return NO_HASH
+
+
+def _missing_hash():
+    """Files with content that were read before hashes existed (pending files get theirs when they are read)."""
+    return select(Document.id).where(Document.sha256.is_(None), Document.size > 0,
+                                     Document.status.notin_((DOC_PENDING, DOC_PROCESSING)))
+
+
+@jobs.handler("index.hash_missing")
+def hash_missing(ctx: JobContext) -> dict:
+    with session_scope() as s:
+        left = s.scalar(select(func.count()).select_from(_missing_hash().subquery())) or 0
+        rows = s.execute(select(Document.id, Document.ref, Document.size, Document.source_id)
+                         .where(Document.id.in_(_missing_hash().limit(HASH_BATCH)))).all()
+        providers = {sid: instance(s.get(Source, sid)) for sid in {r.source_id for r in rows}}
+    joblog.step("Prüfsummen berechnen")
+    done = 0
+    for i, r in enumerate(rows):
+        joblog.progress(i, len(rows), f"noch {left - i} Dateien")
+        digest = file_hash(providers[r.source_id], r.ref, r.size)
+        with session_scope() as s:
+            d = s.get(Document, r.id)
+            if d is not None and d.sha256 is None and d.size == r.size:
+                d.sha256 = NO_HASH if digest is None else digest
+                done += 1
+    more = len(rows) == HASH_BATCH
+    if more:
+        with session_scope() as s:
+            jobs.enqueue(s, kind="index.hash_missing", idempotency_key=f"hash:next:{ctx.job_id}",
+                         dedupe_key=jobs.ALL)
+    return {"hashed": done, "more": more}
 
 
 # --- metadata changes ---------------------------------------------------------------------------------------------

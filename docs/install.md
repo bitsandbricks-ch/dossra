@@ -32,6 +32,7 @@ From this repository, copy into `docker/dossra`:
 | `DOSSRA_SECRET_KEY` | output of `openssl rand -base64 32`. It seals the NAS passwords; keep a copy in the password manager. |
 | `DOSSRA_OFFICE_NAME` | the office name for the header |
 | `DOSSRA_TIMEZONE` | time zone for schedules at fixed times, default `Europe/Zurich` |
+| `DOSSRA_HASH_MAX_MB` | largest file read to find duplicates, default `4096`; `0` = only files read for their text anyway |
 | `DOSSRA_PORT` | the port on the NAS, default `8000` |
 
 Tip: on a Mac, Finder hides files starting with a dot. Upload the file as `env.txt` with File Station and rename it to

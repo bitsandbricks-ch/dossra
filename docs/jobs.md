@@ -70,6 +70,20 @@ Every job has a log (`job_log` table) that the Aufgaben page shows and that can 
 A handler logs as usual (`log.info(...)`, `log.warning(...)`). **Warnings count as "Hinweise"**: a job that ends
 well but logged warnings shows "Fertig mit Hinweisen" (e.g. "3 Dateien passwortgeschützt, übersprungen").
 
+**One line per file.** The index and sync jobs name the files they worked on, so the log shows what happened and
+not only "Fertig" (`file_line()` in `modules/indexing.py`):
+
+| Job | Line | Level |
+|---|---|---|
+| Neue Dateien indexieren | `Indexiert: <Pfad> · 12 Seiten` (`, Text per OCR erkannt`), or `· nur Name und Ordner (…)` | OK |
+| | `Übersprungen: <Pfad> · PDF ist passwortgeschützt` (the file can't be read as text) | Hinweis |
+| | `Fehler: <Pfad> · Lesen fehlgeschlagen: …` (the NAS refused, or Dossra crashed on the file) | Fehler |
+| Quelle abgleichen | `Neu:`, `Geändert:`, `Gelöscht: <Pfad>` (first 100 of each, then a count), then `31'204 Dateien unverändert` | Info |
+
+A line shows as **OK** when the handler logs it with `extra=joblog.OK`. The panel's filter Hinweise shows warnings
+and errors, Fehler only errors. A finished index job with several skipped files says "23 indexiert, 2 übersprungen"
+in the list.
+
 For long jobs, show steps and progress. Both do nothing outside a job, so the same code runs in tests and the CLI:
 
 ```python
