@@ -4,7 +4,9 @@ Rules (board "Idee 17"):
 
 - A part is on when it and its module are on. No ``data_setting`` row = the catalogue's default.
 - Off = not queried and nothing stored: switching a part (or its module) off deletes its entries.
-- Switching a feed part on fetches it right away; ``daten.fetch_all`` fetches every feed part daily.
+- Switching a feed or site part on fetches it right away; ``daten.fetch_all`` fetches every feed part daily,
+  ``daten.fetch_sites`` every site part weekly (what lies at each project's address changes slowly).
+- Site hits belong to a project: search shows them only to people who may see that project.
 - Parts with ``own_search`` get their own result group in search and a value in the "Art" filter.
 """
 
@@ -16,19 +18,24 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from urllib.parse import quote
 
-from sqlalchemy import delete, func, literal_column, select
+from sqlalchemy import String, cast, delete, func, literal_column, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..core import jobs
+from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.db import session_scope
 from ..core.jobs import JobContext, PermanentJobError
-from ..core.models import DataItem, DataSetting
+from ..core.models import DataItem, DataSetting, Project
 from ..modules import licence
-from . import catalog
+from ..modules import projects as proj
+from . import catalog, sites
 from .catalog import MODULE_BY_KEY, MODULE_OF, MODULES, PARTS, Part
 from .fetchers import FETCHERS, NOTES, FetchError
+
+# Every part that a job fetches: feeds (regular lists) and site checks (per project).
+FETCHED = set(FETCHERS) | set(sites.CHECKS)
 
 # Entries older than this (by publication date) are removed after each fetch.
 KEEP_DAYS = 365
@@ -72,7 +79,7 @@ def enabled_cantons(s: Session, rows: dict[str, DataSetting] | None = None) -> l
 def searchable_parts(s: Session) -> list[Part]:
     """Parts that are on and have their own result group (feed or link). The "Art" filter offers these."""
     on = checker(s)
-    return [p for p in PARTS.values() if p.own_search and p.mode in ("feed", "link") and on(p.key)]
+    return [p for p in PARTS.values() if p.own_search and p.mode in ("feed", "site", "link") and on(p.key)]
 
 
 def set_enabled(s: Session, key: str, enabled: bool, actor_id: uuid.UUID | None) -> None:
@@ -98,7 +105,7 @@ def set_enabled(s: Session, key: str, enabled: bool, actor_id: uuid.UUID | None)
         now_on = on(p.key)
         if was_on[p.key] and not now_on:
             s.execute(delete(DataItem).where(DataItem.part_key == p.key))
-        elif now_on and p.mode == "feed":
+        elif now_on and p.key in FETCHED:
             jobs.enqueue(s, kind="daten.fetch", payload={"part": p.key}, dedupe_key=p.key,
                          actor_id=str(actor_id) if actor_id else None)
     # A canton switched on or off changes what the feeds ask for.
@@ -126,14 +133,18 @@ def _record(key: str, ok: bool, status: str) -> None:
         row.last_status = status[:300]
 
 
-def store(s: Session, key: str, entries: list) -> int:
-    """Insert or update entries of one part; returns how many there are now."""
+def store(s: Session, key: str, entries: list, *, replace: bool = False) -> int:
+    """Insert or update entries of one part; returns how many there are now. ``replace``: entries not in this run are
+    removed (site parts: every run sees all projects)."""
     for e in entries:
         values = {"title": e.title[:1000], "summary": e.summary, "kind": (e.kind or None) and e.kind[:100],
                   "published": e.published, "place": e.place and e.place[:200], "canton": e.canton and e.canton[:2],
                   "url": e.url, "data": e.data, "fetched_at": func.now()}
         s.execute(insert(DataItem).values(id=uuid.uuid4(), part_key=key, external_id=e.external_id[:200], **values)
                   .on_conflict_do_update(constraint="uq_data_item_part_external", set_=values))
+    if replace:
+        keep = [e.external_id[:200] for e in entries]
+        s.execute(delete(DataItem).where(DataItem.part_key == key, DataItem.external_id.not_in(keep)))
     s.execute(delete(DataItem).where(DataItem.part_key == key,
                                      DataItem.published < func.current_date() - KEEP_DAYS))
     return s.scalar(select(func.count()).select_from(DataItem).where(DataItem.part_key == key)) or 0
@@ -142,26 +153,66 @@ def store(s: Session, key: str, entries: list) -> int:
 @jobs.handler("daten.fetch")
 def fetch_part(ctx: JobContext) -> dict:
     key = ctx.payload.get("part")
-    if key not in FETCHERS:
+    if key not in FETCHED:
         raise PermanentJobError(f"Kein Abruf für {key!r}.")
     with session_scope() as s:
         if not is_enabled(s, key):
             return {"skipped": "ausgeschaltet"}
         cantons = enabled_cantons(s)
+        projects = project_rows(s) if key in sites.CHECKS else []
     if not get_settings().outbound_enabled:
         _record(key, False, "Externe Abfragen sind ausgeschaltet (DOSSRA_OUTBOUND_ENABLED).")
         return {"skipped": "outbound off"}
     try:
-        entries = FETCHERS[key](cantons)
+        if key in sites.CHECKS:
+            entries, status = check_sites(key, projects)
+        else:
+            entries = FETCHERS[key](cantons)
+            status = f"{len(entries)} abgerufen"
     except FetchError as exc:
         _record(key, False, str(exc))
         raise PermanentJobError(str(exc)) from exc
     with session_scope() as s:
         if not is_enabled(s, key):  # switched off while we were fetching: store nothing
             return {"skipped": "ausgeschaltet"}
-        total = store(s, key, entries)
-    _record(key, True, f"{len(entries)} abgerufen, {total} gespeichert")
+        total = store(s, key, entries, replace=key in sites.CHECKS)
+    _record(key, True, f"{status}, {total} gespeichert")
     return {"fetched": len(entries), "stored": total}
+
+
+def project_rows(s: Session) -> list[dict]:
+    """Projects that have a place to look at (address or EGRID), archived ones left out."""
+    rows = s.scalars(select(Project).where(Project.status != "archiviert").order_by(Project.number))
+    return [{"id": str(p.id), "number": p.number, "name": p.name, "address": p.address,
+             "municipality": p.municipality, "egrid": p.egrid, "canton": p.canton}
+            for p in rows if (p.address and p.address.strip()) or (p.egrid and p.egrid.strip())]
+
+
+def check_sites(key: str, projects: list[dict], client=None, pause=None) -> tuple[list, str]:
+    """Locate each project once, then run the part's check. Returns the hits and a status line for the page."""
+    own = client is None
+    c = client or sites.client()
+    try:
+        places: list[sites.Place] = []
+        unknown = 0
+        for p in projects:
+            found = sites.locate(c, address=p["address"], municipality=p["municipality"], egrid=p["egrid"],
+                                 canton=p["canton"])
+            if found is None:
+                unknown += 1
+                continue
+            e, n, kt = found
+            places.append(sites.Place(p["id"], p["number"], p["name"], e, n, kt))
+        entries, failed = sites.run(sites.CHECKS[key], places, c, *([pause] if pause else []))
+    finally:
+        if own:
+            c.close()
+    status = f"{len(places)} Projekte geprüft, {len(entries)} Treffer"
+    if unknown:
+        status += f", {unknown} Adressen nicht gefunden"
+    if failed:
+        status += f", {failed} nicht erreichbar"
+    return entries, status
 
 
 @jobs.handler("daten.fetch_all")
@@ -169,6 +220,16 @@ def fetch_all(ctx: JobContext) -> dict:
     with session_scope() as s:
         on = checker(s)
         keys = [k for k in FETCHERS if on(k)]
+        for k in keys:
+            jobs.enqueue(s, kind="daten.fetch", payload={"part": k}, dedupe_key=k)
+    return {"parts": keys}
+
+
+@jobs.handler("daten.fetch_sites")
+def fetch_sites(ctx: JobContext) -> dict:
+    with session_scope() as s:
+        rows = settings(s)
+        keys = [k for k in sites.CHECKS if is_enabled(s, k, rows)]
         for k in keys:
             jobs.enqueue(s, kind="daten.fetch", payload={"part": k}, dedupe_key=k)
     return {"parts": keys}
@@ -216,27 +277,35 @@ def web_query(q: str) -> str | None:
     return " ".join(out) or None
 
 
-def search(s: Session, q: str, art: list[str] | None = None, limit: int = 5) -> list[dict]:
-    """One group per searchable part that is on (only those in ``art`` when given)."""
+def search(s: Session, q: str, art: list[str] | None = None, limit: int = 5,
+           p: Principal | None = None) -> list[dict]:
+    """One group per searchable part that is on (only those in ``art`` when given). Site hits are shown only for
+    projects that ``p`` may see (none without ``p``)."""
     wq = web_query(q)
     groups: list[dict] = []
-    for p in searchable_parts(s):
-        if art and p.key not in art:
+    for part in searchable_parts(s):
+        if art and part.key not in art:
             continue
-        group = {"key": p.key, "name": p.name, "module": MODULE_OF[p.key].name, "source": p.source,
-                 "access": {"key": p.access.key, "label": p.access.label, "icon": p.access.icon},
-                 "mode": p.mode, "note": NOTES.get(p.key), "total": 0, "items": [], "link": None}
-        if p.mode == "link":
+        group = {"key": part.key, "name": part.name, "module": MODULE_OF[part.key].name, "source": part.source,
+                 "access": {"key": part.access.key, "label": part.access.label, "icon": part.access.icon},
+                 "mode": part.mode, "note": NOTES.get(part.key) or sites.NOTES.get(part.key), "total": 0, "items": [],
+                 "link": None}
+        if part.mode == "link":
             if wq is None or not q.strip() or q.strip() == "*":
                 continue
             plain = " ".join(w for w in wq.split() if w != "or" and not w.startswith("-")).replace('"', "")
-            target = p.link_url.replace("{q}", quote(plain)) if p.link_url else None
-            group["link"] = {"label": p.link_label, "url": target, "external": bool(target and target.startswith("http"))}
+            target = part.link_url.replace("{q}", quote(plain)) if part.link_url else None
+            group["link"] = {"label": part.link_label, "url": target, "external": bool(target and target.startswith("http"))}
             groups.append(group)
             continue
         if wq is None:
             continue
-        base = select(DataItem).where(DataItem.part_key == p.key)
+        base = select(DataItem).where(DataItem.part_key == part.key)
+        if part.mode == "site":
+            if p is None:
+                continue
+            visible = proj.visible_query(p).with_only_columns(cast(Project.id, String))
+            base = base.where(DataItem.data["project_id"].astext.in_(visible))
         order = [DataItem.published.desc().nulls_last()]
         if wq:
             doc = func.to_tsvector(literal_column("'german'::regconfig"), func.concat_ws(
@@ -251,6 +320,9 @@ def search(s: Session, q: str, art: list[str] | None = None, limit: int = 5) -> 
         group["total"] = total
         group["items"] = [{"id": str(x.id), "title": x.title, "summary": x.summary, "kind": x.kind,
                            "published": x.published.isoformat() if x.published else None, "place": x.place,
-                           "canton": x.canton, "url": x.url} for x in items]
+                           "canton": x.canton, "url": x.url,
+                           "project": ({"id": x.data["project_id"], "number": x.data.get("project_number")}
+                                       if part.mode == "site" and x.data.get("project_id") else None)}
+                          for x in items]
         groups.append(group)
     return groups

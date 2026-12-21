@@ -97,27 +97,36 @@ describe('shell', () => {
     expect(await screen.findByText('NAS gestört')).toBeInTheDocument();
   });
 
-  it('has the search bar on every page; Enter there opens the search page', async () => {
+  it('has the search bar on Grundlagen; Enter there opens the search page', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW, '/api/projects': [], '/api/search': { query: 'Holz', documents: 0, pages: 0, took_ms: 1, error: null, hits: [], norms: [], scope: null, offset: 0, limit: 20 } });
     renderApp('/grundlagen');
     await userEvent.type(await screen.findByRole('combobox', { name: 'Suche im Büroarchiv' }), 'Holz{Enter}');
     expect(await screen.findByText('Nicht gefunden')).toBeInTheDocument();
   });
 
-  it('shows only the search field, no filter pills, on Meldungen', async () => {
+  it('shows only the search field, no filter pills, on Grundlagen', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
-    renderApp('/meldungen');
+    renderApp('/grundlagen');
     expect(await screen.findByRole('combobox', { name: 'Suche im Büroarchiv' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Filter' })).not.toBeInTheDocument();
   });
 
   it('puts the cursor in the search field with ⌘K', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
-    renderApp('/projekte');
+    renderApp('/grundlagen');
     const field = await screen.findByRole('combobox', { name: 'Suche im Büroarchiv' });
     expect(field).not.toHaveFocus();
     await userEvent.keyboard('{Meta>}k{/Meta}');
     expect(field).toHaveFocus();
+  });
+
+  it('has no search bar on Projekte; ⌘K there opens the search page', async () => {
+    mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW, '/api/projects': [] });
+    renderApp('/projekte');
+    await screen.findByRole('navigation', { name: 'Bereiche' });
+    expect(screen.queryByRole('combobox', { name: 'Suche im Büroarchiv' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Meta>}k{/Meta}');
+    expect(await screen.findByRole('combobox', { name: 'Suche im Büroarchiv' })).toHaveFocus();
   });
 
   it('answers unknown addresses with "nicht gefunden"', async () => {

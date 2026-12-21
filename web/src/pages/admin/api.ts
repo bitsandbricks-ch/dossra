@@ -301,7 +301,7 @@ export interface DataPart {
   terms: string;
   terms_url: string;
   /** feed: fetched and stored; link: searched elsewhere; later: per parcel; pending: access not yet cleared. */
-  mode: 'feed' | 'link' | 'later' | 'pending';
+  mode: 'feed' | 'site' | 'link' | 'later' | 'pending';
   own_search: boolean;
   /** The part's own switch. */
   switched_on: boolean;

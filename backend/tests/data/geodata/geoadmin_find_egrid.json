@@ -1,0 +1,49 @@
+{
+ "results": [
+  {
+   "type": "Feature",
+   "featureId": 1668357,
+   "bbox": [
+    2689393.7,
+    1206261.3,
+    2689541.2,
+    1206419.6
+   ],
+   "layerBodId": "ch.kantone.cadastralwebmap-farbe",
+   "layerName": "CadastralWebMap",
+   "id": 1668357,
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       2689393.7,
+       1206261.3
+      ],
+      [
+       2689541.2,
+       1206261.3
+      ],
+      [
+       2689541.2,
+       1206419.6
+      ],
+      [
+       2689393.7,
+       1206261.3
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "ak": "SZ",
+    "number": "1446",
+    "identnd": "SZ0200001364",
+    "egris_egrid": "CH507740392265",
+    "realestate_type": null,
+    "geoportal_url": "https://map.geo.sz.ch/s/xMcstI",
+    "label": "SZ"
+   }
+  }
+ ]
+}

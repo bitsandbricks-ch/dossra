@@ -7,7 +7,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 
 | Module | Parts (default on unless noted) |
 | --- | --- |
-| **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR), Ortsbilder und Inventare (ISOS, IVS, BLN), Gefahren/Lärm/Altlasten, Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
+| **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR), Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO; per project), Gefahren/Lärm/Altlasten, Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
 | **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, Umwelt, Denkmal und Archäologie, Amtsblatt, Förderung (off) |
 
 Other cantons are listed as "folgt" until someone builds their module.
@@ -19,8 +19,10 @@ Other cantons are listed as "folgt" until someone builds their module.
 - Parts marked **eigene Suche** get a value in the search filter "Art" and their own result group in search.
   - `feed` parts (now: simap.ch tenders) are fetched by the job `daten.fetch` and stored; search reads only the
     stored entries, so a search sends nothing out of the office.
-  - `link` parts (GWR, Grundstücke, Zonen, Inventare) show one line of links that carry the search text to the
-    Grundstücke page or to map.geo.admin.ch. The office person clicks; Dossra does not send the query itself.
+  - `site` parts (now: Ortsbilder und Inventare) look up what lies at each **project's address** and store one entry
+    per hit, see [Site parts](#site-parts-what-lies-at-the-project-address) below.
+  - `link` parts (GWR, Grundstücke, Zonen) show one line of links that carry the search text to the
+    Grundstücke page. The office person clicks; Dossra does not send the query itself.
 - `later` parts are used per parcel on the Grundstück tab and the maps; `pending` parts are not queried at all until
   access is cleared.
 - Other code asks `geodata.is_enabled(session, "ch.gwr")` before it queries the source of a part.
@@ -35,10 +37,47 @@ Other cantons are listed as "folgt" until someone builds their module.
 | Job | When | What |
 | --- | --- | --- |
 | `daten.fetch_all` | daily 09:00 (Swiss time), on System › Aufgaben | enqueues `daten.fetch` for every feed part that is on |
-| `daten.fetch` | after `fetch_all`, when a part or canton is switched on, or "Jetzt abfragen" | reads one source, stores its entries, keeps one year |
+| `daten.fetch_sites` | weekly, Monday 05:00 (Swiss time) | enqueues `daten.fetch` for every site part that is on |
+| `daten.fetch` | after `fetch_all`/`fetch_sites`, when a part or canton is switched on, or "Jetzt abfragen" | reads one source, stores its entries (feeds keep one year; site parts replace all hits of the part) |
 
 simap.ch is asked for publications of the last 60 days whose order address is in a canton that is switched on
 (`orderAddressCantons`), at most 15 pages of 20. Nothing else is sent.
+
+## Site parts: what lies at the project address
+
+A site part answers "which of our projects lie in an ISOS site, a hazard zone, a contaminated site, …". Code:
+`backend/src/dossra/geodata/sites.py`.
+
+```
+daten.fetch (site part)
+  1. projects that are not archived and have an address or EGRID
+  2. place: EGRID (middle of the parcel) or address -> LV95 point, via geo.admin.ch
+  3. the part's check asks its source what lies in a small square around the point
+  4. one data_item per hit (external_id = "<project id>:<feature>", data.project_id); old hits are replaced
+```
+
+- **Who sees a hit:** only people who may see the project (`modules/projects.visible_query`). Member-only projects stay
+  hidden from everyone else, also in these groups.
+- **What leaves the office:** the project's address (or EGRID) and its coordinates. No file names, no people.
+- **Address point, not parcel.** The check looks at ±30 m around the address point (geodienste.ch: a few metres
+  around it). A hit means "at or next to the address"; no hit is not proof that the parcel is clear. The result
+  group says so under its entries.
+- **Never stored:** owner or applicant names, photographers, pictures. Only what identifies the object (number,
+  name, category, status) and a link to the official source.
+- **Fair use:** each run locates every project once per part. geodienste.ch calls are spaced 6.5 s apart (its limit is
+  10 requests a minute), so 100 projects take about 11 minutes per geodienste.ch part. The run is weekly.
+
+### Layers checked live (21.12.2026)
+
+The build container reaches `api3.geo.admin.ch`, so these were tried against the real service. Layers whose
+`layersConfig` says `tooltip: false` cannot be asked per point (identify answers HTTP 400 "No GeoTable"):
+Erdbebenzonen (`ch.bafu.gefahren-gefaehrdungszonen`), road noise (`ch.bafu.laerm-strassenlaerm_*`) and surface
+runoff (`ch.bafu.gefaehrdungskarte-oberflaechenabfluss`). They stay map-only. ISOS answers nothing for a point
+inside a site but does for a small envelope, which is why every check asks with an envelope.
+
+geodienste.ch, opendata.swiss and amtsblattportal.ch are **not** reachable from the build container. Their answers in
+`backend/tests/data/geodata/` were recorded through a browser on 21.12.2026. The first real run on an office install
+is the live test: look at the part's status line on the System page and the `daten.fetch` job log.
 
 ## Access terms, checked per source (December 2026)
 
@@ -49,7 +88,23 @@ Every part shows its access type and, when clicked, what the terms say and a lin
 | Download, offen | swisstopo, BFS GWR (public data, level A), BFS figures, MeteoSwiss | free use, also commercial, with source ("© swisstopo", "BFS") |
 | Nur Kartendienst | Kanton Schwyz WMS/WFS, AV map service | free of charge, cite the source ("Amtliche Vermessung Schweiz"); owners only through the canton's own lookup |
 | Fair use | geo.admin.ch services, simap.ch | free, no registration; no bulk scraping. simap: show unchanged, apart from own texts, with "keine amtliche Publikation" |
+| Fair use | geodienste.ch (cantonal hazard maps, contaminated sites, zoning plans) | see the table below: free per canton, cite the canton; max 10 WMS/WFS requests a minute |
 | Anfrage nötig | Amtsblatt SZ (amtsblatt.sz.ch) | no interface and no rules for automated access: ask the Staatskanzlei first |
+
+### Building data sources (checked 21.12.2026)
+
+| Source | Licence / terms | Citation | Fair use / limits | Used? |
+| --- | --- | --- | --- | --- |
+| geo.admin.ch layers: ISOS (BAK), KGS inventory (BABS), IVS (ASTRA), BLN (BAFU), UNESCO (BAK), seismic ground classes (BAFU), rail noise (BAV), contaminated sites of transport, army and airfields (BAV, VBS, BAZL) | [FSDI terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi): free, no key; `layersConfig` marks all of them `chargeable: false` | "Quelle: <office>, geo.admin.ch" (attribution per layer) | fair use; an app with ~20'000 users a day is fair use; no high-intensity automated querying | yes |
+| geodienste.ch Gefahrenkarten (MGDM 166.1) | per canton: "Frei erhältlich", "Freie Nutzung. Quellenangabe ist Pflicht" (most cantons), no contract | "Kanton XX, geodienste.ch" | [Betriebsbestimmungen](https://www.geodienste.ch/terms-of-use): WMS/WFS 10 requests a minute; no bots with high intensity; desktop apps are fair use | yes, except UR and FL (commercial use only with permission), BS (Im Aufbau) |
+| geodienste.ch Kataster der belasteten Standorte (MGDM 116.1) | "Frei erhältlich" in all 26 cantons, "Freie Nutzung" (NW, OW, SG, VD: "keine Angabe") | "Kanton XX, geodienste.ch" | as above | yes |
+| geodienste.ch Nutzungsplanung (MGDM 73.1) | "Frei erhältlich", "Freie Nutzung. Quellenangabe ist Pflicht" | "Kanton XX, geodienste.ch" | as above | yes, except ZH, GL, TI ("Im Aufbau") |
+| Amtsblattportal (SECO), building applications of cantons on the portal (SZ: rubric BA-SZ05) | [AGB 07.06.2024](https://www.amtsblattportal.ch/static/agb_de.pdf) 3.1–3.3: API offered for data transfer; personal and commercial use allowed; cite the source; must not look like an official publication ("Dies ist keine amtliche Veröffentlichung …"); personal data per Art. 11 Abs. 3 VSHAB | "Quelle: Amtsblattportal / Amtsblatt des Kantons XX" | no fixed limit stated; daily fetch of one canton's rubric | yes, without names of applicants or owners |
+| Road noise (BAFU), Erdbebenzonen SIA 261, surface runoff | free, but not queryable per point | – | – | no: map only (Grundstück tab) |
+
+Per-canton terms links are listed on each geodienste.ch topic page (Gefahrenkarten, KbS, Nutzungsplanung) under
+"Informationen pro Kanton". The Schwyz hazard map is under the AWN open-data licence, its contaminated sites under the
+AFU open-data licence (both "Freie Nutzung. Quellenangabe ist Pflicht").
 
 Sources: [FSDI terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi),
 [swisstopo OGD](https://www.swisstopo.admin.ch/ogd-conditions),
@@ -66,7 +121,10 @@ Sources: [FSDI terms](https://www.geo.admin.ch/en/general-terms-of-use-fsdi),
    out of the "Weitere Kantone" list by itself.
 3. For `mode="feed"`: write `fetch_<name>(cantons) -> list[Entry]` in `geodata/fetchers.py`, register it in
    `FETCHERS`, and add a note to `NOTES` if the terms ask for one. Send only what the source needs.
-4. Tests in `backend/tests/test_geodata.py`: feed the fetcher a recorded answer through `httpx.MockTransport`;
-   never call the real source in tests.
+   For `mode="site"`: write `check_<name>(client, place, pause) -> list[Entry]` in `geodata/sites.py` (use
+   `identify()` for geo.admin.ch layers, `feature_info()` for geodienste.ch), build entries with `_entry()`, and
+   register it in `CHECKS` and `NOTES`. Store no names of people.
+4. Tests in `backend/tests/test_geodata.py` (feeds) and `test_geodata_sites.py` (site parts): feed a recorded
+   answer (`backend/tests/data/geodata/`) through `httpx.MockTransport`; never call the real source in tests.
 
 No migration is needed: switches are stored by key in `data_setting`, entries in `data_item`.

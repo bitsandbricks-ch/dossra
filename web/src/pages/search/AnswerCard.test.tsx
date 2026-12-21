@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import type { SearchResult } from '../../api';
 import { mockFetch, renderAt } from '../../test/render';
-import { markedParts, type Answer, type AnswerSource } from './ai';
+import { contextOf, forgetAnswers, markedParts, type Answer, type AnswerSource } from './ai';
+import { SearchBar } from '../../shell/SearchBar';
 import { SearchPage } from './SearchPage';
 
 const QUESTION = 'Welcher Abbrand gilt nach TEST 901?';
@@ -12,45 +13,57 @@ const result = (over: Partial<SearchResult> = {}): SearchResult => ({
   question: true, question_words: ['Abbrand', 'TEST 901'], ai: true, ...over,
 });
 const NORM: AnswerSource = {
-  n: 1, kind: 'norm', id: 'n1', title: 'TEST 901', label: 'TEST 901:2026 · S. 5', page: 'S. 5', ext: 'pdf', edition: '2026',
+  n: 1, kind: 'norm', id: 'n1', ref: 5, title: 'TEST 901', label: 'TEST 901:2026 · S. 5', page: 'S. 5', ext: 'pdf', edition: '2026',
   status: 'gültig', date: null, project: null, document_id: 'd9', page_no: 5, path: 'Normen/TEST_901.pdf', source_id: 's1', link: null,
   text: 'Es gilt ein Abbrand von 0.7 mm pro Minute. Mehr nicht.', marks: [[12, 41]],
 };
 const FILE: AnswerSource = {
-  ...NORM, n: 2, kind: 'file', id: 'd1', title: 'Konzept', label: 'Konzept, 15.03.2025 · S. 1', page: 'S. 1', edition: null, status: null,
+  ...NORM, n: 2, kind: 'file', id: 'd1', ref: 1, title: 'Konzept', label: 'Konzept, 15.03.2025 · S. 1', page: 'S. 1', edition: null, status: null,
   date: '15.03.2025', project: '2503 MFH Obstgarten', document_id: 'd1', page_no: 1, text: 'TEST 901 Kapitel 5', marks: [[0, 8]],
 };
 const ANSWER: Answer = {
-  question: QUESTION, words: ['Abbrand', 'TEST 901'], found: true, dropped: 0, more: false, provider: 'Infomaniak', place: 'Schweiz', nearest: [],
-  claims: [{ text: 'Es sind **0.7 mm** pro Minute.', sources: [1] }, { text: 'Das Konzept stützt sich darauf.', sources: [2] }],
+  question: QUESTION, words: ['Abbrand', 'TEST 901'], found: true, dropped: 0, more: false, provider: 'Infomaniak', place: 'Schweiz',
+  summary: [{ text: 'Es sind **0.7 mm** pro Minute.', cells: [], sources: [1] }],
+  sections: [
+    { title: 'Projekte', kind: 'list', columns: [], items: [{ text: '**MFH Obstgarten** stützt sich darauf.', cells: [], sources: [2] }] },
+    { title: 'Ausgaben', kind: 'table', columns: ['Ausgabe', 'Abbrand'], items: [{ text: '2026 | 0.7 mm', cells: ['2026', '0.7 mm/min'], sources: [1] }] },
+  ],
+  suggestions: ['Was gilt für Stützen?'], sent_talk: 0,
   not_found: ['Welche Ausgabe das Konzept meint.'], sources: [NORM, FILE],
   unread: [{ id: 'n2', code: 'SIA 265', title: 'Holzbau', edition: '2021', publisher: 'SIA', viewer_url: 'https://example.org/v', has_text: false }],
   sent: [{ label: NORM.label, text: NORM.text }, { label: FILE.label, text: FILE.text }],
 };
 
-const show = (q = QUESTION) => renderAt(<Routes><Route path="/" element={<SearchPage />} /></Routes>, `/?q=${encodeURIComponent(q)}`);
+const show = (q = QUESTION, more = '') => renderAt(<Routes><Route path="/" element={<><SearchBar /><SearchPage /></>} /></Routes>, `/?q=${encodeURIComponent(q)}${more}`);
+const KI = '&tab=ki';
 const asks = (calls: { url: URL }[]) => calls.filter((c) => c.url.pathname === '/api/ai/answer');
-afterEach(() => vi.unstubAllGlobals());
+const bodyOf = (c: unknown) => JSON.parse(String((c as { init?: RequestInit }).init?.body));
+const NOTHING: Answer = { ...ANSWER, found: false, summary: [], sections: [], sources: [], suggestions: [], not_found: ['Alles.'], unread: [] };
+afterEach(() => {
+  vi.unstubAllGlobals();
+  forgetAnswers();
+});
 
 describe('KI-Antwort', () => {
   it('answers a question with sources, what is missing and norms it did not read', async () => {
     const calls = mockFetch({ '/api/search': result(), '/api/ai/answer': ANSWER });
-    show();
+    show(QUESTION, KI);
     const card = await screen.findByRole('region', { name: 'Antwort der KI' });
     expect(await within(card).findByText('0.7 mm')).toBeInTheDocument();
     expect(within(card).getByText(/Welche Ausgabe das Konzept meint/)).toBeInTheDocument();
     expect(within(card).getByText('2 Quellen')).toBeInTheDocument();
     expect(within(card).getByText(/nur im Register. Die KI hat den Text nicht gelesen/)).toBeInTheDocument();
     expect(within(card).getByText(/Recherchehilfe, keine Prüfung/)).toBeInTheDocument();
-    expect(screen.getByText(/aus deiner Frage/)).toHaveTextContent('für die Wörter Abbrand und TEST 901 aus deiner Frage');
     expect(asks(calls)).toHaveLength(1);
-    expect(JSON.parse(String((asks(calls)[0] as { init?: RequestInit }).init?.body)).q).toBe(QUESTION);
+    expect(within(card).getByRole('listitem')).toHaveTextContent('MFH Obstgarten stützt sich darauf.');
+    expect(within(within(card).getByRole('table')).getByRole('cell', { name: '0.7 mm/min' })).toBeInTheDocument();
+    expect(bodyOf(asks(calls)[0]).q).toBe(QUESTION);
   });
 
   it('shows the quoted words of a source and steps through the sources', async () => {
     mockFetch({ '/api/search': result(), '/api/ai/answer': ANSWER });
-    show();
-    await userEvent.click(await screen.findByRole('button', { name: `Quelle 1: ${NORM.label}` }));
+    show(QUESTION, KI);
+    await userEvent.click((await screen.findAllByRole('button', { name: `Quelle 1: ${NORM.label}` }))[0]);
     const panel = screen.getByRole('region', { name: 'Quelle 1' });
     expect(within(panel).getByText('Abbrand von 0.7 mm pro Minute').tagName).toBe('MARK');
     expect(within(panel).getByRole('link', { name: 'Datei auf Seite 5 öffnen' })).toHaveAttribute('href', expect.stringContaining('/dateien/d9?'));
@@ -58,27 +71,88 @@ describe('KI-Antwort', () => {
     expect(screen.getByRole('region', { name: 'Quelle 2' })).toHaveTextContent('2503 MFH Obstgarten');
   });
 
-  it('shows what was sent, and hides on request', async () => {
+  it('shows what was sent', async () => {
+    mockFetch({ '/api/search': result(), '/api/ai/answer': ANSWER });
+    show(QUESTION, KI);
+    const card = await screen.findByRole('region', { name: 'Antwort der KI' });
+    await userEvent.click(within(within(card).getByText(/Infomaniak, Schweiz. Gesendet: deine Frage und 2 Textstellen/)).getByRole('button', { name: 'Ansehen' }));
+    expect(await screen.findByText('An die KI gesendet')).toBeInTheDocument();
+  });
+
+  it('shows a short form above the results, hides it on request, and opens the rest in its tab', async () => {
     const calls = mockFetch({ '/api/search': result(), '/api/ai/answer': ANSWER });
     show();
     const card = await screen.findByRole('region', { name: 'Antwort der KI' });
-    await within(card).findByText('0.7 mm');
-    await userEvent.click(within(within(card).getByText(/Infomaniak, Schweiz. Gesendet: deine Frage und 2 Textstellen/)).getByRole('button', { name: 'Ansehen' }));
-    expect(await screen.findByText('An die KI gesendet')).toBeInTheDocument();
-    await userEvent.keyboard('{Escape}');
+    expect(within(card).getByText('0.7 mm')).toBeInTheDocument();
+    expect(within(card).queryByRole('table')).not.toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: `1 ${NORM.label}` })).toBeInTheDocument(); // document, page and edition
+    expect(screen.getByText(/aus deiner Frage/)).toHaveTextContent('für die Wörter Abbrand und TEST 901 aus deiner Frage');
     await userEvent.click(within(card).getByRole('button', { name: 'Ausblenden' }));
     expect(screen.queryByRole('region', { name: 'Antwort der KI' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'KI-Antwort zeigen' }));
-    expect(await screen.findByText('0.7 mm')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ganze Antwort und weiter fragen' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.queryByText(/aus deiner Frage/)).not.toBeInTheDocument(); // the results are on the tab Alle
+    expect(screen.getByRole('button', { name: 'KI-Antwort' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(screen.getByRole('button', { name: 'Alle' }));
+    expect(await screen.findByText(/aus deiner Frage/)).toBeInTheDocument();
     expect(asks(calls)).toHaveLength(1);
   });
 
-  it('says "Nicht gefunden" with the closest passage', async () => {
-    mockFetch({ '/api/search': result(), '/api/ai/answer': { ...ANSWER, found: false, claims: [], sources: [], nearest: [{ ...FILE, n: 1, marks: [] }], unread: [] } });
+  it('shows no answer at all when nothing was found', async () => {
+    const calls = mockFetch({ '/api/search': result(), '/api/ai/answer': NOTHING });
     show();
-    expect(await screen.findByText('Nicht gefunden.')).toBeInTheDocument();
+    await waitFor(() => expect(asks(calls)).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText(/KI liest/)).not.toBeInTheDocument());
+    expect(screen.queryByRole('region', { name: 'Antwort der KI' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'KI-Antwort' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/KI hat dazu nichts/)).not.toBeInTheDocument();
+  });
+
+  it('says in one line that nothing was found after the button', async () => {
+    mockFetch({ '/api/search': result({ query: 'Schnee', question: false }), '/api/ai/answer': NOTHING });
+    show('Schnee');
+    await userEvent.click(await screen.findByRole('button', { name: 'Mit KI beantworten' }));
+    expect(await screen.findByText('Die KI hat dazu nichts gefunden.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Antwort der KI' })).not.toBeInTheDocument();
+  });
+
+  it('answers follow-up questions with the context, and keeps the talk when coming back', async () => {
+    let next: Answer | Response = { ...ANSWER, question: 'Und Stützen?', summary: [{ text: 'Stützen auch.', cells: [], sources: [1] }],
+      sections: [], sources: [{ ...FILE, n: 1 }], suggestions: [], sent_talk: 1 };
+    const calls = mockFetch({ '/api/search': result(), '/api/ai/answer': (() => (asks(calls).length > 1 ? next : ANSWER)) as never });
+    const { unmount } = show(QUESTION, KI);
+    const field = await screen.findByRole('textbox', { name: 'Weitere Frage zu dieser Antwort' });
+    await userEvent.type(field, 'Und Stützen?{Enter}');
+    expect(await screen.findByText('Stützen auch.')).toBeInTheDocument();
+    expect(field).toHaveValue('');
+    const body = bodyOf(asks(calls)[1]);
+    expect(body.q).toBe('Und Stützen?');
+    expect(body.verlauf).toEqual([{ frage: QUESTION, antwort: expect.stringContaining('Es sind 0.7 mm pro Minute.') }]);
+    expect(body.belege).toEqual([{ id: 'n1', ref: 5 }, { id: 'd1', ref: 1 }]);
     await userEvent.click(screen.getByRole('button', { name: `Quelle 1: ${FILE.label}` }));
-    expect(screen.getByRole('region', { name: 'Quelle 1' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Quelle 1' })).toHaveTextContent('MFH Obstgarten');
+
+    next = NOTHING;
+    await userEvent.type(field, 'Und Schnee?{Enter}');
+    expect(await screen.findByText(/Dazu steht nichts in den Dateien/)).toBeInTheDocument();
+    unmount();
+    show(QUESTION, KI);
+    expect(await screen.findByText('Stützen auch.')).toBeInTheDocument();
+    expect(asks(calls)).toHaveLength(3);
+  });
+
+  it('asks a suggested question, and again after an error', async () => {
+    let fail = true;
+    const calls = mockFetch({ '/api/search': result(), '/api/ai/answer': (() => (asks(calls).length === 1 ? ANSWER
+      : fail ? new Response(JSON.stringify({ detail: 'Zu viele Fragen.' }), { status: 429 }) : { ...ANSWER, summary: [{ text: 'Doch noch.', cells: [], sources: [1] }] })) as never });
+    show(QUESTION, KI);
+    await userEvent.click(await screen.findByRole('button', { name: 'Was gilt für Stützen?' }));
+    expect(await screen.findByText(/Zu viele Fragen/)).toBeInTheDocument();
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: 'Nochmals versuchen' }));
+    expect(await screen.findByText('Doch noch.')).toBeInTheDocument();
+    expect(bodyOf(asks(calls)[2]).q).toBe('Was gilt für Stützen?');
   });
 
   it('asks nothing for plain words or an unfinished question until the button is pressed', async () => {
@@ -119,4 +193,10 @@ it('cuts text at the marks, counting an emoji as one character', () => {
   expect(markedParts('🏠 Holz und Beton', [[2, 6], [4, 6], [11, 16]])).toEqual([
     { text: '🏠 ', hit: false }, { text: 'Holz', hit: true }, { text: ' und ', hit: false }, { text: 'Beton', hit: true },
   ]);
+});
+
+it('sends at most the last 5 answers and each cited page once', () => {
+  const x = contextOf(Array.from({ length: 7 }, (_, i) => ({ ...ANSWER, question: `F${i}` })));
+  expect(x.verlauf?.map((t) => t.frage)).toEqual(['F2', 'F3', 'F4', 'F5', 'F6']);
+  expect(x.belege).toHaveLength(2);
 });

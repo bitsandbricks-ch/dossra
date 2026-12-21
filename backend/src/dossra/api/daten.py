@@ -12,7 +12,6 @@ from ..core import audit, jobs
 from ..core.auth import Principal
 from ..geodata import catalog, service
 from ..geodata.catalog import ACCESS_TYPES, CANTONS, MODULES, PARTS
-from ..geodata.fetchers import FETCHERS
 from ..modules import licence
 from .deps import DB, admin, principal
 
@@ -28,7 +27,7 @@ STATUS_BY_MODE = {
 def part_info(p: catalog.Part, rows: dict, counts: dict, on: Callable[[str], bool]) -> dict:
     row = rows.get(p.key)
     status = STATUS_BY_MODE.get(p.mode)
-    if p.mode == "feed":
+    if p.mode in ("feed", "site"):
         status = row.last_status if row and row.last_status else "Noch nicht abgefragt"
     return {
         "key": p.key, "name": p.name, "description": p.description, "source": p.source,
@@ -37,7 +36,7 @@ def part_info(p: catalog.Part, rows: dict, counts: dict, on: Callable[[str], boo
         "switched_on": row.enabled if row else p.default_on, "enabled": on(p.key),
         "status": status, "last_ok": row.last_ok if row else None,
         "last_run": row.last_run_at.isoformat() if row and row.last_run_at else None,
-        "items": counts.get(p.key, 0), "can_fetch": p.key in FETCHERS,
+        "items": counts.get(p.key, 0), "can_fetch": p.key in service.FETCHED,
     }
 
 
@@ -80,7 +79,7 @@ def switch(key: str, body: Switch, s: Session = DB, p: Principal = Depends(admin
 
 @router.post("/api/admin/daten/{key}/abfragen")
 def fetch_now(key: str, s: Session = DB, p: Principal = Depends(admin)) -> dict:
-    if key not in FETCHERS:
+    if key not in service.FETCHED:
         raise HTTPException(404, "Dieser Teil wird nicht abgefragt.")
     if not service.is_enabled(s, key):
         raise HTTPException(409, "Zuerst einschalten.")
@@ -99,4 +98,4 @@ def search(q: str = Query("", max_length=500), art: list[str] | None = Query(Non
            p: Principal = Depends(principal)) -> dict:
     """Result groups from public data for a search. Only stored entries are searched here: nothing leaves the office."""
     keys = [k for a in art or [] for k in a.split(",") if k]
-    return {"groups": service.search(s, q, keys or None)}
+    return {"groups": service.search(s, q, keys or None, p=p)}
