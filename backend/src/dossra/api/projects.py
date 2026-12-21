@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..core import audit
 from ..core.access import norm_prefix
 from ..core.auth import Principal
-from ..core.models import Alert, Document, Norm, Project, ProjectFolder, ProjectMember, ProjectNorm, Source, User
+from ..core.models import Alert, Norm, Project, ProjectFolder, ProjectMember, ProjectNorm, Source, User
 from ..modules import projects as proj
 from ..modules.indexing import request_refresh
 from ..modules.norms import replacement_alerts
@@ -112,12 +112,14 @@ def create_project(body: ProjectIn, s: Session = DB, p: Principal = Depends(admi
 def get_project(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     x = _get(s, p, pid)
     sources = {r.id: r.name for r in s.scalars(select(Source))}
-    folders = []
-    for f in s.scalars(select(ProjectFolder).where(ProjectFolder.project_id == x.id)):
-        like = f.path_prefix.rstrip("/") + "/%"
-        n = s.scalar(select(func.count()).select_from(Document).where(
-            Document.source_id == f.source_id, Document.rel_path.like(like) | (Document.rel_path == f.path_prefix),
-            Document.groups.overlap(list(p.nas_groups) + ["*"])))
+    # Only folders with at least one file this person may see. The path of any other folder stays hidden: the NAS
+    # decides, and a project must not reveal folder names the NAS hides (admins included).
+    folders, hidden = [], 0
+    for f in s.scalars(select(ProjectFolder).where(ProjectFolder.project_id == x.id).order_by(ProjectFolder.path_prefix)):
+        n = proj.visible_file_count(s, p, f.source_id, f.path_prefix)
+        if n == 0:
+            hidden += 1
+            continue
         folders.append({"id": str(f.id), "source_id": str(f.source_id), "source": sources.get(f.source_id),
                         "path": f.path_prefix, "files": n})
     members = [{"user_id": str(u.id), "name": u.name, "email": u.email, "role": m.role}
@@ -130,7 +132,7 @@ def get_project(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principa
     alerts = [{"id": str(a.id), "title": a.title, "body": a.body, "created": a.created_at.isoformat()}
               for a in s.scalars(select(Alert).where(Alert.project_id == x.id, Alert.resolved_at.is_(None)))]
     return {**_summary(x), "address": x.address, "egrid": x.egrid, "description": x.description,
-            "folders": folders, "members": members, "norms": norms, "alerts": alerts,
+            "folders": folders, "hidden_folders": hidden, "members": members, "norms": norms, "alerts": alerts,
             "my_role": proj.role_in(s, p, x.id), "can_edit": proj.can_edit(s, p, x.id)}
 
 
@@ -157,8 +159,9 @@ def delete_project(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin
 @router.post("/{pid}/folders", status_code=201)
 def add_folder(pid: uuid.UUID, body: FolderIn, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     _editable(s, p, pid)
-    if s.get(Source, body.source_id) is None:
-        raise HTTPException(404, "Quelle nicht gefunden.")
+    # Only folders the person can see on the NAS can be linked, so nobody can probe for hidden folder names.
+    if s.get(Source, body.source_id) is None or proj.visible_file_count(s, p, body.source_id, body.path_prefix) == 0:
+        raise HTTPException(404, "Ordner nicht gefunden.")
     f = ProjectFolder(project_id=pid, source_id=body.source_id, path_prefix=norm_prefix(body.path_prefix))
     s.add(f)
     try:
@@ -178,6 +181,32 @@ def remove_folder(pid: uuid.UUID, fid: uuid.UUID, s: Session = DB, p: Principal 
         raise HTTPException(404, "Ordner nicht gefunden.")
     s.delete(f)
     request_refresh(s, f.source_id, actor_id=str(p.id))
+
+
+@router.get("/{pid}/folder-options")
+def folder_options(pid: uuid.UUID, source_id: uuid.UUID | None = None, path: str = "", s: Session = DB,
+                   p: Principal = Depends(principal)) -> dict:
+    """Folder picker for linking: the sources, then the subfolders of ``path``. Only folders with files this person
+    may see, taken from the index."""
+    _editable(s, p, pid)
+    sources = [{"id": str(x.id), "name": x.name} for x in proj.visible_sources(s, p)]
+    if source_id is None:
+        return {"sources": sources, "path": "", "folders": [], "files": 0}
+    if str(source_id) not in {x["id"] for x in sources}:
+        raise HTTPException(404, "Quelle nicht gefunden.")
+    pre = norm_prefix(path)
+    files = proj.visible_file_count(s, p, source_id, pre)
+    if pre and files == 0:
+        raise HTTPException(404, "Ordner nicht gefunden.")
+    return {"sources": sources, "path": pre, "folders": proj.folder_options(s, p, source_id, pre), "files": files}
+
+
+@router.get("/{pid}/people")
+def people(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> list[dict]:
+    """People who can be added as members (for the project lead, who cannot open the admin user list)."""
+    _editable(s, p, pid)
+    return [{"id": str(u.id), "name": u.name, "email": u.email}
+            for u in s.scalars(select(User).where(User.active.is_(True)).order_by(User.name))]
 
 
 @router.put("/{pid}/members")
