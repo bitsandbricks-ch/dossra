@@ -259,7 +259,7 @@ describe('Importe vom Kanton', () => {
     routes['GET /api/grundstuecke/b/importe'] = () => empty;
     render(<ImportsCard parcelId="b" />);
     const input = await screen.findByLabelText('Datei importieren');
-    routes['GET /api/grundstuecke/b/importe'] = () => ({ ...empty, items: [{
+    routes['POST /api/grundstuecke/b/importe'] = () => ({ ...empty, items: [{
       id: 'i1', name: 'zonen.geojson', size: 10, source: 'Kanton SZ', uploaded_by: 'Lea Muster', created_at: '2026-12-21T10:00:00Z',
       can_delete: true, egrid_found: true, facts: [], features: [{ layer: 'Zonenplan', values: { zone: 'W3' } }],
     }] });
