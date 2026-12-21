@@ -7,7 +7,9 @@ import { FilePage } from './FilePage';
 import { rememberLastSearch } from '../search/lastSearch';
 import { fileHref } from './api';
 import { markTerms } from './TextPages';
-import { detectOs, openAction, toUncPath } from './openOnNas';
+import { detectOs, finderHref, nasCopyText, openAction, toUncPath } from './openOnNas';
+import { nasPath } from '../search/useResultNav';
+import { backLink, cameFrom, resetLocations, trackLocation } from '../../shell/cameFrom';
 
 // pdf.js needs a real browser (canvas, workers); here the viewer is a stand-in that records what the page asks.
 const calls: string[] = [];
@@ -100,6 +102,7 @@ function renderAt(url: string) {
 
 beforeEach(() => {
   calls.length = 0;
+  resetLocations();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -111,6 +114,7 @@ afterEach(() => onPlatform(''));
 
 test('shows the title block, path, project and the PDF at the hit page', async () => {
   onPlatform('MacIntel');
+  trackLocation('/?q=holz'); // came from the search results
   mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
   renderAt('/dateien/f1?q=holz&seite=7');
   expect(await screen.findByRole('heading', { name: 'Brandschutzkonzept.pdf' })).toBeInTheDocument();
@@ -278,6 +282,13 @@ test('the open button per system', () => {
   expect(openAction('windows', url, 'Projekte/a.pdf')).toMatchObject({ label: 'Pfad für Explorer kopieren', href: null, copy: '\\\\nas\\Projekte\\a.pdf' });
   expect(openAction('other', url, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: url });
   expect(openAction('mac', null, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: 'Projekte/a.pdf' });
+  // The same rule everywhere a path is copied or a Finder link is shown (search panel, list, context menu, projects).
+  expect(nasCopyText(url, 'x', 'windows')).toBe('\\\\nas\\Projekte\\a.pdf');
+  expect(nasCopyText(url, 'x', 'mac')).toBe(url);
+  expect(nasPath({ open_url: url, source: 'NAS', path: 'Projekte/a.pdf' }, 'windows')).toBe('\\\\nas\\Projekte\\a.pdf');
+  expect(nasPath({ open_url: null, source: 'NAS', path: 'Projekte/a.pdf' }, 'windows')).toBe('NAS/Projekte/a.pdf');
+  expect(finderHref(url, 'mac')).toBe(url);
+  expect(finderHref(url, 'windows')).toBeNull();
 });
 
 test('images and videos get a viewer, not the search in the file', async () => {
@@ -320,6 +331,34 @@ test('a PDF without read text shows why instead of a search that finds nothing',
   renderAt('/dateien/p2');
   expect(await screen.findByText('Kein Text gefunden.')).toBeInTheDocument();
   expect(screen.queryByRole('search')).not.toBeInTheDocument();
+});
+
+test('the back link names the page the person came from', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  trackLocation('/projekte/p1');
+  renderAt('/dateien/f1');
+  expect(await screen.findByRole('link', { name: '← Zurück zum Projekt' })).toHaveAttribute('href', '/projekte/p1');
+  cleanup();
+
+  resetLocations(); // opened from a bookmark or a pasted link
+  renderAt('/dateien/f1');
+  expect(await screen.findByRole('link', { name: '← Zur Suche' })).toHaveAttribute('href', '/');
+});
+
+test('backLink and cameFrom', () => {
+  expect(backLink(null)).toEqual({ to: '/', label: 'Zur Suche' });
+  expect(backLink('/')).toEqual({ to: '/', label: 'Zurück zur Suche' });
+  expect(backLink('/?q=holz&typ=pdf')).toEqual({ to: '/?q=holz&typ=pdf', label: 'Zurück zu den Treffern' });
+  expect(backLink('/gespeichert').label).toBe('Zurück zur Merkliste');
+  expect(backLink('/projekte').label).toBe('Zurück zu den Projekten');
+  expect(backLink('/normen/n1').label).toBe('Zurück zur Norm');
+  expect(backLink('/meldungen').label).toBe('Zurück zu den Meldungen');
+  expect(backLink('/admin/quellen/s1').label).toBe('Zurück zum System');
+  expect(backLink('/dateien/f0').label).toBe('Zurück zur vorherigen Datei');
+  trackLocation('/meldungen');
+  expect(cameFrom('/dateien/f1')).toBe('/meldungen'); // first render of the file page, before the shell tracks it
+  trackLocation('/dateien/f1');
+  expect(cameFrom('/dateien/f1')).toBe('/meldungen'); // later renders
 });
 
 test('markTerms and fileHref', () => {

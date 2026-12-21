@@ -104,3 +104,14 @@ def test_pdf_must_be_a_pdf():
         assert oereb.extract_pdf(c, geo_fake.OEREB_BASE, geo_fake.EGRID).startswith(b"%PDF")
         with pytest.raises(geoadmin.GeoError):
             oereb.extract_pdf(c, "https://oereb.example-kanton.ch/nix", geo_fake.EGRID)
+
+
+def test_lookup_skips_sources_that_are_switched_off():
+    off = {"zg.grundstuecke", "ch.gwr", "ch.sonne", "ch.gefahren", "ch.karten"}
+    with geo_fake.client() as c:
+        r = site.lookup(c, "Lindenweg 4, Oberägeri ZG", enabled=lambda key: key not in off)
+    d = r["data"]
+    assert d["oereb"] is None and d["buildings"] == [] and d["solar"] is None and d["ground_class"] is None
+    assert d["parcel"]["egrid"] == geo_fake.EGRID  # the federal base data is still there
+    assert "ÖREB-Kataster: Kanton ZG ist ausgeschaltet oder nicht lizenziert" in d["notes"]
+    assert set(r["maps"]) == {"zonen"}

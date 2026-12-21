@@ -258,7 +258,7 @@ export function TextTag({ text }: { text: TextMode }) {
 }
 
 /** "Volltext im Index" on or off for one entry (admins). Off deletes the stored text; the link stays. */
-function TextSwitch({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }) {
+export function TextSwitch({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function toggle(on: boolean) {
@@ -311,7 +311,7 @@ function PaidMenu({ onChanged }: { onChanged: () => void }) {
 }
 
 /** Where the office's own copy comes from (admins): an uploaded PDF, or a file or folder on the NAS. */
-function OwnCopy({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }) {
+export function OwnCopy({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -397,7 +397,7 @@ function OwnCopy({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }
   );
 }
 
-function textLine(d: GrundlageDetail): string | null {
+export function textLine(d: GrundlageDetail): string | null {
   if (!d.text_indexed) return null;
   if (d.text_status === 'geladen') return `${d.text_pages} Seiten im Index${d.text_loaded_at ? `, geladen ${formatDate(d.text_loaded_at)}` : ''}`;
   if (d.text_status === 'fehler') return `Nicht geladen: ${d.text_error ?? 'Fehler'}`;
@@ -515,6 +515,7 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
         )}
         {open}
         {admin && <TextSwitch d={d} onChanged={() => setReload((x) => x + 1)} />}
+        <Link className="gl-soft" to={`/normen/${d.id}`}>Alle Angaben</Link>
       </div>
       {admin && <OwnCopy d={d} onChanged={() => setReload((x) => x + 1)} />}
       <div className="gl-fine">

@@ -1,7 +1,9 @@
 /**
- * /normen/:id: one register entry. The Planschild on the right holds number, edition, status and the link to the
- * publisher's viewer; the left side lists the office's section notes, the other editions, the projects that work
- * to this edition and its open alerts. Admins can edit, register a new edition, and delete.
+ * /normen/:id: all about one Grundlagen entry ("Alle Angaben" in the Grundlagen panel). The Planschild on the right
+ * holds number, edition, status and the link to the publisher's viewer; the left side shows the full text and its
+ * sources (index state, public link, uploaded copy, NAS file or folder, licence note), the files that cite it, the
+ * office's section notes, the projects that work to this edition and its open alerts. Admins can edit, switch the
+ * full text, give the office's own copy, register a new edition, and delete.
  */
 import { useConfirm } from '@bitsandbricks/ui';
 import { useCallback, useEffect, useState } from 'react';
@@ -11,7 +13,8 @@ import { isAdmin, useMe } from '../../auth';
 import { formatDate } from '../../format';
 import { NotFoundPage } from '../NotFoundPage';
 import { kindLabel, listAlerts, listWatches, type Alert, type Watch } from '../alerts/api';
-import { deleteNorm, getNorm, normLabel, updateNorm, type NormDetail } from './api';
+import { deleteNorm, getGrundlage, getNorm, normLabel, updateNorm, type GrundlageDetail, type NormDetail } from './api';
+import { citeHref, OwnCopy, PackTag, TextSwitch, TextTag, textLine } from './GrundlagenPage';
 import { NewEditionModal } from './EditionAndImport';
 import { NormForm } from './NormForm';
 import { NormStatus, RegisterNotice, UNVERIFIED_TEXT } from './NormStatus';
@@ -22,6 +25,7 @@ export function NormDetailPage() {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const [norm, setNorm] = useState<NormDetail | null>(null);
+  const [g, setG] = useState<GrundlageDetail | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [watches, setWatches] = useState<Watch[]>([]);
   const [missing, setMissing] = useState(false);
@@ -37,6 +41,7 @@ export function NormDetailPage() {
       },
       (e: Error) => (e instanceof ApiError && (e.status === 404 || e.status === 422) ? setMissing(true) : setError(e.message)),
     );
+    getGrundlage(id).then(setG, () => setG(null));
     listAlerts({ normId: id }).then(setAlerts, () => setAlerts([]));
     listWatches().then((w) => setWatches(w.filter((x) => x.norm_id === id)), () => setWatches([]));
   }, [id]);
@@ -117,7 +122,32 @@ export function NormDetailPage() {
               {UNVERIFIED_TEXT.slice(UNVERIFIED_TEXT.indexOf(':') + 1)}
             </div>
           )}
-          <RegisterNotice />
+          <RegisterNotice text={g?.text ?? norm.text} />
+
+          {g && g.id === norm.id && <SourcesCard g={g} admin={admin} onChanged={load} />}
+
+          {g && g.id === norm.id && (
+            <section className="card">
+              <span className="label">
+                In deinen Dateien zitiert{g.cited.count ? ` (${g.cited.count})` : ''}
+              </span>
+              {g.cited.files.length === 0 ? (
+                <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>Nicht gefunden: keine deiner Dateien nennt {norm.code}.</div>
+              ) : (
+                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                  {g.cited.files.map((f) => (
+                    <li key={f.id}>
+                      <Link to={citeHref(f.id, norm.code, f.page)}>{f.name}</Link>
+                      {f.where && <span style={{ color: 'var(--d-faint)', fontSize: 12 }}> · {f.where}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {g.cited.count > g.cited.files.length && (
+                <Link to={`/?q=${encodeURIComponent(`"${norm.code}"`)}`} style={{ fontSize: 14 }}>Alle in der Suche</Link>
+              )}
+            </section>
+          )}
 
           <section className="card">
             <span className="label">Ziffern und Notizen des Büros</span>
@@ -258,6 +288,14 @@ export function NormDetailPage() {
             </div>
           )}
 
+          {watches.length === 0 && (
+            <div className="card">
+              <span className="label">Beobachtete Seiten</span>
+              <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>
+                Keine. Änderungen verfolgen lässt sich im Bereich Grundlagen oder unter Meldungen › Seiten.
+              </div>
+            </div>
+          )}
           {watches.length > 0 && (
             <div className="card">
               <span className="label">Beobachtete Seiten</span>
@@ -308,5 +346,67 @@ export function NormDetailPage() {
           navigate(`/normen/${n.id}`);
         }} />
     </div>
+  );
+}
+
+
+/** Full text and where it comes from: index state, public link, uploaded copy, NAS file or folder, licence. */
+function SourcesCard({ g, admin, onChanged }: { g: GrundlageDetail; admin: boolean; onChanged: () => void }) {
+  const line = textLine(g);
+  const nas = g.file_id
+    ? <Link to={`/dateien/${g.file_id}`}>{g.file_path}</Link>
+    : g.folder
+      ? <Link to={`/?q=*&quelle=${g.folder.source_id}&ordner=${encodeURIComponent(g.folder.path)}`}>{g.file_path}/ ({g.folder.files} Dateien)</Link>
+      : <span>{g.file_path} <span style={{ color: 'var(--d-faint)' }}>(nicht im Index oder für dich nicht sichtbar)</span></span>;
+  return (
+    <section className="card">
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="label" style={{ marginRight: 'auto' }}>Volltext und Quellen</span>
+        <PackTag pack={g.pack} />
+        <TextTag text={g.text} />
+      </div>
+      <dl className="gl-sources">
+        {line && <><dt>Im Index</dt><dd>{line}</dd></>}
+        {g.full_text_url && (
+          <><dt>Volltext-Link</dt><dd><a href={g.full_text_url} target="_blank" rel="noreferrer noopener">{g.full_text_url}</a></dd></>
+        )}
+        {g.upload_name && (
+          <><dt>Eigene Kopie</dt><dd>{g.upload_url ? <a href={g.upload_url} target="_blank" rel="noreferrer">{g.upload_name}</a> : g.upload_name}</dd></>
+        )}
+        {g.file_path && <><dt>NAS</dt><dd>{nas}</dd></>}
+        {g.viewer_url && (
+          <><dt>Viewer</dt><dd><a href={g.viewer_url} target="_blank" rel="noreferrer noopener">{g.viewer_url}</a></dd></>
+        )}
+        {g.licence_note && <><dt>Lizenz und Quelle</dt><dd>{g.licence_note}</dd></>}
+        {g.deadline && <><dt>Frist</dt><dd>{formatDate(g.deadline)}</dd></>}
+        {!g.full_text_url && !g.upload_name && !g.file_path && !g.viewer_url && (
+          <><dt>Quelle</dt><dd style={{ color: 'var(--d-muted)' }}>Kein Link und keine Datei erfasst.</dd></>
+        )}
+      </dl>
+      {g.text_files.length > 0 && (
+        <div>
+          <span className="label">Gelesene Dateien</span>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>
+            {g.text_files.map((f) => (
+              <li key={f.id}>
+                <Link to={`/dateien/${f.id}`}>{f.path}</Link>{' '}
+                <span style={{ color: 'var(--d-faint)', fontSize: 12 }}>{f.pages} {f.pages === 1 ? 'Seite' : 'Seiten'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {g.paid && (
+        <div style={{ color: 'var(--d-faint)', fontSize: 12 }}>
+          Bezahlte Norm: Volltext nur aus der eigenen Kopie des Büros, der Text bleibt im Büro.
+        </div>
+      )}
+      {admin && (
+        <>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><TextSwitch d={g} onChanged={onChanged} /></div>
+          <OwnCopy d={g} onChanged={onChanged} />
+        </>
+      )}
+    </section>
   );
 }

@@ -75,14 +75,15 @@ class Layer:
     layer: str
     read: Callable[[list[dict]], str | None]
     source: str
+    part: str  # data part it belongs to (geodata/catalog.py)
 
 
 LAYERS = [
-    Layer("solar", "Solarpotenzial Dach", "ch.bfe.solarenergie-eignung-daecher", solar, "BFE, sonnendach.ch"),
-    Layer("radon", "Radon", "ch.bag.radonkarte", radon, "BAG, Radonkarte"),
+    Layer("solar", "Solarpotenzial Dach", "ch.bfe.solarenergie-eignung-daecher", solar, "BFE, sonnendach.ch", "ch.sonne"),
+    Layer("radon", "Radon", "ch.bag.radonkarte", radon, "BAG, Radonkarte", "ch.sonne"),
     Layer("gefahren", "Naturgefahren", "ch.bafu.gefaehrdungskarte-oberflaechenabfluss", hazard,
-          "BAFU, Gefährdungskarte Oberflächenabfluss (die kantonale Gefahrenkarte zählt)"),
-    Layer("laerm", "Strassenlärm", "ch.bafu.laerm-strassenlaerm_tag", noise, "BAFU, Strassenlärm Tag"),
+          "BAFU, Gefährdungskarte Oberflächenabfluss (die kantonale Gefahrenkarte zählt)", "ch.gefahren"),
+    Layer("laerm", "Strassenlärm", "ch.bafu.laerm-strassenlaerm_tag", noise, "BAFU, Strassenlärm Tag", "ch.gefahren"),
 ]
 
 _cache: dict[str, tuple[float, dict]] = {}
@@ -100,10 +101,10 @@ def locate(client: httpx.Client, address: str) -> dict | None:
     return {"label": a.get("label", "").replace("<b>", "").replace("</b>", ""), "e": a.get("y"), "n": a.get("x")}
 
 
-def identify(client: httpx.Client, e: float, n: float) -> dict[str, list[dict]]:
+def identify(client: httpx.Client, e: float, n: float, layers: list[Layer]) -> dict[str, list[dict]]:
     r = client.get(GEO_IDENTIFY, params={
         "geometryType": "esriGeometryPoint", "geometry": f"{e},{n}", "sr": 2056, "tolerance": 0,
-        "returnGeometry": "false", "lang": "de", "layers": "all:" + ",".join(x.layer for x in LAYERS)})
+        "returnGeometry": "false", "lang": "de", "layers": "all:" + ",".join(x.layer for x in layers)})
     r.raise_for_status()
     by_layer: dict[str, list[dict]] = {}
     for item in r.json().get("results", []):
@@ -111,10 +112,16 @@ def identify(client: httpx.Client, e: float, n: float) -> dict[str, list[dict]]:
     return by_layer
 
 
-def home_facts(address: str, client: httpx.Client | None = None, now: float | None = None) -> dict:
-    """The card's facts for an address. Raises httpx.HTTPError when geo.admin.ch does not answer."""
+def home_facts(address: str, client: httpx.Client | None = None, now: float | None = None,
+               enabled: Callable[[str], bool] = lambda key: True) -> dict:
+    """The card's facts for an address. Raises httpx.HTTPError when geo.admin.ch does not answer.
+    ``enabled`` is ``geodata.checker(s)``: facts of a data part that is off are not asked for."""
+    layers = [x for x in LAYERS if enabled(x.part)]
+    if not layers:
+        return {"address": address, "found": False, "facts": []}
+    key = "|".join([address, *(x.key for x in layers)])
     now = time.time() if now is None else now
-    hit = _cache.get(address)
+    hit = _cache.get(key)
     if hit and now - hit[0] < CACHE_SECONDS:
         return hit[1]
     own = client is None
@@ -124,9 +131,9 @@ def home_facts(address: str, client: httpx.Client | None = None, now: float | No
         if where is None:
             out = {"address": address, "found": False, "facts": []}
         else:
-            found = identify(client, where["e"], where["n"])
+            found = identify(client, where["e"], where["n"], layers)
             facts = []
-            for x in LAYERS:
+            for x in layers:
                 value = x.read(found.get(x.layer, []))
                 facts.append({"key": x.key, "label": x.label, "value": value or "keine Angabe", "source": x.source,
                               "map": MAP_LINK.format(layer=x.layer, e=round(where["e"]), n=round(where["n"]))})
@@ -134,7 +141,7 @@ def home_facts(address: str, client: httpx.Client | None = None, now: float | No
     finally:
         if own:
             client.close()
-    _cache[address] = (now, out)
+    _cache[key] = (now, out)
     return out
 
 

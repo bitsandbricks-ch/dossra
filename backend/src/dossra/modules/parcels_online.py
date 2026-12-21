@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -286,8 +287,7 @@ def find_place(hits: list[dict], text: str, cantons: list[str]) -> tuple[dict | 
     """The place that is meant, and others of the same name (one per canton). A municipality wins over a hamlet;
     its centre is the settlement of that name, because the middle of its area is often forest."""
     canton = split_canton(text)[1]
-    cantons = [canton] if canton else cantons
-    hits = [h for h in hits if not cantons or h["canton"] in cantons]
+    hits = [h for h in hits if canton in (None, h["canton"]) and (not cantons or h["canton"] in cantons)]
     named = [h for h in hits if same_place(h["name"], text)]
     found = []
     for h in named:
@@ -304,7 +304,8 @@ def find_place(hits: list[dict], text: str, cantons: list[str]) -> tuple[dict | 
 
 
 def parcels_of_place(text: str, cantons: list[str] | None = None, client: httpx.Client | None = None) -> dict | None:
-    """The parcels around the centre of a municipality or village, or None when ``text`` is not the name of one.
+    """The parcels around the centre of a municipality or village, or None when ``text`` is not the name of one (in
+    ``cantons``, if given).
 
     geo.admin.ch blocks clients that export a layer with many requests, and its paging repeats and skips parcels. So
     this reads one square (at most ten requests) and never walks through a whole municipality. Nothing is stored in the
@@ -365,8 +366,10 @@ def oereb_fields(summary: dict) -> dict:
     return out
 
 
-def lookup(query: Query, client: httpx.Client | None = None) -> dict | None:
-    """Everything public about the parcel the query points at, or None when nothing is found."""
+def lookup(query: Query, client: httpx.Client | None = None, enabled: Callable[[str], bool] = lambda key: True
+           ) -> dict | None:
+    """Everything public about the parcel the query points at, or None when nothing is found. ``enabled`` is
+    ``geodata.checker(s)``: a parcel in a canton that is off or not licensed is not looked up further."""
     c = client or geoadmin.client()
     try:
         point = locate(c, query)
@@ -375,6 +378,10 @@ def lookup(query: Query, client: httpx.Client | None = None) -> dict | None:
         data = parcel_at(c, *point)
         if not data:
             return None
+        canton = data["canton"]
+        if canton and not enabled(f"{canton.lower()}.grundstuecke"):
+            raise LookupError_(f"Grundstücke im Kanton {canton} sind ausgeschaltet oder nicht lizenziert "
+                               "(System › Module und Lizenz).")
         service = oereb.service_for(c, *point)
         if service:
             try:
