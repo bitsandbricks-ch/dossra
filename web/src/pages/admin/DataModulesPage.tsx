@@ -135,7 +135,7 @@ function PartRow({ part: p, moduleOn, onToggle, onFetched }: {
           </span>
           <span className="dm-part-desc">
             {p.description}
-            {p.mode === 'feed' && p.enabled && <> · <StatusText part={p} /></>}
+            {(p.mode === 'feed' || p.mode === 'site') && p.enabled && <> · <StatusText part={p} /></>}
           </span>
         </button>
         <span className="dm-part-source">
@@ -164,11 +164,13 @@ function PartRow({ part: p, moduleOn, onToggle, onFetched }: {
   );
 }
 
-/** "214 gespeichert, Stand vor 3 Std." or the error of the last query. */
+/** "214 gespeichert, Stand vor 3 Std." or the error of the last query. Site parts also say how many projects were
+ * checked ("12 Projekte geprüft, 3 Treffer, …"). */
 function StatusText({ part: p }: { part: DataPart }) {
-  if (p.mode !== 'feed') return <>{p.status}</>;
+  if (p.mode !== 'feed' && p.mode !== 'site') return <>{p.status}</>;
   if (!p.last_run) return <>{p.status}</>;
   if (p.last_ok === false) return <span className="dm-status-fail">{p.status} ({formatAgo(p.last_run)})</span>;
+  if (p.mode === 'site') return <>{p.status}, Stand {formatAgo(p.last_run)}</>;
   return <>{formatNumber(p.items)} gespeichert, Stand {formatAgo(p.last_run)}</>;
 }
 

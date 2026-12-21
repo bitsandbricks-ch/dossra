@@ -1,0 +1,78 @@
+{
+ "results": [
+  {
+   "layerBodId": "ch.bak.bundesinventar-schuetzenswerte-ortsbilder",
+   "layerName": "ISOS - Ortsbildaufnahmen",
+   "featureId": "952847280941383028",
+   "id": "952847280941383028",
+   "attributes": {
+    "nummer": 3294,
+    "teil_nummer": null,
+    "kantone": [
+     "SZ"
+    ],
+    "name": "Schwyz",
+    "siedlungskategorie": "Kleinstadt/Flecken",
+    "url": "https://www.gisos.bak.admin.ch/sites/3294",
+    "teil_name": null,
+    "label": null
+   }
+  },
+  {
+   "layerBodId": "ch.babs.kulturgueter",
+   "layerName": "KGS Inventar",
+   "featureId": "4855",
+   "id": "4855",
+   "attributes": {
+    "kgs_nr": "KGS_NR4855",
+    "beschreibung": "Rathaus",
+    "x": 2692386.0,
+    "y": 1208470.0,
+    "gemeinde": "Schwyz",
+    "kanton": "SZ",
+    "kgs_kategorie": "A.A",
+    "ehemaligegemeinde": "Schwyz",
+    "adresse_list": "Hauptplatz 1",
+    "objektart_de_list": "Bauten für Öffentlichkeit, Gewerbe, Handel, Industrie, Tourismus usw.,Regierungsgebäude, Ratshäuser",
+    "objektart_fr_list": "bâtiments publics, artisanaux, industriels, touristiques, etc.,bâtiments gouvernementaux, hôtels de ville",
+    "objektart_it_list": "Costruzioni pubbliche, artigianali, commerciali, industriali, turistiche, ecc.,Palazzi governativi, palazzi del Gran Consiglio",
+    "weblinks_list": "",
+    "bemerkung_list": "",
+    "bild_nr_list": "0001,0007,0008,0009",
+    "bild_url_list": "https://data.geo.admin.ch/ch.babs.kulturgueter/image/kgs_04855_0001.jpg,https://data.geo.admin.ch/ch.babs.kulturgueter/image/kgs_04855_0007.jpg,https://data.geo.admin.ch/ch.babs.kulturgueter/image/kgs_04855_0008.jpg,https://data.geo.admin.ch/ch.babs.kulturgueter/image/kgs_04855_0009.jpg",
+    "copyright": "© Fachbereich Kulturgüterschutz, BABS",
+    "fotograf": "Roland Zumbühl, Arlesheim",
+    "kurztext": null,
+    "label": "Rathaus"
+   }
+  },
+  {
+   "layerBodId": "ch.babs.kulturgueter",
+   "layerName": "KGS Inventar",
+   "featureId": "9675",
+   "id": "9675",
+   "attributes": {
+    "kgs_nr": "KGS_NR9675",
+    "beschreibung": "Schwyz, mittelalterliches-neuzeitliches Dorf",
+    "x": 2692366.0,
+    "y": 1208480.0,
+    "gemeinde": "Schwyz",
+    "kanton": "SZ",
+    "kgs_kategorie": "A.A",
+    "ehemaligegemeinde": "Schwyz",
+    "adresse_list": "Ohne Adresse",
+    "objektart_de_list": "Archäologische Objekte,Mittelalter,Neuzeit",
+    "objektart_fr_list": "objets archéologiques,Moyen-Âge,temps modernes",
+    "objektart_it_list": "Oggetti archeologici,Medioevo,Epoca moderna",
+    "weblinks_list": "",
+    "bemerkung_list": "",
+    "bild_nr_list": "",
+    "bild_url_list": "",
+    "copyright": null,
+    "fotograf": null,
+    "kurztext": null,
+    "label": "Schwyz, mittelalterliches-neuzeitliches Dorf"
+   }
+  }
+ ]
+}

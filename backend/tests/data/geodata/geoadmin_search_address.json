@@ -1,0 +1,36 @@
+{
+ "results": [
+  {
+   "attrs": {
+    "detail": "hauptplatz 1 6430 schwyz 1372 schwyz ch sz",
+    "featureId": "261310_0",
+    "geom_quadindex": "030210001230201013321",
+    "geom_st_box2d": "BOX(2692387.1970000006 1208469.9039999992,2692387.1970000006 1208469.9039999992)",
+    "label": "Hauptplatz 1 <b>6430 Schwyz</b>",
+    "lat": 47.02083969116211,
+    "links": [
+     {
+      "href": "/rest/services/ech/MapServer/ch.swisstopo.amtliches-gebaeudeadressverzeichnis/101973363",
+      "rel": "related",
+      "title": "ch.swisstopo.amtliches-gebaeudeadressverzeichnis"
+     },
+     {
+      "href": "/rest/services/ech/MapServer/ch.bfs.gebaeude_wohnungs_register/261310_0",
+      "rel": "related",
+      "title": "ch.bfs.gebaeude_wohnungs_register"
+     }
+    ],
+    "lon": 8.653867721557617,
+    "num": 1,
+    "objectclass": "",
+    "origin": "address",
+    "rank": 7,
+    "x": 1208469.875,
+    "y": 2692387.25,
+    "zoomlevel": 10
+   },
+   "id": 1749189,
+   "weight": 9
+  }
+ ]
+}

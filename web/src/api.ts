@@ -228,16 +228,19 @@ export interface DataItem {
   place: string | null;
   canton: string | null;
   url: string | null;
+  /** Site hits: the project at whose address it was found. */
+  project?: { id: string; number: string | null } | null;
 }
 
-/** One result group: stored entries (feed) or a link to search elsewhere (link). */
+/** One result group: stored entries (feed), hits at the office's project addresses (site), or a link to search
+ * elsewhere (link). */
 export interface DataGroup {
   key: string;
   name: string;
   module: string;
   source: string;
   access: { key: string; label: string; icon: string };
-  mode: 'feed' | 'link';
+  mode: 'feed' | 'site' | 'link';
   /** Shown under the group when the source's terms ask for it. */
   note: string | null;
   total: number;

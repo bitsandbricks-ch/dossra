@@ -18,6 +18,7 @@ export const TASK_NAME: Record<string, string> = {
   'housekeeping.prune': 'Alte Einträge aufräumen',
   'daten.fetch': 'Daten aus Bund und Kantonen abrufen',
   'daten.fetch_all': 'Daten aus Bund und Kantonen abrufen',
+  'daten.fetch_sites': 'Daten zu Projektstandorten abrufen',
 };
 
 export const taskName = (kind: string) => TASK_NAME[kind] ?? kind;

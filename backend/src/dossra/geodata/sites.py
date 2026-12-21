@@ -1,0 +1,244 @@
+"""Parts with ``mode="site"``: what public maps say about the place of each project (heritage, hazards, ...).
+
+How it works: the job ``daten.fetch`` for a site part finds each project's place (address or EGRID -> LV95
+coordinates, through geo.admin.ch), asks the part's source what lies there, and stores one ``data_item`` per hit.
+The hits carry the project in ``data`` (``project_id``, ``project_number``); search shows them only to people who may
+see that project. Every run replaces the part's hits, so a project that moved or a hit that is gone disappears.
+
+What leaves the office: the project's address (or EGRID) and its coordinates. Never names of files, people or owners.
+
+The place is the address point of the building (or the middle of the parcel for an EGRID). The checks look at a small
+square around it (``radius`` metres), not at the whole parcel: a hit means "at or next to the address", and no hit is
+not proof that the parcel is free of it. The page and the docs say so.
+
+Sources (terms checked December 2026, see docs/data-modules.md):
+
+- geo.admin.ch REST API (``identify``): free, no key, fair use, cite the federal office of each layer.
+- geodienste.ch WMS (``GetFeatureInfo``): the cantons' data, free for most cantons; fair use is 10 requests a minute
+  (``GEODIENSTE_PAUSE`` between calls). Some cantons are not offered or restrict commercial use (``*_CANTONS``).
+
+To add a check: write ``check_<name>(client, place, pause) -> list[Entry]``, register it in ``CHECKS`` and give the part
+``mode="site"`` in ``catalog.py``. Tests feed recorded answers through ``httpx.MockTransport``.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import httpx
+from defusedxml import ElementTree as ET  # the answer comes from outside: no entity tricks
+
+from .fetchers import USER_AGENT, Entry, FetchError
+
+log = logging.getLogger("dossra.geodata")
+
+GEOADMIN = "https://api3.geo.admin.ch/rest/services/api"
+GEODIENSTE = "https://geodienste.ch/db/{topic}/deu"
+PARCEL_LAYER = "ch.kantone.cadastralwebmap-farbe"
+# geodienste.ch fair use: at most 10 WMS requests a minute. We wait this long before each call.
+GEODIENSTE_PAUSE = 6.5
+
+
+@dataclass(frozen=True)
+class Place:
+    project_id: str
+    number: str
+    name: str
+    e: float
+    n: float
+    canton: str | None = None
+
+    @property
+    def label(self) -> str:
+        return f"{self.number} {self.name}".strip()
+
+
+Pause = Callable[[float], None]
+Check = Callable[[httpx.Client, Place, Pause], list[Entry]]
+
+
+def client() -> httpx.Client:
+    return httpx.Client(timeout=20, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
+
+
+def _json(c: httpx.Client, url: str, params: dict) -> dict:
+    try:
+        r = c.get(url, params=params)
+        r.raise_for_status()
+        data = r.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise FetchError(f"{url.split('/')[2]} nicht erreichbar ({type(exc).__name__}).") from exc
+    return data if isinstance(data, dict) else {}
+
+
+# --- where is the project? -------------------------------------------------------------------------------------------
+
+
+def locate(c: httpx.Client, *, address: str | None, municipality: str | None, egrid: str | None,
+           canton: str | None) -> tuple[float, float, str | None] | None:
+    """(E, N, canton) in LV95 for a project, or None when geo.admin.ch finds nothing. EGRID first (exact)."""
+    if egrid and egrid.strip():
+        data = _json(c, f"{GEOADMIN}/MapServer/find", {
+            "layer": PARCEL_LAYER, "searchField": "egris_egrid", "searchText": egrid.strip().replace(" ", "").upper(),
+            "returnGeometry": "true", "geometryFormat": "geojson", "sr": 2056})
+        for r in data.get("results") or []:
+            bbox = r.get("bbox") or (r.get("geometry") or {}).get("bbox")
+            if bbox and len(bbox) >= 4:
+                kt = (r.get("properties") or r.get("attributes") or {}).get("ak")
+                return (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2, canton or kt
+    if not address or not address.strip():
+        return None
+    text = ", ".join(x.strip() for x in (address, municipality) if x and x.strip())
+    data = _json(c, f"{GEOADMIN}/SearchServer", {"searchText": text, "type": "locations", "origins": "address",
+                                                 "limit": 1, "sr": 2056})
+    for r in data.get("results") or []:
+        a = r.get("attrs") or {}
+        if a.get("x") is None or a.get("y") is None:
+            continue
+        # The search server names LV95 easting "y" and northing "x"; "detail" ends with "... ch sz".
+        found = (a.get("detail") or "").split()
+        kt = found[-1].upper() if len(found) >= 2 and found[-2] == "ch" and len(found[-1]) == 2 else None
+        return float(a["y"]), float(a["x"]), canton or kt
+    return None
+
+
+# --- the two kinds of source -----------------------------------------------------------------------------------------
+
+
+def identify(c: httpx.Client, layers: list[str], place: Place, radius: float) -> list[dict]:
+    """geo.admin.ch features of ``layers`` in a square of ``radius`` metres around the place. An envelope, not a
+    point: some layers (ISOS) answer nothing for a point inside them."""
+    e, n = place.e, place.n
+    box = f"{e - radius:.1f},{n - radius:.1f},{e + radius:.1f},{n + radius:.1f}"
+    data = _json(c, f"{GEOADMIN}/MapServer/identify", {
+        "geometryType": "esriGeometryEnvelope", "geometry": box, "imageDisplay": "200,200,96",
+        "mapExtent": f"{e - 100:.1f},{n - 100:.1f},{e + 100:.1f},{n + 100:.1f}", "tolerance": 0,
+        "layers": "all:" + ",".join(layers), "sr": 2056, "returnGeometry": "false", "lang": "de"})
+    return [r for r in data.get("results") or [] if isinstance(r, dict)]
+
+
+def feature_info(c: httpx.Client, topic: str, layers: list[str], place: Place, pause: Pause) -> list[tuple[str, dict]]:
+    """geodienste.ch WMS GetFeatureInfo at the place: (layer, attributes) per feature. The map is 101 m wide at
+    1 m per pixel, so the server's few pixels of tolerance are a few metres."""
+    pause(GEODIENSTE_PAUSE)
+    e, n = place.e, place.n
+    names = ",".join(layers)
+    params = {"SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetFeatureInfo", "LAYERS": names,
+              "QUERY_LAYERS": names, "STYLES": "", "CRS": "EPSG:2056",
+              "BBOX": f"{e - 50:.1f},{n - 50:.1f},{e + 50:.1f},{n + 50:.1f}", "WIDTH": 101, "HEIGHT": 101,
+              "I": 50, "J": 50, "INFO_FORMAT": "application/vnd.ogc.gml", "FEATURE_COUNT": 20}
+    url = GEODIENSTE.format(topic=topic)
+    try:
+        r = c.get(url, params=params)
+        r.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise FetchError(f"geodienste.ch nicht erreichbar ({type(exc).__name__}).") from exc
+    return parse_gml(r.content)
+
+
+def parse_gml(body: bytes) -> list[tuple[str, dict]]:
+    """MapServer's GML answer: <x_layer><x_feature><Field>value</Field>...</x_feature></x_layer>."""
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError as exc:
+        raise FetchError("geodienste.ch: Antwort ist kein GML.") from exc
+    out: list[tuple[str, dict]] = []
+    for layer in root:
+        if not layer.tag.endswith("_layer"):
+            continue
+        name = layer.tag[: -len("_layer")]
+        for feature in layer:
+            if not feature.tag.endswith("_feature"):
+                continue
+            attrs = {child.tag: (child.text or "").strip() for child in feature
+                     if not child.tag.startswith("{") and len(child) == 0}
+            out.append((name, attrs))
+    return out
+
+
+def _entry(place: Place, key: str, title: str, *, kind: str, summary: str | None = None, url: str | None = None,
+           data: dict | None = None) -> Entry:
+    return Entry(external_id=f"{place.project_id}:{key}"[:200], title=title, summary=summary, kind=kind,
+                 place=f"Projekt {place.label}", canton=place.canton, url=url,
+                 data={"project_id": place.project_id, "project_number": place.number, **(data or {})})
+
+
+# --- checks, one per part --------------------------------------------------------------------------------------------
+
+INVENTORY_LAYERS = {
+    "ch.bak.bundesinventar-schuetzenswerte-ortsbilder": "ISOS",
+    "ch.babs.kulturgueter": "KGS",
+    "ch.astra.ivs-nat": "IVS",
+    "ch.bafu.bundesinventare-bln": "BLN",
+    "ch.bak.schutzgebiete-unesco_weltkulturerbe": "UNESCO",
+}
+INVENTORY_RADIUS = 30.0
+KGS_CATEGORY = {"A": "Objekt von nationaler Bedeutung", "B": "Objekt von regionaler Bedeutung"}
+
+
+def check_inventare(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """Federal inventories at or next to the address: ISOS sites, KGS objects (A/B), IVS routes, BLN landscapes,
+    UNESCO world heritage. Only names, numbers and categories are kept (no photographers, no pictures)."""
+    out: list[Entry] = []
+    for r in identify(c, list(INVENTORY_LAYERS), place, INVENTORY_RADIUS):
+        layer = r.get("layerBodId") or ""
+        kind = INVENTORY_LAYERS.get(layer)
+        a = r.get("attributes") or r.get("properties") or {}
+        fid = str(r.get("featureId") or r.get("id") or "")
+        if not kind or not fid:
+            continue
+        if kind == "ISOS":
+            name = a.get("name") or "Ortsbild"
+            part = f", Teil {a['teil_name']}" if a.get("teil_name") else ""
+            out.append(_entry(place, f"isos:{fid}", f"ISOS: {name}{part}", kind="Ortsbild (ISOS)",
+                              summary=" · ".join(x for x in (a.get("siedlungskategorie"),
+                                                             "Bundesinventar der schützenswerten Ortsbilder") if x),
+                              url=a.get("url"), data={"layer": layer, "nummer": a.get("nummer")}))
+        elif kind == "KGS":
+            cat = str(a.get("kgs_kategorie") or "")[:1]
+            out.append(_entry(place, f"kgs:{fid}", f"KGS: {a.get('beschreibung') or 'Kulturgut'}", kind="Kulturgut (KGS)",
+                              summary=" · ".join(x for x in (KGS_CATEGORY.get(cat), a.get("adresse_list"),
+                                                             a.get("gemeinde")) if x and x != "Ohne Adresse"),
+                              url=f"https://map.geo.admin.ch/?lang=de&layers={layer}&E={place.e:.0f}&N={place.n:.0f}&zoom=10",
+                              data={"layer": layer, "kgs_nr": a.get("kgs_nr"), "kategorie": a.get("kgs_kategorie")}))
+        else:
+            label = a.get("label") or a.get("name") or a.get("bln_name") or a.get("ivs_slaname") or kind
+            out.append(_entry(place, f"{kind.lower()}:{fid}", f"{kind}: {label}", kind=f"Inventar ({kind})",
+                              url=f"https://map.geo.admin.ch/?lang=de&layers={layer}&E={place.e:.0f}&N={place.n:.0f}&zoom=10",
+                              data={"layer": layer}))
+    return out
+
+
+CHECKS: dict[str, Check] = {
+    "ch.inventare": check_inventare,
+}
+
+# Shown under a part's result group in search.
+NOTES: dict[str, str] = {
+    "ch.inventare": "Geprüft wird die Adresse des Projekts (±30 m), nicht die ganze Parzelle. Quelle: BAK, BABS, ASTRA, "
+                    "BAFU über geo.admin.ch.",
+}
+
+
+# --- one run over all projects ----------------------------------------------------------------------------------------
+
+
+def run(check: Check, places: list[Place], c: httpx.Client, pause: Pause = time.sleep) -> tuple[list[Entry], int]:
+    """All hits for all places, and how many places could not be checked. One place failing does not stop the run;
+    if every place fails, the source is down: FetchError."""
+    entries: list[Entry] = []
+    failed = 0
+    last: FetchError | None = None
+    for p in places:
+        try:
+            entries += check(c, p, pause)
+        except FetchError as exc:
+            failed += 1
+            last = exc
+            log.warning("Projekt %s: %s", p.number, exc)
+    if places and failed == len(places) and last is not None:
+        raise last
+    return entries, failed
