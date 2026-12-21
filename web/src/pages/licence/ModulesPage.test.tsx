@@ -97,7 +97,7 @@ describe('ModulesPage', () => {
     renderAt(<ModulesPage />);
     const ing = await screen.findByRole('region', { name: 'Modul Ingenieur' });
     await userEvent.click(within(ing).getByRole('button', { name: 'Lizenz eingeben' }));
-    expect(screen.getByRole('button', { name: 'Installieren' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Installieren' })).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Lizenzschlüssel'), 'KEY');
     await userEvent.click(screen.getByRole('button', { name: 'Installieren' }));
     expect(await screen.findByText('Muster Architektur AG (K-1001)')).toBeInTheDocument();
@@ -116,7 +116,7 @@ describe('ModulesPage', () => {
     });
     renderAt(<ModulesPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Schlüssel eintragen' }));
-    await userEvent.type(screen.getByLabelText('Lizenzschlüssel'), 'KEY');
+    await userEvent.type(await screen.findByLabelText('Lizenzschlüssel'), 'KEY');
     await userEvent.click(screen.getByRole('button', { name: 'Installieren' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Signatur des Lizenzschlüssels ist ungültig');
   });
@@ -127,7 +127,7 @@ describe('ModulesPage', () => {
     const tech = await screen.findByRole('region', { name: 'Modul Tech' });
     await userEvent.click(within(tech).getByRole('button', { name: '30 Tage testen' }));
     expect(await screen.findByText(/Testschlüssel von BitsAndBricks/)).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveTextContent('Lizenznummer an: DXL-20270101-7K2FQ9');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Lizenznummer an: DXL-20270101-7K2FQ9');
   });
 });
 

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import type { SearchHit, SearchResult } from '../../api';
@@ -89,8 +89,9 @@ describe('search page', () => {
     page('/?q=Holzelementbau');
     await screen.findByRole('listitem', { name: /Brandschutzkonzept/ });
     await userEvent.click(screen.getByRole('button', { name: /Sortieren: Relevanz/ }));
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Neueste zuerst' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('sort=neu');
+    // The menu can take over a second to open when the whole suite runs in parallel.
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Neueste zuerst' }, { timeout: 3000 }));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('sort=neu'));
     expect(await screen.findByRole('button', { name: /Sortieren: Neueste/ })).toBeInTheDocument();
     expect(calls.some((x) => x.url.pathname === '/api/search' && x.url.searchParams.get('sort') === 'neu')).toBe(true);
   });
@@ -279,7 +280,8 @@ describe('search page', () => {
     page('/?q=Holzelementbau');
     await screen.findByText('Brandschutzkonzept Kindergarten');
     await userEvent.click(screen.getByRole('button', { name: 'Weitere Treffer laden' }));
-    expect(await screen.findByTestId('where')).toHaveTextContent('anzahl=40');
+    // findBy returns as soon as the element exists; wait for the address to change.
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('anzahl=40'));
     // Opening a result keeps the count; a new filter or search starts over.
     await userEvent.click(screen.getByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ }).querySelector('.card-snippet')!);
     expect(screen.getByTestId('where')).toHaveTextContent('anzahl=40');
