@@ -84,6 +84,9 @@ Every push to `main` publishes a new image (`latest` and `sha-<commit>`). To upd
   then **Project > Action > Start**, or
 - over SSH: `cd /volume1/docker/dossra && sudo docker compose pull && sudo docker compose up -d`.
 
+On start, the new version updates the database tables itself (`dossra migrate`, see [migrations.md](migrations.md)).
+Back up the database first (see Backup below): a migration cannot be undone at the office.
+
 To pin a version, set `DOSSRA_VERSION=sha-1a2b3c4` in `.env`.
 
 If the pull is refused, the image is still private on GitHub: in the organisation's **Packages > dossra > Package

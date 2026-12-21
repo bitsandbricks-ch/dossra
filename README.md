@@ -31,7 +31,7 @@ cd backend
 uv sync
 createdb dossra   # or: CREATE USER dossra PASSWORD 'dossra'; CREATE DATABASE dossra OWNER dossra;
 export DOSSRA_ENV=development DOSSRA_DATA_DIR=/tmp/dossra DOSSRA_ADMIN_EMAIL=admin@example.ch DOSSRA_ADMIN_PASSWORD=change-me-now
-uv run dossra bootstrap          # tables, schedules, first admin, norm register
+uv run dossra bootstrap          # migrations, schedules, first admin, norm register
 uv run dossra serve --port 8000  # API on :8000, docs at /api/docs
 ```
 
@@ -60,6 +60,7 @@ file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABL
 - [docs/install.md](docs/install.md): install on a Synology NAS, update, back up, CI
 - [docs/licensing.md](docs/licensing.md): licence keys: what they gate, states, issuing keys
 - [docs/architecture.md](docs/architecture.md): how the parts fit, where code lives, rules that must hold
+- [docs/migrations.md](docs/migrations.md): database migrations with Alembic: updates at an office, changing a table
 - [docs/adding-a-connector.md](docs/adding-a-connector.md): write a new file source (Google Drive, SharePoint, ...)
 - [docs/norms.md](docs/norms.md): the norm register and the SIA licence rule
 - [docs/extraction.md](docs/extraction.md): which file types are read, OCR, limits, error messages

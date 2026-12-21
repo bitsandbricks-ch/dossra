@@ -10,6 +10,7 @@ import shutil
 from datetime import UTC, datetime
 
 import pytest
+from conftest import reset_database
 
 URL = os.environ.get("DOSSRA_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="DOSSRA_TEST_DATABASE_URL not set")
@@ -53,12 +54,12 @@ def env(monkeypatch, tmp_path):
     from dossra.core.auth import principal_of
     from dossra.core.config import get_settings
     from dossra.core.db import get_engine, reset_engine, session_scope
-    from dossra.core.models import AuditEvent, Base, Document, DocumentPage, Project, ProjectFolder, Source, User
+    from dossra.core.models import AuditEvent, Document, DocumentPage, Project, ProjectFolder, Source, User
     from dossra.core.schema import migrate
 
     get_settings.cache_clear()
     reset_engine()
-    Base.metadata.drop_all(get_engine())
+    reset_database(get_engine())
     migrate()
 
     share = tmp_path / "share"

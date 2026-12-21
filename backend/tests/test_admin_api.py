@@ -10,6 +10,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from conftest import reset_database
 
 DB_URL = os.environ.get("DOSSRA_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DB_URL, reason="DOSSRA_TEST_DATABASE_URL not set")
@@ -26,13 +27,13 @@ def client(tmp_path, monkeypatch):
 
     from dossra.core import config, crypto, db
     from dossra.core.auth import hash_password
-    from dossra.core.models import Base, User
+    from dossra.core.models import User
     from dossra.core.schema import migrate
 
     config.get_settings.cache_clear()
     crypto._key.cache_clear()
     db.reset_engine()
-    Base.metadata.drop_all(db.get_engine())
+    reset_database(db.get_engine())
     migrate()
     with db.session_scope() as s:
         s.add(User(email=ADMIN["email"], name="Admin", role="admin", nas_groups=[],
