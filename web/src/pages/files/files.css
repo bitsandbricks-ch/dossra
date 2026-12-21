@@ -198,3 +198,4 @@
   .folder-cols { flex-direction: column; }
   .folder-side { width: 100%; flex: none; position: static; }
 }
+.file-head .file-crumbs .crumb { color: var(--d-planblau); }
