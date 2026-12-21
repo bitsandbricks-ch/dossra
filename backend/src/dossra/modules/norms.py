@@ -207,11 +207,19 @@ def upsert_norm(s: Session, row: dict) -> Norm:
             setattr(n, k, row[k])
     if row.get("pack") in NORM_PACKS:
         n.pack = row["pack"]
-    # Paid standards (SIA, SN, ISO ...) stay register-only: a full-text link or file in the import is dropped.
-    if not gl.is_paid(n.code, n.publisher):
+    # Paid standards (SIA, SN, ISO ...) get a link or file only while the office allows their full text.
+    if not gl.is_paid(n.code, n.publisher) or gl.get_settings(s)["paid_full_text"]:
         for k in ("full_text_url", "file_path"):
             if row.get(k):
                 setattr(n, k, row[k])
+    if row.get("licence_note"):
+        n.licence_note = row["licence_note"]
+    if str(row.get("text_indexed", "")).lower() in ("1", "true", "ja", "yes") and not n.text_indexed:
+        if not gl.check_full_text(n.code, n.publisher, n.full_text_url, n.file_path, True,
+                                  gl.get_settings(s)["paid_full_text"]):
+            s.flush()
+            n.text_indexed = True
+            gl.request_text(s, n)
     if row.get("deadline"):
         n.deadline = date.fromisoformat(str(row["deadline"]))
     for k in ("topics", "keywords"):
@@ -230,7 +238,7 @@ def upsert_norm(s: Session, row: dict) -> Norm:
 
 def import_csv(s: Session, data: str) -> int:
     """Columns: code, edition, title, publisher, status, viewer_url, topics, keywords (lists separated by ;), and
-    optionally pack, full_text_url, file_path, deadline (YYYY-MM-DD)."""
+    optionally pack, full_text_url, file_path, deadline (YYYY-MM-DD), text_indexed (ja/nein) and licence_note."""
     n = 0
     for row in csv.DictReader(io.StringIO(data)):
         row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}

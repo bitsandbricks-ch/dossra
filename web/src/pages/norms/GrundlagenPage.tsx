@@ -2,11 +2,13 @@
  * /grundlagen (board "Idee 14: Grundlagen statt nur Normen"): norms, laws, the office's own rules and contracts in
  * one list, filtered by pack. Each row shows edition and status, whether the full text can be opened or only the
  * register entry exists, how many of your files cite it, and an open alert or a deadline under the title. Clicking
- * a row opens the side panel. Paid standards (SIA, SN, EN, ISO, DIN) stay register-only: never their text.
+ * a row opens the side panel. "Volltext im Index" entries are searchable by their text; paid standards (SIA, SN, EN,
+ * ISO, DIN) only from the office's own copy, while the office setting allows it.
  *
  * Filters live in the URL: paket, status, herausgeber (provider: SIA, VKF, Fedlex ...), zitiert (ja | nein),
  * gruppe (herausgeber | paket: group the rows under headings), eintrag (the selected row).
- * Admins also get "Eintrag erfassen" and "CSV importieren"; editing an entry happens on /normen/:id.
+ * Admins also get "Eintrag erfassen", "CSV importieren", the office switch for paid full text, and in the panel
+ * "Volltext indexieren" / "Nur Link"; editing an entry happens on /normen/:id.
  */
 import { Menu } from '@mantine/core';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
@@ -15,8 +17,8 @@ import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
 import { formatDate, formatNumber } from '../../format';
 import {
-  getGrundlage, listGrundlagen, NORM_STATUSES, packOf, PACKS, watchEntry,
-  type GrundlageDetail, type GrundlageRow, type GrundlagenList,
+  getGrundlage, getGrundlagenSettings, listGrundlagen, NORM_STATUSES, packOf, PACKS, saveGrundlagenSettings, updateNorm,
+  watchEntry, type GrundlageDetail, type GrundlageRow, type GrundlagenList, type TextMode,
 } from './api';
 import { ImportModal } from './EditionAndImport';
 import { NormForm } from './NormForm';
@@ -104,6 +106,7 @@ export function GrundlagenPage() {
             <span className="gl-admin">
               <button type="button" className="gl-soft" onClick={() => setImportOpen(true)}>CSV importieren</button>
               <button type="button" className="gl-soft" onClick={() => setFormOpen(true)}>Eintrag erfassen</button>
+              <PaidMenu onChanged={() => setReload((x) => x + 1)} />
             </span>
           )}
         </div>
@@ -248,8 +251,69 @@ export function PackTag({ pack }: { pack: string }) {
   return <span className={`gl-tag pack-${pack}`}>{packOf(pack)?.chip ?? pack}</span>;
 }
 
-export function TextTag({ text }: { text: 'volltext' | 'register' }) {
-  return text === 'volltext' ? <span className="gl-tag full">Volltext</span> : <span className="gl-tag reg">nur Register</span>;
+export function TextTag({ text }: { text: TextMode }) {
+  if (text === 'index') return <span className="gl-tag full" title="Text im Index, mit Seitenzahl durchsuchbar">Volltext im Index</span>;
+  return text === 'volltext' ? <span className="gl-tag link">Volltext-Link</span> : <span className="gl-tag reg">nur Register</span>;
+}
+
+/** "Volltext im Index" on or off for one entry (admins). Off deletes the stored text; the link stays. */
+function TextSwitch({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function toggle(on: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await updateNorm(d.id, { text_indexed: on });
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!d.full_text_url && !d.file_path) return null;
+  return (
+    <>
+      <button type="button" className="gl-soft" disabled={busy} onClick={() => void toggle(!d.text_indexed)}
+        title={d.text_indexed ? 'Text aus dem Index entfernen, Link und Datei bleiben' : 'Text laden und mit Seitenzahl durchsuchbar machen'}>
+        {d.text_indexed ? 'Nur Link' : 'Volltext indexieren'}
+      </button>
+      {error && <div role="alert" className="gl-error">{error}</div>}
+    </>
+  );
+}
+
+/** Office setting: may paid standards (SIA, SN, ISO ...) be indexed in full from the office's own copies? */
+function PaidMenu({ onChanged }: { onChanged: () => void }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    getGrundlagenSettings().then((s) => setOn(s.paid_full_text), () => setOn(null));
+  }, []);
+  if (on === null) return null;
+  async function set(value: boolean) {
+    const s = await saveGrundlagenSettings({ paid_full_text: value });
+    setOn(s.paid_full_text);
+    onChanged();
+  }
+  return (
+    <Menu position="bottom-end" withinPortal>
+      <Menu.Target>
+        <button type="button" className="gl-soft" aria-label="Einstellungen">Bezahlte Normen: {on ? 'Volltext erlaubt' : 'nur Register'}</button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Item onClick={() => void set(true)} aria-checked={on}>Volltext aus eigenen Kopien erlauben</Menu.Item>
+        <Menu.Item onClick={() => void set(false)} aria-checked={!on}>Nur Register (Text aller bezahlten Normen entfernen)</Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+function textLine(d: GrundlageDetail): string | null {
+  if (!d.text_indexed) return null;
+  if (d.text_status === 'geladen') return `${d.text_pages} Seiten im Index${d.text_loaded_at ? `, geladen ${formatDate(d.text_loaded_at)}` : ''}`;
+  if (d.text_status === 'fehler') return `Nicht geladen: ${d.text_error ?? 'Fehler'}`;
+  return 'Wird geladen …';
 }
 
 function Row({ row, selected, onSelect }: { row: GrundlageRow; selected: boolean; onSelect: () => void }) {
@@ -337,6 +401,8 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
         {d.previous && <><span>Ersetzt</span><span>{d.previous}</span></>}
         {d.newer && <><span>Neuer</span><span><Link to={`/normen/${d.newer.id}`}>Ausgabe {d.newer.edition}</Link></span></>}
         {d.deadline && <><span>Frist</span><span>{formatDate(d.deadline)}</span></>}
+        {textLine(d) && <><span>Volltext</span><span>{textLine(d)}</span></>}
+        {d.licence_note && <><span>Lizenz</span><span className="gl-licence">{d.licence_note}</span></>}
       </div>
       <div className="label gl-cited-head">
         In deinen Dateien zitiert{d.cited.count > d.cited.files.length ? ` (${formatNumber(d.cited.count)})` : ''}
@@ -356,8 +422,13 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
           </button>
         )}
         {open}
+        {admin && <TextSwitch d={d} onChanged={() => setReload((x) => x + 1)} />}
       </div>
-      <div className="gl-fine">Bezahlte Normen (SIA, SN, ISO, DIN) nur als Register: Titel, Ausgabe, Status. Kein Normtext.</div>
+      <div className="gl-fine">
+        {d.paid
+          ? 'Bezahlte Norm: Volltext nur aus der eigenen Kopie des Büros, der Text bleibt im Büro.'
+          : 'Volltext im Index: Treffer nennen Seite und Ausgabe. Hilfe zur Recherche, keine Prüfung der Einhaltung.'}
+      </div>
     </section>
   );
 }

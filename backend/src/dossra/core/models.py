@@ -159,6 +159,17 @@ class DocumentPage(Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class NormPage(Base):
+    """Full text of a Grundlagen entry, page by page, when "Volltext im Index" is on (modules/grundlagen.py)."""
+
+    __tablename__ = "norm_page"
+    norm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("norm.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 # --- projects -------------------------------------------------------------------------------------------------------
 
 PROJECT_ROLES = ("leitung", "mitarbeit", "lesen")
@@ -245,8 +256,8 @@ NORM_PACKS = ("bau_ch", "recht_ch", "technik", "eu_recht", "eigene", "vertraege"
 
 
 class Norm(Base):
-    """One entry of the office's norm register. Never holds norm text: number, edition, sections and the office's own
-    notes only, plus a link to the publisher's viewer (SIA licence, see docs/norms.md)."""
+    """One entry of the office's norm register: number, edition, sections and the office's own notes, a link to the
+    publisher's viewer, and, only when switched on for the entry, its full text (norm_page, docs/grundlagen.md)."""
 
     __tablename__ = "norm"
     id: Mapped[uuid.UUID] = pk()
@@ -271,6 +282,15 @@ class Norm(Base):
     full_text_url: Mapped[str | None] = mapped_column(String(1000))
     file_path: Mapped[str | None] = mapped_column(String(1000), comment="Path of the office's own file, e.g. a contract")
     deadline: Mapped[date | None] = mapped_column(Date, comment="Contracts: last day to give notice or act")
+    # Volltext im Index: the text is loaded from full_text_url or file_path into norm_page and indexed with page
+    # numbers. Switching it off deletes the stored text but keeps the link, so an entry can go back to link-only
+    # when a publisher changes its terms or objects. licence_note says where the text comes from and on what terms.
+    text_indexed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    licence_note: Mapped[str | None] = mapped_column(Text)
+    text_status: Mapped[str | None] = mapped_column(String(20), comment="wartet | geladen | fehler")
+    text_error: Mapped[str | None] = mapped_column(String(500))
+    text_pages: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    text_loaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # False until someone in the office has checked number, edition and status against the publisher's catalogue.
     verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = created()

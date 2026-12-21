@@ -44,7 +44,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   new styles. The square "Planpapier" style was rejected.
 - **Never show what the NAS hides.** The server already filters; the UI shows a 404 as "gesperrt oder nicht mehr da"
   and never guesses.
-- **Norms are register only.** Show number, edition, status, the office's own note and the viewer link. Never norm text.
+- **Norms are register entries.** Show number, edition, status, the office's own note and the viewer link. Text only for entries with "Volltext im Index" (docs/grundlagen.md), always cited with edition and page.
 - **Every hit names its source:** document, page, and "nicht gefunden" when nothing matches.
 - **No HTML from files.** Snippets come as escaped text with `<b>` around matches; `snippetParts()` turns them into
   React text. Never use `dangerouslySetInnerHTML`.

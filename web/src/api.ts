@@ -153,6 +153,9 @@ export interface NormCard {
   verified: boolean;
   /** Relevance from the index; comparable with SearchHit.score in the same answer. */
   score?: number;
+  /** Set when the hit is in the entry's full text ("Volltext im Index"): the page ("S. 7") and the marked words. */
+  page?: string | null;
+  snippet?: string | null;
 }
 
 export interface SearchResult {

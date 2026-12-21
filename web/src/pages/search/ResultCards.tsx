@@ -171,10 +171,20 @@ function NormResult({ norm, ...props }: { norm: NormCard } & CardProps) {
             {norm.status && norm.status !== 'gültig' ? ` · ${norm.status}` : ''}
           </span>
         </div>
-        <div className="card-sub">
-          Aus dem Normenregister, ohne Normtext.{norm.office_note ? ` ${norm.office_note}` : ''}
-          {!norm.verified && ' Ausgabe ungeprüft.'}
-        </div>
+        {norm.snippet ? (
+          <>
+            <div className="card-snippet"><Parts parts={trimToHit(snippetParts(norm.snippet))} /></div>
+            <div className="card-sub">
+              {norm.code}{norm.edition ? `:${norm.edition}` : ''}{norm.page ? `, ${norm.page}` : ''} · Volltext im Index
+              {!norm.verified && ' · Ausgabe ungeprüft.'}
+            </div>
+          </>
+        ) : (
+          <div className="card-sub">
+            Aus dem Normenregister, ohne Normtext.{norm.office_note ? ` ${norm.office_note}` : ''}
+            {!norm.verified && ' Ausgabe ungeprüft.'}
+          </div>
+        )}
       </div>
       {norm.viewer_url && (
         <a href={norm.viewer_url} target="_blank" rel="noreferrer" className="card-link" tabIndex={-1} {...stop}>

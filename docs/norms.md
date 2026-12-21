@@ -3,13 +3,16 @@
 Dossra keeps a register of norms: number, edition, title, publisher, status, the date it applies from, the edition
 that replaced it, topics, keywords, section numbers with the office's own notes, and a link to the publisher's viewer.
 
-## The SIA rule
+## Norm text
 
-Until SIA gives written permission, Dossra stores no text from SIA norms. Not in the register, not in the index, not
-in notes, and no reconstructed or paraphrased passages. Section entries hold only the section number, a short title
-and the office's own words. The same care applies to VKF and other publishers.
+The register itself never holds norm text: section entries hold only the section number, a short title and the
+office's own words, never copied or paraphrased passages.
 
-People open the norm itself through the publisher's viewer or the office's licensed copy.
+An entry's full text is kept only when **Volltext im Index** is switched on for that entry (see
+[grundlagen.md](grundlagen.md#full-text-in-the-index)). Mike decided on 2026-12-21 to index VKF fire rules from their
+public PDFs and the office's own copies of paid standards (SIA etc.), keeping the source link on every entry so an
+entry can go back to link-only if a publisher changes its terms or objects. Paid standards come only from the
+office's own copy and stay in the office; an office setting turns them back to register-only.
 
 ## Change alerts
 

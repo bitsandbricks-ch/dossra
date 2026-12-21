@@ -26,17 +26,49 @@ pack with their counts), and "Gruppieren" puts the rows under provider or pack h
 
 ## Full text or register only
 
-The "Text" column says whether Dossra can open the full text:
+The "Text" column says what Dossra has of the entry's text:
 
-- **Volltext**: the entry has a link to a free public text (`full_text_url`, e.g. Fedlex, EUR-Lex, VKF) or points to
-  a file in the office's archive (`file_path`, for own rules and contracts). A file opens only for people whose NAS
-  groups allow it.
+- **Volltext im Index**: the text is in Dossra's own index, page by page. A search finds the entry by any word of
+  it, and the hit names code, edition and page ("VKF-BSR 16-15:2015, S. 7").
+- **Volltext-Link**: the entry has a link to a free public text (`full_text_url`, e.g. Fedlex, EUR-Lex, VKF) or
+  points to a file in the office's archive (`file_path`, for own rules, contracts and own copies of paid
+  standards). A file opens only for people whose NAS groups allow it.
 - **nur Register**: number, edition, status and the office's notes only.
 
-Paid standards (numbers starting with SIA, SN, EN, ISO, DIN, VSS, or publisher SIA, SNV, ISO, DIN, CEN, VSS) are
-**always register-only**. The API refuses a full-text link or file for them (422), a CSV import drops it, and the
-list never shows one. Dossra never stores, quotes or links a copy of their text. The publisher's own viewer link
-(`viewer_url`) is still fine.
+## Full text in the index
+
+Admins switch **Volltext im Index** on per entry (form field, or "Volltext indexieren" in the side panel; CSV and
+`norm_register.json` column `text_indexed`). Then the job `grundlagen.load_text` reads the text:
+
+1. from the office's own file (`file_path`), copied from the file's already extracted pages, else
+2. from the public link (`full_text_url`): PDF or HTML is downloaded by the server and read like a file.
+
+The text is stored in the table `norm_page` and indexed as one entry per page (kind `norm`). Text from an office
+file carries that file's NAS groups, so people who can't see the file don't find the text either; the register entry
+stays visible. When the file changes on the NAS, the text is read again ten minutes later; new NAS groups or a
+deleted file reach the index at the next sync.
+
+**Lizenz und Quelle** (`licence_note`) records where the text comes from and on what terms. If it is left empty,
+Dossra writes one, e.g. for VKF: "© VKF. Frei lesbar auf bsvonline.ch ... bei Einwand der VKF auf «nur Link»
+zurückstellen."
+
+**Back to link-only** ("Nur Link (Text entfernen)", or `text_indexed: false`): the stored text and its index entries
+are deleted; the link, the file path and the licence note stay, so the entry can be switched on again later.
+
+The bundled register (`backend/src/dossra/data/norm_register.json`) has the four VKF rules on with links to their PDFs
+on `services2.vkf.ch` (checked 2026-12-21). VKF publishes them free to read but grants no reuse licence (checked
+bsvonline.ch Impressum and vkg.ch/de/rechtliches, 2026-12-21); Mike decided to index them and switch back if VKF
+objects. The server needs outbound HTTPS to that host to load them.
+
+### Paid standards
+
+Paid standards (numbers starting with SIA, SN, EN, ISO, DIN, VSS, or publisher SIA, SNV, ISO, DIN, CEN, VSS) get
+their full text **only from the office's own copy** (`file_path`), never downloaded. The text stays in the office.
+
+The office setting **Bezahlte Normen** (admins, button in the Grundlagen header; `GET/PUT
+/api/grundlagen-einstellungen`, key `grundlagen` in `app_setting`) decides whether this is allowed. Default:
+allowed (Mike, 2026-12-21). Switched to "nur Register", every paid standard's text leaves the index, links stay,
+and the API refuses a link, file or full text for them again (422); a CSV import drops them.
 
 ## "Zitiert in"
 
@@ -96,17 +128,22 @@ The bundled register's Fedlex links (SR 220, 235.1, 700, 151.3) were checked aga
 | Route | What |
 | --- | --- |
 | `GET /api/grundlagen?paket=&status=&herausgeber=&zitiert=ja\|nein&q=` | Rows, plus counts per pack and per provider under the same filters. Without `status`, older editions that have a newer one are left out. |
-| `GET /api/grundlagen/{id}` | Side panel: source, editions, notes, alerts, citing files, whether a watch exists. |
+| `GET /api/grundlagen/{id}` | Side panel: source, editions, notes, alerts, citing files, whether a watch exists, full-text state and licence note. |
+| `GET/PUT /api/grundlagen-einstellungen` | `{paid_full_text}`: may paid standards be indexed from own copies (PUT: admins). |
 
-Writing goes through `/api/norms` (fields `pack`, `full_text_url`, `file_path`, `deadline`) and `/api/watches`
+Writing goes through `/api/norms` (fields `pack`, `full_text_url`, `file_path`, `deadline`, `text_indexed`,
+`licence_note`) and `/api/watches`
 ("Änderungen verfolgen" adds a watch on the full-text or viewer link; admins only).
 
 ## Code
 
-- `backend/src/dossra/modules/grundlagen.py`: packs, paid rule, citation counts, notes, deadline job.
+- `backend/src/dossra/modules/grundlagen.py`: packs, paid rule and setting, full-text loader job, citation counts,
+  notes, deadline job.
+- `backend/src/dossra/modules/indexing.py`: `norm_text_docs` (one index entry per page) and `_refresh_norm_texts`
+  (follows the office file after a sync).
 - `backend/src/dossra/modules/watch_sources.py`: automatic watches, Fedlex and EUR-Lex queries, feeds. The job itself
   is `check_watches` in `modules/norms.py`.
-- `backend/src/dossra/api/grundlagen.py`: the two routes.
+- `backend/src/dossra/api/grundlagen.py`: list, side panel and the paid-standard setting.
 - `web/src/pages/norms/GrundlagenPage.tsx` and `grundlagen.css`: the page.
 - Tests: `backend/tests/test_grundlagen.py` and `test_watch_sources.py` (no database),
   `backend/tests/test_grundlagen_api.py` and `test_watch_check.py` (Postgres, sources faked),

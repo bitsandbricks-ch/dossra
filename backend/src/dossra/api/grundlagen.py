@@ -1,7 +1,7 @@
 """Grundlagen (board "Idee 14"): norms, laws, own rules and contracts in one list with pack filters.
 
-Built on the norm register (api/norms.py). Editing still goes through /api/norms; these two routes only read.
-See docs/grundlagen.md.
+Built on the norm register (api/norms.py). Editing still goes through /api/norms; the list and the side panel only
+read. Admins switch paid full text on or off for the office here (/api/grundlagen-einstellungen). See docs/grundlagen.md.
 """
 
 from __future__ import annotations
@@ -11,9 +11,11 @@ from datetime import date
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from ..core import audit
 from ..core.access import may_see
 from ..core.auth import Principal
 from ..core.models import NORM_PACKS, Alert, Document, Norm, Watch
@@ -21,7 +23,7 @@ from ..modules import grundlagen as gl
 from ..modules import projects as proj
 from ..search.index import get_index
 from ..search.service import Searcher
-from .deps import DB, principal
+from .deps import DB, admin, principal
 from .norms import _card
 
 router = APIRouter(prefix="/api", tags=["grundlagen"])
@@ -45,6 +47,23 @@ def _open_alerts(s: Session, p: Principal, norm_ids: list[uuid.UUID]) -> dict[uu
 def _note(n: Norm, alerts: list[Alert], today: date) -> str | None:
     """The one line under the title: a deadline coming up, else the newest open alert."""
     return gl.deadline_note(n, today) or (alerts[0].title if alerts else None)
+
+
+class GrundlagenSettings(BaseModel):
+    paid_full_text: bool
+
+
+@router.get("/grundlagen-einstellungen")
+def get_settings(s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    return gl.get_settings(s)
+
+
+@router.put("/grundlagen-einstellungen")
+def put_settings(body: GrundlagenSettings, s: Session = DB, p: Principal = Depends(admin)) -> dict:
+    """paid_full_text off: every paid standard goes back to register-only (its text leaves the index, links stay)."""
+    out = gl.save_settings(s, paid_full_text=body.paid_full_text, actor_id=p.id)
+    audit.record(s, p.id, "grundlagen.settings", "grundlagen", paid_full_text=str(body.paid_full_text))
+    return out
 
 
 @router.get("/grundlagen")

@@ -1,5 +1,5 @@
-"""Norm register, change alerts and watched pages. Register only: number, edition, status, the office's own notes
-and a link to the publisher. Never norm text (SIA licence)."""
+"""Norm register, change alerts and watched pages: number, edition, status, the office's own notes and a link to the
+publisher. An entry's full text is kept only when "Volltext im Index" is switched on for it (docs/grundlagen.md)."""
 
 from __future__ import annotations
 
@@ -51,6 +51,8 @@ class NormIn(BaseModel):
     full_text_url: HttpUrl | None = None
     file_path: str | None = Field(None, max_length=1000)
     deadline: date | None = None
+    text_indexed: bool = False
+    licence_note: str | None = Field(None, max_length=2000)
 
 
 class NormPatch(BaseModel):
@@ -67,6 +69,8 @@ class NormPatch(BaseModel):
     full_text_url: HttpUrl | None = None
     file_path: str | None = Field(None, max_length=1000)
     deadline: date | None = None
+    text_indexed: bool | None = Field(None, description="Volltext im Index; off keeps the link, deletes the text")
+    licence_note: str | None = Field(None, max_length=2000)
 
 
 class NewEdition(BaseModel):
@@ -89,9 +93,11 @@ class WatchPatch(BaseModel):
 
 
 def _card(n: Norm, extra: dict[str, Any] | None = None) -> dict:
-    paid = gl.is_paid(n.code, n.publisher)
-    return {"pack": n.pack, "text": gl.text_mode(n), "full_text_url": None if paid else n.full_text_url,
-            "file_path": None if paid else n.file_path, "deadline": n.deadline.isoformat() if n.deadline else None,
+    return {"pack": n.pack, "text": gl.text_mode(n), "full_text_url": n.full_text_url, "file_path": n.file_path,
+            "deadline": n.deadline.isoformat() if n.deadline else None, "paid": gl.is_paid(n.code, n.publisher),
+            "text_indexed": n.text_indexed, "licence_note": n.licence_note, "text_status": n.text_status,
+            "text_error": n.text_error, "text_pages": n.text_pages,
+            "text_loaded_at": n.text_loaded_at.isoformat() if n.text_loaded_at else None,
             "id": str(n.id), "code": n.code, "edition": n.edition, "title": n.title, "publisher": n.publisher,
             "status": n.status, "valid_from": n.valid_from.isoformat() if n.valid_from else None,
             "replaced_by_id": str(n.replaced_by_id) if n.replaced_by_id else None, "topics": n.topics,
@@ -107,10 +113,20 @@ def _dump(body: BaseModel, **kw) -> dict:
     return d
 
 
-def _refuse_paid_full_text(code: str, publisher: str | None, full_text_url: str | None, file_path: str | None) -> None:
-    err = gl.check_full_text(code, publisher, full_text_url, file_path)
+def _refuse_full_text(s: Session, code: str, publisher: str | None, full_text_url: str | None, file_path: str | None,
+                      text_indexed: bool) -> None:
+    err = gl.check_full_text(code, publisher, full_text_url, file_path, text_indexed,
+                             gl.get_settings(s)["paid_full_text"])
     if err:
         raise HTTPException(422, err)
+
+
+def _text_switched(s: Session, n: Norm, was_on: bool, source_changed: bool) -> None:
+    """Load the text when the switch goes on (or its source changes); drop it, keeping the link, when it goes off."""
+    if n.text_indexed and (not was_on or source_changed or n.text_status != "geladen"):
+        gl.request_text(s, n)
+    elif was_on and not n.text_indexed:
+        gl.drop_text(s, n)
 
 
 @router.get("/norms")
@@ -147,13 +163,15 @@ def get_norm(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal))
 def create_norm(body: NormIn, s: Session = DB, p: Principal = Depends(admin)) -> dict:
     data = _dump(body)
     data["pack"] = data.get("pack") or gl.default_pack(body.code, body.publisher)
-    _refuse_paid_full_text(body.code, body.publisher, data.get("full_text_url"), data.get("file_path"))
+    _refuse_full_text(s, body.code, body.publisher, data.get("full_text_url"), data.get("file_path"),
+                      body.text_indexed)
     n = Norm(**data)
     s.add(n)
     try:
         s.flush()
     except IntegrityError as exc:
         raise HTTPException(409, f"{body.code}:{body.edition} ist schon im Register.") from exc
+    _text_switched(s, n, was_on=False, source_changed=False)
     jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
     audit.record(s, p.id, "norm.create", str(n.id), code=n.code, edition=n.edition)
     return _card(n)
@@ -167,11 +185,16 @@ def patch_norm(nid: uuid.UUID, body: NormPatch, s: Session = DB, p: Principal = 
     changes = _dump(body, exclude_unset=True)
     if changes.get("pack", "") is None:
         changes.pop("pack")  # NOT NULL: leaving it empty keeps the pack
-    _refuse_paid_full_text(n.code, n.publisher, changes.get("full_text_url", n.full_text_url),
-                           changes.get("file_path", n.file_path))
+    if changes.get("text_indexed", "") is None:
+        changes.pop("text_indexed")
+    _refuse_full_text(s, n.code, n.publisher, changes.get("full_text_url", n.full_text_url),
+                      changes.get("file_path", n.file_path), changes.get("text_indexed", n.text_indexed))
+    was_on = n.text_indexed
+    source_changed = any(k in changes and changes[k] != getattr(n, k) for k in ("full_text_url", "file_path"))
     for k, v in changes.items():
         setattr(n, k, v)
     s.flush()
+    _text_switched(s, n, was_on, source_changed)
     if "status" in changes:
         nm.replacement_alerts(s)
     jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)

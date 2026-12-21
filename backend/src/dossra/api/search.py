@@ -105,8 +105,10 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
     norms = []
     if norm_ids:
         by_id = {n.id: n for n in s.scalars(select(Norm).where(Norm.id.in_(norm_ids)))}
-        scores = {uuid.UUID(n.doc_id): n.score for n in r.norms}
-        norms = [{**_norm_card(by_id[i]), "score": scores[i]} for i in norm_ids if i in by_id]
+        found = {uuid.UUID(n.doc_id): n for n in r.norms}
+        # page and snippet only when the hit is in the entry's full text ("Volltext im Index"), so it can be cited.
+        norms = [{**_norm_card(by_id[i]), "score": found[i].score, "page": found[i].page_label or None,
+                  "snippet": found[i].snippet if found[i].page else None} for i in norm_ids if i in by_id]
     return {"query": q, "documents": r.total_documents, "pages": r.total_pages, "took_ms": r.took_ms, "error": r.error,
             "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit, "ext_counts": r.ext_counts,
             "projects": _project_cards(projects, r.project_counts), "hidden": r.hidden, "hidden_by": r.hidden_by}

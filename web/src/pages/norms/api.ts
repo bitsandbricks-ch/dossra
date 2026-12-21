@@ -1,8 +1,8 @@
 /**
- * Calls for the norm register (/api/norms*). Register only: number, edition, status, the office's own notes and a
- * link to the publisher's viewer. Never norm text (SIA licence, see docs/norms.md).
+ * Calls for the norm register (/api/norms*): number, edition, status, the office's own notes and a link to the
+ * publisher. An entry's full text is kept only when "Volltext im Index" is on for it (docs/grundlagen.md).
  */
-import { ApiError, del, get, patch, post } from '../../api';
+import { ApiError, del, get, patch, post, put } from '../../api';
 
 export const NORM_STATUSES = ['gültig', 'wird ersetzt', 'ersetzt', 'zurückgezogen', 'Entwurf'] as const;
 
@@ -47,13 +47,28 @@ export interface Norm {
   updated: string | null;
   /** Grundlagen pack, see PACKS. */
   pack: string;
-  /** 'volltext': the full text can be opened (public link or office file); 'register': the register entry only. */
-  text: 'volltext' | 'register';
+  /**
+   * 'index': the full text is in Dossra's index (searchable, cited by page); 'volltext': it can be opened (public link
+   * or office file); 'register': the register entry only.
+   */
+  text: TextMode;
   full_text_url: string | null;
   file_path: string | null;
   /** Contracts: last day to give notice or act. */
   deadline: string | null;
+  /** A paid standard (SIA, SN, EN, ISO, DIN): full text only from the office's own copy. */
+  paid: boolean;
+  /** "Volltext im Index" switch. Off keeps the link and deletes the stored text. */
+  text_indexed: boolean;
+  /** Where the text comes from and on what terms. */
+  licence_note: string | null;
+  text_status: 'wartet' | 'geladen' | 'fehler' | null;
+  text_error: string | null;
+  text_pages: number;
+  text_loaded_at: string | null;
 }
+
+export type TextMode = 'index' | 'volltext' | 'register';
 
 /** A list row: also how many projects work to this edition. */
 export interface NormRow extends Norm {
@@ -83,6 +98,8 @@ export interface NormInput {
   full_text_url?: string | null;
   file_path?: string | null;
   deadline?: string | null;
+  text_indexed?: boolean;
+  licence_note?: string | null;
 }
 
 export interface NormFilter {
@@ -129,7 +146,7 @@ export interface GrundlageRow {
   publisher: string;
   pack: string;
   status: string;
-  text: 'volltext' | 'register';
+  text: TextMode;
   verified: boolean;
   /** How many of your files mention the number (your NAS permissions apply). */
   cited: number;
@@ -172,6 +189,9 @@ export interface GrundlagenFilter {
 export const listGrundlagen = (f: GrundlagenFilter = {}) =>
   get<GrundlagenList>('/api/grundlagen', { paket: f.paket, status: f.status, zitiert: f.zitiert, herausgeber: f.herausgeber, q: f.q });
 export const getGrundlage = (id: string) => get<GrundlageDetail>(`/api/grundlagen/${encodeURIComponent(id)}`);
+export const getGrundlagenSettings = () => get<{ paid_full_text: boolean }>('/api/grundlagen-einstellungen');
+export const saveGrundlagenSettings = (body: { paid_full_text: boolean }) =>
+  put<{ paid_full_text: boolean }>('/api/grundlagen-einstellungen', body);
 export const watchEntry = (body: { name: string; url: string; norm_id: string }) => post<{ id: string }>('/api/watches', body);
 
 /** "SIA 358" + "2010" -> "SIA 358:2010" (brand guide). */

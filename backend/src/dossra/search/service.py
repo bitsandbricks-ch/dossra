@@ -280,12 +280,26 @@ class Searcher:
                 (tantivy.Occur.Must, text_query),
                 (tantivy.Occur.Must, self.index.visibility_filter(groups)),
                 (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "norm"))])
-            for score, addr in searcher.search(norm_q, 4).hits:
+            # An entry with its full text in the index has one entry per page: show the entry once, at its best
+            # matching page if any page matches (so the answer can cite "VKF-BSR 16-15, S. 7"), ranked by the best
+            # relevance of all its entries.
+            best: dict[str, Hit] = {}
+            page_hit: dict[str, Hit] = {}
+            for score, addr in searcher.search(norm_q, 40).hits:
                 d = searcher.doc(addr)
-                n = self._hit(d, score, None, terms, "")
+                n = self._hit(d, score, snip, terms, _first(d, "page_label", ""))
                 n.bm25, n.score = n.score, relevance(_counts(d, word_keys(terms)))
+                key = (n.score, n.bm25)
+                if n.doc_id not in best or key > (best[n.doc_id].score, best[n.doc_id].bm25):
+                    best[n.doc_id] = n
+                if n.page > 0 and (n.doc_id not in page_hit or key > (page_hit[n.doc_id].score, page_hit[n.doc_id].bm25)):
+                    page_hit[n.doc_id] = n
+            for did, top in best.items():
+                n = page_hit.get(did, top)
+                n.score, n.bm25 = top.score, top.bm25
                 norms.append(n)
             norms.sort(key=lambda n: (-n.score, -n.bm25))
+            norms = norms[:4]
         return SearchResult(q, len(order), res.count or 0, [grouped[i] for i in page_ids], norms,
                             int((time.monotonic() - t0) * 1000), ext_counts=ext_counts,
                             project_counts=project_counts, hidden=hidden, hidden_by=hidden_by)
