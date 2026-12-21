@@ -81,7 +81,7 @@ jobs:
       - name: Test
         if: steps.web.outputs.present == 'true'
         working-directory: web
-        run: npm test
+        run: npm test -- --passWithNoTests  # main has no web tests until the search page lands
 
   docker:
     runs-on: ubuntu-24.04
