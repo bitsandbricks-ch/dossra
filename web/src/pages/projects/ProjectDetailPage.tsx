@@ -163,7 +163,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function Folders({ p, onAdd, onRemove }: { p: ProjectDetail; onAdd: () => void; onRemove: (folderId: string) => void }) {
   return (
-    <section className="pj-card">
+    <section className="card pj-card">
       <div className="pj-card-head">
         <span className="label">Verknüpfte Ordner</span>
         {p.can_edit && (

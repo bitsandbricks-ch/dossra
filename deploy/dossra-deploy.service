@@ -1,0 +1,14 @@
+# Installed on the helper machine: see docs/install.md, "Automatic deploy".
+[Unit]
+Description=Deploy Dossra when a new image is published
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# A local user whose SSH key may log in to DEPLOY_SSH; change to your own.
+User=deploy
+EnvironmentFile=-/etc/default/dossra-deploy
+StateDirectory=dossra-deploy
+Environment=STATE_FILE=/var/lib/dossra-deploy/last-digest
+ExecStart=/opt/dossra-deploy/dossra-deploy.sh

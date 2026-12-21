@@ -78,7 +78,7 @@ export function ProjectFormPage() {
 
   return (
     <div className="pj">
-    <form onSubmit={submit} noValidate className="pj-card" style={{ maxWidth: 760, gap: 16, padding: 28 }}>
+    <form onSubmit={submit} noValidate className="card pj-card" style={{ maxWidth: 760, gap: 16, padding: 28 }}>
       <div>
         <span className="label">{id ? 'Projekt bearbeiten' : 'Neues Projekt'}</span>
         <h1 className="schild-title" style={{ margin: '4px 0 0' }}>

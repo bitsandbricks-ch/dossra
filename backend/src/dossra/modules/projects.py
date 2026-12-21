@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..core.access import EVERYONE, norm_prefix
 from ..core.auth import Principal
 from ..core.models import Document, Project, ProjectMember, Source
+from ..search.index import fold
 
 
 def visible_query(p: Principal):
@@ -45,10 +46,11 @@ def hidden_numbers(s: Session, p: Principal) -> list[str]:
 
 def resolve_numbers(s: Session, p: Principal, text_: str) -> list[str]:
     """``projekt:2104`` or ``projekt:Musterhaus``: matching numbers among the projects this person may see."""
-    t = text_.strip().lower()
+    t = fold(text_.strip()).lower()
     out = []
     for proj in s.scalars(visible_query(p)):
-        if proj.number.lower() == t or proj.number.lower().startswith(t) or t in proj.name.lower():
+        number, name = fold(proj.number).lower(), fold(proj.name).lower()
+        if number.startswith(t) or t in name:  # Schoental finds Schöntal (#24)
             out.append(proj.number.lower())
     return out
 

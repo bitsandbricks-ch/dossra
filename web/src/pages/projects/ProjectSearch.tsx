@@ -33,7 +33,7 @@ export function ProjectSearch({ projectId, projectNumber }: { projectId: string;
   }, [q, projectId]);
 
   return (
-    <section className="pj-card">
+    <section className="card pj-card">
       <span className="label">Suche in Projekt {projectNumber}</span>
       <input className="search-input" style={{ fontSize: 22 }} value={q} placeholder="z. B. Brandschutz Treppenhaus"
         aria-label="Im Projekt suchen" onChange={(e) => setQ(e.currentTarget.value)} />

@@ -3,10 +3,11 @@
  *
  * Each area owns its own folder and its own routes file, so pages can be built without touching
  * this file: pages/projects/routes.tsx, pages/norms/routes.tsx, pages/alerts/routes.tsx,
- * pages/admin/routes.tsx. See docs/web.md.
+ * pages/admin/routes.tsx, pages/saved/routes.tsx. See docs/web.md.
  */
 import { BnbProvider } from '@bitsandbricks/ui';
 import { Center, Loader, MantineProvider } from '@mantine/core';
+import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { AuthProvider, isAdmin, useAuth } from './auth';
 import { LoginPage } from './pages/LoginPage';
@@ -15,9 +16,13 @@ import AdminRoutes from './pages/admin/routes';
 import AlertsRoutes from './pages/alerts/routes';
 import NormsRoutes from './pages/norms/routes';
 import ProjectsRoutes from './pages/projects/routes';
+import SavedRoutes from './pages/saved/routes';
 import { SearchPage } from './pages/search/SearchPage';
 import { Shell } from './shell/Shell';
 import { theme } from './theme';
+
+// The file page brings pdf.js along, so it is loaded only when a file is opened.
+const FilesRoutes = lazy(() => import('./pages/files/routes'));
 
 export function App() {
   return (
@@ -47,7 +52,9 @@ function AppRoutes() {
         <Route path="/" element={<SearchPage />} />
         <Route path="/projekte/*" element={<ProjectsRoutes />} />
         <Route path="/normen/*" element={<NormsRoutes />} />
+        <Route path="/gespeichert/*" element={<SavedRoutes />} />
         <Route path="/meldungen/*" element={<AlertsRoutes />} />
+        <Route path="/dateien/*" element={<Suspense fallback={<Loader color="dark" size="sm" aria-label="Lädt" />}><FilesRoutes /></Suspense>} />
         <Route path="/admin/*" element={isAdmin(user) ? <AdminRoutes /> : <NotFoundPage />} />
         <Route path="/suche" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFoundPage />} />

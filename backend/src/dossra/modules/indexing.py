@@ -203,7 +203,7 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
             push_documents(s, [d.id])
             return
         provider = instance(src)
-        ref, ext, size, ocr = d.ref, d.ext, d.size, src.ocr_enabled
+        ref, ext, size, ocr, rel_path = d.ref, d.ext, d.size, src.ocr_enabled, d.rel_path
     pages = []
     title = note = None
     ocr_used = False
@@ -212,7 +212,7 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
     if ext in SUPPORTED and size <= settings.extract_max_mb * 1024 * 1024:
         try:
             data = asyncio.run(provider.read_file(ref, settings.extract_max_mb * 1024 * 1024))
-            ex = extract(data, ext, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
+            ex = extract(data, ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
                          languages=settings.ocr_languages, max_chars=settings.max_text_chars)
             pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
         except NotFound:
