@@ -15,7 +15,7 @@ import httpx
 import pytest
 from conftest import reset_database
 
-from dossra.api.home import today
+from dossra.api.home import today  # the office's day (Swiss time), not the server's
 from dossra.modules import home, zuhause
 
 TEST_DB = os.environ.get("DOSSRA_TEST_DATABASE_URL")

@@ -17,6 +17,8 @@ export const TASK_NAME: Record<string, string> = {
   'grundlagen.check_deadlines': 'Fristen in Verträgen melden',
   'grundlagen.load_text': 'Volltext in den Index laden',
   'housekeeping.prune': 'Alte Einträge aufräumen',
+  'daten.fetch': 'Daten aus Bund und Kantonen abrufen',
+  'daten.fetch_all': 'Daten aus Bund und Kantonen abrufen',
 };
 
 export const taskName = (kind: string) => TASK_NAME[kind] ?? kind;

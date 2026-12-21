@@ -335,6 +335,26 @@ button.page-pill { cursor: pointer; padding: 2px 9px; }
 .ta-foot { display: flex; gap: 18px; padding: 8px 14px; background: #fafafb; font-size: 12px; color: var(--d-muted); }
 .ta-foot kbd { font-family: var(--bnb-font-mono); font-size: 11px; border: 1px solid var(--d-card-line); border-radius: 4px; padding: 0 5px; background: #fff; }
 .ta-option .norm-code { font-size: 12px; min-width: 56px; }
+
+/* Search: result groups from public data (board "Idee 17"). */
+.data-groups { display: flex; flex-direction: column; gap: 14px; }
+.data-group { padding: 4px 18px 12px; }
+.data-group-head { display: flex; align-items: baseline; gap: 10px; padding: 12px 0 8px; border-bottom: 1px solid var(--d-card-line); flex-wrap: wrap; }
+.data-group-head b { font-weight: 600; font-size: 15px; }
+.data-group-source { font-size: 12.5px; color: var(--d-faint); }
+.data-group-count { font-size: 12px; color: var(--d-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.data-group-more { font-size: 12.5px; color: var(--d-planblau); cursor: pointer; }
+.data-item { display: flex; gap: 12px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--d-line-soft); font-size: 14px; }
+.data-item:last-of-type { border-bottom: 0; }
+.data-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.data-item-main a { text-decoration: none; font-weight: 500; }
+.data-item-main a:hover { text-decoration: underline; }
+.data-item-meta { font-size: 12.5px; color: var(--d-faint); }
+.data-item-date { font-size: 12px; color: var(--d-muted); white-space: nowrap; }
+.data-group-note { font-size: 12px; color: var(--d-faint); padding-top: 8px; border-top: 1px solid var(--d-line-soft); }
+.data-links { padding: 10px 18px; display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; font-size: 13.5px; }
+.data-links a { text-decoration: none; }
+.art-group { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--d-faint); padding: 8px 10px 2px; border-top: 1px solid var(--d-line-soft); margin-top: 4px; }
 .panel-stage.media { padding: 10px; }
 .panel-media { display: block; max-width: 100%; max-height: 480px; border-radius: 6px; background: #000; object-fit: contain; }
 img.panel-media { background: transparent; }
