@@ -108,9 +108,10 @@ def _fallback_snippet(text_: str, terms: list[Term], n: int = 220) -> str:
 
 
 class Searcher:
-    def __init__(self, index: SearchIndex, project_resolver: Callable[[str], list[str]] | None = None) -> None:
+    def __init__(self, index: SearchIndex, project_resolver: Callable[[str], list[str]] | None = None,
+                 site_resolver: Callable[[str, str], list[str]] | None = None) -> None:
         self.index = index
-        self.builder = Builder(index.index, index.stem, index.exact, project_resolver)
+        self.builder = Builder(index.index, index.stem, index.exact, project_resolver, site_resolver)
 
     def _highlight_query(self, node: Node | None) -> tantivy.Query | None:
         subs = []

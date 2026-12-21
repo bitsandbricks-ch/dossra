@@ -190,3 +190,59 @@ export const removeMember = (id: string, userId: string) => del<void>(`${base(id
 export const listNorms = (q?: string) => get<NormOption[]>('/api/norms', { q });
 export const linkNorm = (id: string, normId: string, note: string | null) => put<{ ok: boolean }>(`${base(id)}/norms`, { norm_id: normId, note });
 export const unlinkNorm = (id: string, normId: string) => del<void>(`${base(id)}/norms/${encodeURIComponent(normId)}`);
+
+// --- Grundstück tab (/api/projects/{id}/grundstueck) ---------------------------------------------------------------
+
+/** laeuft: being fetched; fertig: data there; fehler; keine_adresse: project has no address or EGRID; aus: outbound off. */
+export type SiteStatus = 'laeuft' | 'fertig' | 'fehler' | 'keine_adresse' | 'aus';
+
+export interface SiteTheme {
+  code: string;
+  name: string;
+  affected: boolean;
+  summary?: string;
+}
+
+export interface SiteBuilding {
+  egid: string;
+  address: string;
+  year: number | null;
+  flats: number | null;
+  floors: number | null;
+  category: string | null;
+  heating: string | null;
+}
+
+export interface SiteData {
+  location: { label: string; e: number; n: number };
+  parcel: { number: string | null; egrid: string | null; municipality: string | null; canton: string | null; area: number | null; polygon: number[][] | null };
+  zone: { code: string | null; label: string | null; documents: { title: string; url: string }[]; source: string | null };
+  oereb: { service: string | null; created: string | null; es: string | null; themes: SiteTheme[] } | null;
+  buildings: SiteBuilding[];
+  height: number | null;
+  solar: { class: number; label: string; mwh: number | null } | null;
+  /** Seismic ground class A to F (SIA 261). */
+  ground_class: string | null;
+  map?: { bbox: number[]; credits: Record<string, string>; layers: string[] };
+  notes: string[];
+}
+
+export interface SiteInfo {
+  status: SiteStatus;
+  query: string | null;
+  error: string | null;
+  fetched_at: string | null;
+  data: SiteData | null;
+  search: { zone: string | null; es: string | null; egrid: string | null; parzelle: string | null; baugrundklasse: string | null } | null;
+  oereb_pdf: { name: string; at: string } | null;
+  baudaten: { icon: string; title: string; detail: string; url: string }[];
+  outbound: boolean;
+}
+
+const siteUrl = (id: string) => `/api/projects/${encodeURIComponent(id)}/grundstueck`;
+export const getSite = (id: string) => get<SiteInfo>(siteUrl(id));
+export const refreshSite = (id: string) => post<SiteInfo>(`${siteUrl(id)}/aktualisieren`);
+export const fetchOerebPdf = (id: string) => post<SiteInfo>(`${siteUrl(id)}/oereb-pdf`);
+export const oerebPdfUrl = (id: string) => `${siteUrl(id)}/oereb-pdf`;
+export const siteMapUrl = (id: string, layer: string, stamp: string | null) =>
+  `${siteUrl(id)}/karte/${layer}${stamp ? `?v=${encodeURIComponent(stamp)}` : ''}`;

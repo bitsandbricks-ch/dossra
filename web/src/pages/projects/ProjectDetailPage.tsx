@@ -15,6 +15,8 @@ import {
 } from './api';
 import { FolderPicker } from './FolderPicker';
 import { ProjectSearch } from './ProjectSearch';
+import { ProjectTabs } from './ProjectTabs';
+import './grundstueck.css';
 
 const ROLE_OPTIONS = Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label }));
 
@@ -74,7 +76,8 @@ export function ProjectDetailPage() {
             )}
           </h1>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <ProjectTabs projectId={p.id} />
           {p.can_edit && (
             <Link to={`/projekte/${p.id}/bearbeiten`} className="open-button">
               Bearbeiten
