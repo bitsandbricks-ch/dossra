@@ -3,7 +3,24 @@ index, and development licence keys are accepted. tests/test_licence.py switches
 
 import os
 
+import pytest
+
 os.environ.setdefault("DOSSRA_ENV", "development")
+
+
+@pytest.fixture(autouse=True)
+def _fresh_index():
+    """Every test gets its own search index. The index is a process-wide singleton (search.index.get_index); without
+    this, the first test's index stayed open for the whole run, so files from earlier tests (whose database rows were
+    gone) showed up in later searches and made tests pass or fail by run order."""
+    from dossra.core.config import get_settings
+    from dossra.search.index import reset_index
+
+    reset_index()
+    get_settings.cache_clear()
+    yield
+    reset_index()
+    get_settings.cache_clear()
 
 
 def reset_database(engine) -> None:

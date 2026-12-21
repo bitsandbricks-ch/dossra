@@ -1,6 +1,6 @@
 /**
- * A file's head as an info card and the text of one page, with the search words marked.
- * Pages with matches are outlined in Waldgrün. The text is what Dossra read from the file (with OCR
+ * The side panel for a selected result (board "Karten", 5): title and facts, the text of one page on a white sheet
+ * with the search words marked, the pages with matches, open / Finder / copy path, and an info grid. The text is what Dossra read from the file (with OCR
  * for scans), so it can differ from the original layout: the "open" button shows the real file.
  */
 import { Loader } from '@mantine/core';
@@ -10,7 +10,6 @@ import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentP
 import { formatBytes, formatDate, markWords, queryWords } from '../../format';
 import { fileHref } from '../files/api';
 import { Parts } from './Parts';
-import { OpenButton } from './ResultsTable';
 
 /** The page number to show first: the best match's page, else the first page. */
 export function startPage(info: DocumentInfo, hit: SearchHit | null): number | null {
@@ -62,88 +61,103 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
     };
   }, [id, current]);
 
-  const hitPages = new Set([hit?.page, ...(hit?.pages ?? [])].filter(Boolean) as string[]);
+  const hitLabels = [...new Set([hit?.page, ...(hit?.pages ?? [])].filter(Boolean) as string[])];
   const words = queryWords(query);
+  const [said, setSaid] = useState('');
+  const labelOf = (p: { no: number; label: string | null }) => p.label ?? String(p.no);
+  // The page pills: pages with matches; without any (a file found by name), all pages up to a dozen.
+  const pills = info
+    ? (hitLabels.length ? info.pages.filter((p) => hitLabels.includes(labelOf(p))) : info.pages.slice(0, 12))
+    : [];
+  const at = pills.findIndex((p) => p.no === current);
+  const project = hit?.project ?? null;
 
   return (
-    <section className="schild fade" aria-label="Dokument">
-      <div className="schild-head">
-        <span className="label" style={{ fontSize: 10 }}>Dokument</span>
-        <button type="button" onClick={onClose} className="chip-add" style={{ padding: '0 8px' }} aria-label="Dokument schliessen">
-          Schliessen ×
-        </button>
+    <section className="panel fade" aria-label="Vorschau">
+      <div className="panel-head">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="panel-title">{info ? info.title || info.name : hit ? hit.title || hit.name : 'Datei'}</div>
+          {info && (
+            <div className="panel-meta">
+              {info.ext.toUpperCase()}
+              {info.pages.length > 0 && ` · ${info.pages.length} ${info.pages.length === 1 ? 'Seite' : 'Seiten'}`}
+              {` · geändert ${formatDate(info.modified)} · ${formatBytes(info.size)}`}
+            </div>
+          )}
+        </div>
+        <button type="button" onClick={onClose} className="panel-close" aria-label="Vorschau schliessen">×</button>
       </div>
-      {error && <div className="schild-body">{error}</div>}
+      {error && <div className="panel-body">{error}</div>}
       {!error && !info && (
-        <div className="schild-body">
+        <div className="panel-body">
           <Loader size="xs" color="dark" aria-label="Lädt" />
         </div>
       )}
       {info && (
-        <>
-          <div className="schild-grid">
-            <div>
-              <div className="label">Typ</div>
-              <div className="value mono" style={{ textTransform: 'uppercase' }}>{info.ext}</div>
+        <div className="panel-body">
+          {info.status !== 'indexed' && (
+            <div className="warn-note">
+              <b>{info.status === 'error' ? 'Nicht lesbar:' : 'Noch nicht gelesen.'}</b> {info.note ?? ''}
             </div>
-            <div>
-              <div className="label">Seiten</div>
-              <div className="value mono">{info.pages.length || '–'}</div>
-            </div>
-            <div>
-              <div className="label">Geändert</div>
-              <div className="value mono">{formatDate(info.modified)}</div>
-            </div>
-            <div>
-              <div className="label">Grösse</div>
-              <div className="value mono">{formatBytes(info.size)}</div>
-            </div>
-          </div>
-          <div className="schild-body">
-            <div className="schild-title">{info.title || info.name}</div>
-            <div className="path" style={{ marginTop: 0 }}>{info.path}</div>
-            {info.ocr && <div style={{ color: 'var(--d-muted)' }}>Text per Texterkennung (OCR) gelesen.</div>}
-            {info.status !== 'indexed' && (
-              <div className="warn-note">
-                <b>{info.status === 'error' ? 'Nicht lesbar:' : 'Noch nicht gelesen.'}</b> {info.note ?? ''}
+          )}
+          {info.pages.length > 0 && (
+            <div className="panel-stage">
+              <div className="panel-page" aria-live="polite">
+                {text === null ? (
+                  <Loader size="xs" color="dark" aria-label="Lädt" />
+                ) : text.text ? (
+                  <Parts parts={markWords(text.text, words)} />
+                ) : (
+                  <span style={{ color: 'var(--d-faint)' }}>Auf dieser Seite wurde kein Text gefunden.</span>
+                )}
               </div>
-            )}
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Link className="open-button" to={fileHref(info.id, query, current)}>Ansehen</Link>
-              <OpenButton hit={info} />
             </div>
-            {info.pages.length > 0 && (
-              <>
-                <div className="label" style={{ marginTop: 4 }}>Seiten</div>
-                <div className="pages" role="list">
-                  {info.pages.map((p) => {
-                    const label = p.label ?? String(p.no);
-                    const cls = 'page-button' + (p.no === current ? ' current' : hitPages.has(label) ? ' hit' : '');
-                    return (
-                      <button key={p.no} type="button" role="listitem" className={cls} onClick={() => onPage(p.no)}
-                        aria-current={p.no === current ? 'page' : undefined} title={hitPages.has(label) ? 'Seite mit Treffer' : undefined}>
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="page-text" aria-live="polite">
-                  {text === null ? (
-                    <Loader size="xs" color="dark" aria-label="Lädt" />
-                  ) : text.text ? (
-                    <Parts parts={markWords(text.text, words)} />
-                  ) : (
-                    <span style={{ color: 'var(--d-faint)' }}>Auf dieser Seite wurde kein Text gefunden.</span>
-                  )}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--d-faint)' }}>
-                  Quelle: {info.name}
-                  {current !== null ? `, S. ${info.pages.find((p) => p.no === current)?.label ?? current}` : ''}
-                </div>
-              </>
-            )}
+          )}
+          {pills.length > 0 && (
+            <div className="panel-hits">
+              <span style={{ color: 'var(--d-muted)' }}>{hitLabels.length ? 'Treffer in der Datei' : 'Seiten'}</span>
+              {hitLabels.length > 0 && <b className="mono">{at >= 0 ? at + 1 : '–'} / {pills.length}</b>}
+              <span style={{ flex: 1 }} />
+              <div className="pages" role="list">
+                {pills.map((p) => (
+                  <button key={p.no} type="button" role="listitem" onClick={() => onPage(p.no)}
+                    className={p.no === current ? 'page-pill current' : 'page-pill'} aria-current={p.no === current ? 'page' : undefined}>
+                    {/^\d+$/.test(labelOf(p)) ? `S. ${labelOf(p)}` : labelOf(p)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {info.ocr && <div className="panel-note">Text per Texterkennung (OCR) gelesen; er kann vom Original abweichen.</div>}
+          <div className="panel-actions">
+            <Link className="primary-button" style={{ flex: 1 }} to={fileHref(info.id, query, current)}>Datei öffnen</Link>
+            {info.open_url && <a className="outline-button" href={info.open_url}>Im Finder</a>}
+            <button type="button" className="quiet-button"
+              onClick={() => void navigator.clipboard?.writeText(info.open_url ?? info.path).then(() => setSaid('Pfad kopiert'), () => setSaid('Kopieren nicht möglich'))}>
+              Pfad kopieren
+            </button>
           </div>
-        </>
+          <span className="bnb-sr-only" role="status">{said}</span>
+          <div className="panel-grid">
+            <div>
+              <div className="label">Projekt</div>
+              {project ? <><span className="pnr">{project.number}</span> {project.name}</> : '–'}
+            </div>
+            <div>
+              <div className="label">Phase</div>
+              {project?.phase ?? '–'}
+            </div>
+            <div>
+              <div className="label">Quelle</div>
+              {hit?.source ?? '–'}
+            </div>
+            <div>
+              <div className="label">Gelesen</div>
+              {info.status === 'indexed' ? (info.ocr ? 'mit OCR' : 'Text') : info.status === 'error' ? 'nicht lesbar' : 'noch nicht'}
+            </div>
+          </div>
+          <div className="path" style={{ marginTop: 0 }}>{info.path}</div>
+        </div>
       )}
     </section>
   );

@@ -56,9 +56,11 @@ def env(monkeypatch, tmp_path):
     from dossra.core.db import get_engine, reset_engine, session_scope
     from dossra.core.models import AuditEvent, Document, DocumentPage, Project, ProjectFolder, Source, User
     from dossra.core.schema import migrate
+    from dossra.search.index import reset_index
 
     get_settings.cache_clear()
     reset_engine()
+    reset_index()  # a fresh index in this test's data folder, without files of earlier tests
     reset_database(get_engine())
     migrate()
 
@@ -125,6 +127,7 @@ def env(monkeypatch, tmp_path):
     ctx["audit"] = audit_actions
     yield ctx
     reset_engine()
+    reset_index()
     get_settings.cache_clear()
 
 
