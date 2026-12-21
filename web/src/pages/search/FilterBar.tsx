@@ -1,5 +1,5 @@
 /**
- * The filter dropdowns under the search field: Projekt, Typ, Quelle, Jahr and Normen. Each is a pill that opens a
+ * The filter dropdowns under the search bar: Dateityp, Projekt, Quelle, Geändert (year) and Normen. Each is a pill that opens a
  * menu. An applied filter turns the pill green (Waldgrün = what is applied) and names its value.
  *
  * The choices come from /api/search/options, which lists only what the person may see. The values live in the
@@ -30,10 +30,7 @@ export function FilterBar({ filters, options, onChange }: {
 
   return (
     <div className="filter-bar" role="group" aria-label="Filter">
-      <ProjectMenu value={filters.projekt} label={project ? `${project.number} ${project.name}` : filters.projekt ? 'Projekt' : null}
-        projects={projects} onChange={(projekt) => onChange({ projekt })} />
-
-      <FilterMenu name="Typ" value={summary(typeLabels)} keepOpen>
+      <FilterMenu name="Dateityp" value={summary(typeLabels)} keepOpen>
         <Menu.Item onClick={() => onChange({ typ: [] })} rightSection={filters.typ.length === 0 ? '✓' : null}>Alle Typen</Menu.Item>
         <Menu.Divider />
         {TYPE_FILTERS.map((f) => (
@@ -44,8 +41,10 @@ export function FilterBar({ filters, options, onChange }: {
         ))}
       </FilterMenu>
 
-      {/* With one source there is nothing to choose; still shown while a stale address filters on one. */}
-      {(sources.length > 1 || filters.quelle.length > 0) && (
+      <ProjectMenu value={filters.projekt} label={project ? `${project.number} ${project.name}` : filters.projekt ? 'Projekt' : null}
+        projects={projects} onChange={(projekt) => onChange({ projekt })} />
+
+      {(
         <FilterMenu name="Quelle" value={summary(sourceNames) ?? (filters.quelle.length ? `${filters.quelle.length}` : null)} keepOpen>
           <Menu.Item onClick={() => onChange({ quelle: [] })} rightSection={filters.quelle.length === 0 ? '✓' : null}>Alle Quellen</Menu.Item>
           <Menu.Divider />
@@ -59,7 +58,7 @@ export function FilterBar({ filters, options, onChange }: {
       )}
 
       {(years.length > 0 || filters.jahr) && (
-        <FilterMenu name="Jahr" value={filters.jahr}>
+        <FilterMenu name="Geändert" value={filters.jahr}>
           <Menu.Item onClick={() => onChange({ jahr: null })} rightSection={!filters.jahr ? '✓' : null}>Alle Jahre</Menu.Item>
           {years.length > 2 && (
             <Menu.Item onClick={() => onChange({ jahr: `${years[0] - 1}-${years[0]}` })}

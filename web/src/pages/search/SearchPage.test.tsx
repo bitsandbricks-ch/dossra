@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import type { SearchHit, SearchResult } from '../../api';
 import { mockFetch, renderAt } from '../../test/render';
+import { SearchBar } from '../../shell/SearchBar';
 import { SearchPage } from './SearchPage';
 
 const HIT: SearchHit = {
@@ -32,7 +33,7 @@ function Where() {
   return <output data-testid="where">{loc.pathname + loc.search}</output>;
 }
 
-const page = (url: string) => renderAt(<Routes><Route path="/" element={<><SearchPage /><Where /></>} /></Routes>, url);
+const page = (url: string) => renderAt(<Routes><Route path="/" element={<><SearchBar /><SearchPage /><Where /></>} /></Routes>, url);
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -74,14 +75,14 @@ describe('search page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Anführungszeichen nicht geschlossen.');
   });
 
-  it('sends type filters as file endings; the Typ dropdown ticks and unticks them', async () => {
+  it('sends type filters as file endings; the Dateityp dropdown ticks and unticks them', async () => {
     const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
     page('/?q=holz&typ=word,pdf');
     await screen.findByText('Brandschutzkonzept Kindergarten');
-    await screen.findByRole('button', { name: 'Jahr' }); // filter choices loaded: nothing changes under the click
+    await screen.findByRole('button', { name: 'Geändert' }); // filter choices loaded: nothing changes under the click
     const search = calls.find((c) => c.url.pathname === '/api/search')!;
     expect(search.url.searchParams.getAll('typ')).toEqual(['pdf', 'doc', 'docx', 'rtf', 'odt']);
-    await userEvent.click(screen.getByRole('button', { name: 'Typ: PDF, Word' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Dateityp: PDF, Word' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: /Word/ }));
     expect(screen.getByTestId('where')).toHaveTextContent('typ=pdf');
     expect(screen.getByTestId('where')).not.toHaveTextContent('word');
@@ -91,12 +92,12 @@ describe('search page', () => {
   it.each([
     ['Projekt', /Doppelkindergarten/, 'projekt', 'p1', 'Projekt: 2417 Doppelkindergarten Brunnen'],
     ['Quelle', 'Archiv', 'quelle', 's2', 'Quelle: Archiv'],
-    ['Jahr', '2024', 'jahr', '2024', 'Jahr: 2024'],
+    ['Geändert', '2024', 'jahr', '2024', 'Geändert: 2024'],
   ] as const)('filters by %s from its dropdown and sends it to the API', async (pill, item, key, value, applied) => {
     const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
     page('/?q=holz');
     await screen.findByText('Brandschutzkonzept Kindergarten');
-    await screen.findByRole('button', { name: 'Jahr' }); // filter choices loaded: nothing changes under the click
+    await screen.findByRole('button', { name: 'Geändert' }); // filter choices loaded: nothing changes under the click
     await userEvent.click(await screen.findByRole('button', { name: pill }));
     await userEvent.click(await screen.findByRole('menuitem', { name: item }));
     expect(screen.getByTestId('where')).toHaveTextContent(`${key}=${value}`);
@@ -118,7 +119,7 @@ describe('search page', () => {
     page('/?q=Geländer&normen=aus');
     expect(await screen.findByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument();
     expect(screen.queryByText('SIA 358')).not.toBeInTheDocument();
-    await screen.findByRole('button', { name: 'Jahr' });
+    await screen.findByRole('button', { name: 'Geändert' });
     await userEvent.click(screen.getByRole('button', { name: 'Normen: Ohne Normen' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Nur Normen' }));
     expect(await screen.findByText('SIA 358')).toBeInTheDocument();

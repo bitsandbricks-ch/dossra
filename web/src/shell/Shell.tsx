@@ -1,16 +1,18 @@
 /**
- * The frame around every page, as in Vigildex: section rail on the left, top bar with a 3 px
- * Waldgrün strip and "where you are", the page on the dot grid, and the status bar with the index counts.
+ * The frame around every page (layout "Variante B", spec board "Tippen"): a full-width header with the 3 px Waldgrün
+ * strip, logo, "where you are", NAS status and account; below it the section rail and the content column, which
+ * starts with the search bar on every page; the status bar with the index counts at the bottom.
  */
 import { Menu } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
-import { CommandMenu, openCommandMenu } from './CommandMenu';
 import { LogoMark, Wordmark } from './Logo';
 import { SECTIONS, sectionFor } from './nav';
-import { StatusBar } from './StatusBar';
+import { SearchBar } from './SearchBar';
+import { StatusBar, useOverview } from './StatusBar';
+import type { Overview } from '../api';
 
 /** "Lea Muster" -> "LM"; falls back to the e-mail. */
 export function initials(name: string, email: string): string {
@@ -33,52 +35,64 @@ export function Shell({ children }: { children: ReactNode }) {
     </NavLink>
   );
 
+  const { data, failed } = useOverview();
+
   return (
     <div className="shell">
-      <nav className="rail" aria-label="Bereiche">
-        <Link to="/" className="rail-logo" aria-label="Dossra Start">
+      <header className="topbar">
+        <Link to="/" className="brand" aria-label="Dossra Start">
           <LogoMark />
-        </Link>
-        {sections.filter((s) => !s.bottom).map(railLink)}
-        <div className="rail-spacer" />
-        {sections.filter((s) => s.bottom).map(railLink)}
-      </nav>
-
-      <div className="main">
-        <header className="topbar">
-          <Link to="/" className="wordmark">
+          <span>
             <Wordmark />
-          </Link>
-          <div className="where">
-            <span className="label">{me.office}</span>
-            <span className="title">{section.title}</span>
-          </div>
-          <div className="topbar-spacer" />
-          <button type="button" className="kbd-button" onClick={openCommandMenu} aria-label="Schnellsuche öffnen">
-            Springen zu … <kbd>⌘K</kbd>
-          </button>
-          <Menu position="bottom-end" width={240}>
-            <Menu.Target>
-              <button type="button" className="user-button" aria-label={`Konto von ${me.name || me.email}`}>
-                {initials(me.name, me.email)}
-              </button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Label>
-                {me.name || me.email}
-                <br />
-                {me.email} · {me.role === 'admin' ? 'Administration' : 'Mitarbeitende'}
-              </Menu.Label>
-              <Menu.Item onClick={() => void signOut()}>Abmelden</Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </header>
+          </span>
+        </Link>
+        <div className="where">
+          <span className="label">{me.office}</span>
+          <span className="title">{section.title}</span>
+        </div>
+        <div className="topbar-spacer" />
+        <NasStatus data={data} failed={failed} />
+        <Menu position="bottom-end" width={240}>
+          <Menu.Target>
+            <button type="button" className="user-button" aria-label={`Konto von ${me.name || me.email}`}>
+              {initials(me.name, me.email)}
+            </button>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Label>
+              {me.name || me.email}
+              <br />
+              {me.email} · {me.role === 'admin' ? 'Administration' : 'Mitarbeitende'}
+            </Menu.Label>
+            <Menu.Item onClick={() => void signOut()}>Abmelden</Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+      </header>
 
-        <LicenceBanner />
-        <main className="page">{children}</main>
-        <StatusBar />
+      <div className="shell-body">
+        <nav className="rail" aria-label="Bereiche">
+          {sections.filter((s) => !s.bottom).map(railLink)}
+          <div className="rail-spacer" />
+          {sections.filter((s) => s.bottom).map(railLink)}
+        </nav>
+        <div className="main">
+          <SearchBar />
+          <LicenceBanner />
+          <main className="page">{children}</main>
+        </div>
       </div>
-      <CommandMenu />
+      <StatusBar data={data} failed={failed} />
     </div>
   );
+}
+
+/** "● NAS verbunden" in the header: green when every switched-on source was read without error. */
+export function NasStatus({ data, failed }: { data: Overview | null; failed: boolean }) {
+  if (failed) return <span className="nas-status bad">Server nicht erreichbar</span>;
+  if (!data) return null;
+  if (data.sources === 0) return <span className="nas-status off">Keine Datenquelle</span>;
+  if (data.source_problems > 0) {
+    return <span className="nas-status bad" title="Details unter System › Datenquellen">NAS gestört</span>;
+  }
+  return <span className="nas-status ok">NAS verbunden</span>;
 }
