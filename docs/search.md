@@ -53,7 +53,7 @@ Klein geschrieben sind «und», «oder», «nicht» normale Wörter. Mit Klammer
 - `"Geländerhöhe 1.00 m"` findet genau diese Wörter in dieser Reihenfolge, ohne andere Wortformen. `"Brüstung"`
   findet also nicht Brüstungen. Auch «…» und „…" gehen.
 - `Brüst*` steht für beliebig viele Buchstaben, `Gel?nder` für einen. `*` geht auch vorne: `*schutz`.
-  Platzhalter gelten für ganze Wörter ohne Wortformen.
+  Platzhalter gelten für ganze Wörter ohne Wortformen. `*` allein zeigt alle Dateien, die du sehen darfst; zusammen mit den Filtern (Projekt, Quelle, Jahr, Typ) z. B. alle PDFs einer Quelle. Normen erscheinen dabei nicht.
 - `Wort~` erlaubt Tippfehler: einen Buchstaben bei kurzen Wörtern, zwei ab 8 Buchstaben. `Wort~1` oder `Wort~2`
   legt es fest.
 

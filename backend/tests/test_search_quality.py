@@ -139,8 +139,7 @@ def test_wildcards(searcher):
     assert set(ids(searcher, "Brüst*")) == {"bruestung"}
     assert set(ids(searcher, "Bruest*")) == {"bruestung"}
     assert "gelaender" in ids(searcher, "Gel?nderh*")
-    r = searcher.search("*", groups=ALL)
-    assert r.error and r.hits == []  # too broad, but a message, not a crash
+    # "*" alone lists everything visible (Mike 2026-12-21): see test_star_alone_lists_every_visible_file.
 
 
 def test_fuzzy(searcher):
@@ -271,6 +270,24 @@ def test_project_scope(searcher):
     assert ids(searcher, "Fassade", project_numbers=[]) == []
     assert "protokoll" not in ids(searcher, "Fassade", hidden_projects=["2503"])
     assert set(ids(searcher, "Fassade", ext=["JPG"])) == {"foto"}
+
+
+def test_star_alone_lists_every_visible_file(searcher):
+    r = searcher.search("*", groups=["projekte"], limit=50)
+    assert r.error is None
+    got = {h.doc_id for h in r.hits}
+    assert {"gelaender", "foto", "alle"} <= got
+    assert not got & {"lohn", "niemand"}  # permissions still apply
+    assert set(ids(searcher, "*", year="2019")) == {"haeuser", "beton"}
+    assert "beton" not in ids(searcher, "* NICHT Offerte", year="2019")
+
+
+def test_star_alone_shows_no_norms(tmp_path):
+    index = SearchIndex(tmp_path)
+    index.replace_many({"n1": [IndexDoc(key="norm:n1", kind="norm", doc_id="n1", title="TEST 901 Holzbau", name="TEST 901",
+                                        path="2026", content="Holzbau", groups=["*"], mtime=datetime(2026, 1, 1, tzinfo=UTC),
+                                        ext="norm")]})
+    assert Searcher(index).search("*", groups=["projekte"]).norms == []
 
 
 def test_year_and_source_filters(searcher):

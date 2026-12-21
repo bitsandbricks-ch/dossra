@@ -329,8 +329,8 @@ class Builder:
         folded = "".join(c if c in "*?" else "".join(self.exact_tokens(c)) or "" for c in fold(text).lower())
         # ? is one letter; ä is stored as "ae", so it may also stand for two.
         rx = "".join(".*" if c == "*" else "(?:ae|oe|ue|ss|.)" if c == "?" else re.escape(c) for c in folded)
-        if not re.sub(r"[.*]", "", rx):
-            raise QueryError("Platzhalter allein sind zu breit")
+        if not folded.strip("*"):
+            return tantivy.Query.all_query()  # "*" alone: everything (still filtered by permissions and filters)
         return tantivy.Query.regex_query(self.schema, fld, rx)
 
     def _fuzzy(self, fld: str, text: str, distance: int) -> tantivy.Query:

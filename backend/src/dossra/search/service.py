@@ -155,7 +155,8 @@ class Searcher:
         page_ids = order[offset:offset + limit]
 
         norms: list[Hit] = []
-        if with_norms and offset == 0:
+        # "*" alone lists files (e.g. everything in one source); every norm would match too, which is just noise.
+        if with_norms and offset == 0 and q.strip().strip("*"):
             norm_q = tantivy.Query.boolean_query([
                 (tantivy.Occur.Must, text_query),
                 (tantivy.Occur.Must, self.index.visibility_filter(groups)),
