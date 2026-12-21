@@ -14,6 +14,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 | **Kanton Obwalden** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics) |
 | **Kanton Nidwalden** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics) |
 | **Kanton Zürich** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics), Denkmal und Archäologie |
+| **Kanton Aargau** | Grundstücke, eigene Auszüge vom Kanton, Denkmal (later), Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Gewässerraum, Planungszonen) |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
@@ -137,7 +138,7 @@ canton offers at <https://geodienste.ch/info/services.json> (fields `publication
 | OW | `kabow`, `BA-OW05` | [GIS Daten AG](https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf): commercial use needs written permission, no continuous automated extraction. Mike decided on 22.12.2026 to use the data; we ask per project or parcel only, never in bulk | all four |
 | NW | `kabnw`, `BA-NW05` | as OW | all four |
 | ZH | `kabzh`, `BP-ZH01` | "Freie Nutzung" on geodienste.ch; "open use" on opendata.swiss; [open geodata](https://www.zh.ch/de/politik-staat/opendata/offene-geodaten.html): free of charge, anyone may use it | all four |
-| AG | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht"; full terms still to be read | no Waldabstandslinien |
+| AG | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht" on geodienste.ch, "open use" on opendata.swiss for the heritage layers | no Waldabstandslinien |
 | GL | not on the portal | [OGD terms](https://geodienste.ch/pdfs/GL/planerischer_gewaesserschutz/portrayal/ktgl-ogd-geo-20260622.pdf): also commercial, cite the source | no Planungszonen |
 | ZG | `kabzg`, `BP-ZG10` | [Terms](https://zg.ch/de/planen-bauen/geoinformation/geoinformationen-nutzen/nutzungsbedingungen): also commercial, "Quelle: GIS Kanton Zug" | all four |
 | GR | `kabgr` has `AA-GR10`, but no entries in 60 days | "Freie Nutzung. Quellenangabe ist Pflicht"; full terms still to be read | no Gewässerraum |
@@ -156,6 +157,10 @@ service name is its version: when the canton publishes a new one, change `LU_INV
 
 The Zürich heritage check reads `https://maps.zh.ch/wfs/OGDZHWFS`: dataset 368 (protected monuments, as points) and 87
 (archaeological zones). The inventory areas (517) are left out: they carry only internal codes.
+
+Aargau has WMS layers for heritage (`https://wms.geo.ag.ch/public/ch_ag_geo_ka_denkmalschutzobj/wms` and
+`…/ch_ag_geo_ka_bauinventarobj/wms`). On 22.12.2026 the canton had switched the server off over the holidays, so
+`ag.denkmal` is still "later".
 
 A new canton starts with `_canton(...)` in `catalog.py`: it adds the parts every canton has (parcels, own exports,
 Umwelt), and `extra` takes the rest.
