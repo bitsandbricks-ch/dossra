@@ -11,10 +11,10 @@ from datetime import UTC, datetime
 
 import tantivy
 
-from .index import SearchIndex
+from .index import SearchIndex, fold
 from .query import Builder, Node, QueryError, Term, parse, positive_terms
 
-MAX_PAGE_HITS = 400  # page hits considered per search; grouped into documents
+MAX_PAGE_HITS = 1000  # page hits considered per search; grouped into documents
 
 
 @dataclass
@@ -50,23 +50,33 @@ def _first(doc: tantivy.Document, f: str, default=None):
     return default if v is None else v
 
 
+def _loose(word: str) -> str:
+    """Regex for a word in any spelling: ae matches ä, ss matches ß (the text keeps its own spelling)."""
+    rx = re.escape(fold(word).lower())
+    for plain, uml in (("ae", "ä"), ("oe", "ö"), ("ue", "ü"), ("ss", "ß")):
+        rx = rx.replace(plain, f"(?:{plain}|{uml})")
+    return rx
+
+
 def _fallback_snippet(text_: str, terms: list[Term], n: int = 220) -> str:
-    """When the highlighter has nothing (phrase or wildcard hits on the exact field), show text around the first
-    matching word."""
-    low = text_.lower()
+    """When the highlighter has nothing (phrase, wildcard, compound or spelling hits), show the text around the first
+    matching word and mark the matches."""
+    words = [w for t in terms for w in re.split(r"[\s*?~]+", t.text) if len(w) >= 2]
+    patterns = [re.compile(r"\w*" + _loose(w) + r"\w*", re.IGNORECASE) for w in words]  # whole words: compounds too
     pos = -1
-    for t in terms:
-        w = t.text.lower().replace("*", "").replace("?", "")
-        w = w.split()[0] if w.split() else w
-        if w and (pos := low.find(w)) >= 0:
+    for rx in patterns:
+        if m := rx.search(text_):
+            pos = m.start()
             break
     start = max(0, pos - n // 3) if pos >= 0 else 0
+    if start:  # start at a word boundary
+        space = text_.find(" ", start, start + 30)
+        start = space + 1 if space >= 0 else start
     frag = text_[start:start + n]
     out = html.escape(frag)
-    for t in terms:
-        for w in re.split(r"\s+", t.text.replace("*", "").replace("?", "")):
-            if len(w) >= 2:
-                out = re.sub(f"({re.escape(html.escape(w))})", r"<b>\1</b>", out, flags=re.IGNORECASE)
+    if patterns:
+        both = re.compile("|".join(f"(?:{rx.pattern})" for rx in patterns), re.IGNORECASE)
+        out = both.sub(lambda m: f"<b>{m.group(0)}</b>", out)
     return ("… " if start else "") + out + (" …" if start + n < len(text_) else "")
 
 
@@ -78,8 +88,8 @@ class Searcher:
     def _highlight_query(self, node: Node | None) -> tantivy.Query | None:
         subs = []
         for t in positive_terms(node):
-            if t.field and t.field not in ("titel", "title", "datei", "name", "ordner", "pfad"):
-                continue
+            if t.field and t.field not in ("inhalt", "text", "content"):
+                continue  # projekt:, typ:, titel: ... are not in the text
             toks = [x for x in self.index.stem.analyze(t.text.replace("*", "").replace("?", "")) if x]
             for tok in toks:
                 subs.append((tantivy.Occur.Should, tantivy.Query.term_query(self.index.schema, "content", tok)))
@@ -137,6 +147,7 @@ class Searcher:
         if with_norms and offset == 0:
             norm_q = tantivy.Query.boolean_query([
                 (tantivy.Occur.Must, text_query),
+                (tantivy.Occur.Must, self.index.visibility_filter(groups)),
                 (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "norm"))])
             for score, addr in searcher.search(norm_q, 4).hits:
                 d = searcher.doc(addr)
@@ -149,7 +160,7 @@ class Searcher:
         snippet = ""
         if snip is not None:
             s = snip.snippet_from_doc(d)
-            snippet = s.to_html() if s.fragment() else ""
+            snippet = s.to_html() if s.highlighted() else ""  # no marked word: use the fallback below
         if not snippet and content:
             snippet = _fallback_snippet(content, terms)
         mt = _first(d, "mtime")

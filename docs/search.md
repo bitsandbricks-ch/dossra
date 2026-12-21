@@ -1,0 +1,141 @@
+# Suchen in Dossra
+
+Dossra durchsucht die Dateien auf dem NAS und das Normenregister. Du siehst nur Dateien, die du auch auf dem NAS
+öffnen darfst. Jeder Treffer nennt Datei, Ordner und Seite. Findet Dossra nichts, steht dort «nicht gefunden».
+Dossra ist eine Recherchehilfe, keine Prüfung, ob etwas einer Norm entspricht.
+
+## Kurz und knapp
+
+| Du tippst | Dossra findet |
+| --- | --- |
+| `Treppe Geländer` | Dateien mit beiden Wörtern |
+| `Treppe ODER Rampe` | Dateien mit dem einen oder dem anderen Wort |
+| `Geländer NICHT Glas` oder `Geländer -Glas` | Dateien mit «Geländer», aber ohne «Glas» |
+| `"Geländerhöhe 1.00 m"` | genau diese Wörter in dieser Reihenfolge |
+| `Brüst*` | Brüstung, Brüstungen, Brüstungshöhe … |
+| `Gel?nder` | ein Buchstabe ist offen |
+| `Brandschuzkonzept~` | auch mit Tippfehler |
+| `(Holz ODER Beton) Decke` | Klammern fassen zusammen |
+| `projekt:2503 Protokoll` | nur im Projekt 2503 |
+| `typ:pdf`, `-typ:jpg` | nur PDF, keine Fotos |
+
+## Wörter
+
+Mehrere Wörter müssen alle vorkommen. Gross- und Kleinschreibung spielt keine Rolle.
+
+- **Wortformen**: `Haus` findet auch Häuser, `Brüstung` auch Brüstungen, `Fenster` auch Fenstern.
+- **Schreibweisen**: `Ausführung` und `Ausfuehrung` sind gleich, ebenso `Strasse` und `Straße`,
+  `Schöntal` und `Schoental`. So findest du auch Ordner wie `06_Ausfuehrung`.
+- **Zusammengesetzte Wörter**: `Geländer` findet auch Geländerhöhe und Glasgeländer, `Dämmung` auch
+  Wärmedämmung, `Konzept` auch Brandschutzkonzept. Diese Treffer stehen weiter unten als Treffer mit dem ganzen Wort.
+  Bei sehr kurzen Wörtern (unter 4 Buchstaben) sucht Dossra nicht in anderen Wörtern.
+- **Kleine Wörter** wie der, die, das, und, oder, für, mit werden ignoriert: `Protokoll der Bausitzung` sucht
+  Protokoll und Bausitzung. In Anführungszeichen zählen sie mit.
+
+Ein Wort im Dateinamen oder Titel zählt mehr als ein Wort im Text. Ein Wort im Ordnernamen zählt etwas mehr als im
+Text.
+
+## Verknüpfen
+
+Die Verknüpfungen schreibst du in Grossbuchstaben, deutsch oder englisch:
+
+| Deutsch | Englisch | Zeichen | Bedeutung |
+| --- | --- | --- | --- |
+| `UND` | `AND` | `+Wort` | beide (das ist auch ohne UND so) |
+| `ODER` | `OR` | `\|` | eines davon |
+| `NICHT` | `NOT` | `-Wort` | ohne |
+
+Klein geschrieben sind «und», «oder», «nicht» normale Wörter. Mit Klammern legst du fest, was zusammengehört:
+`(Holz ODER Beton) Decke NICHT Abbruch`.
+
+## Genaue Suche
+
+- `"Geländerhöhe 1.00 m"` findet genau diese Wörter in dieser Reihenfolge, ohne andere Wortformen. `"Brüstung"`
+  findet also nicht Brüstungen. Auch «…» und „…" gehen.
+- `Brüst*` steht für beliebig viele Buchstaben, `Gel?nder` für einen. `*` geht auch vorne: `*schutz`.
+  Platzhalter gelten für ganze Wörter ohne Wortformen.
+- `Wort~` erlaubt Tippfehler: einen Buchstaben bei kurzen Wörtern, zwei ab 8 Buchstaben. `Wort~1` oder `Wort~2`
+  legt es fest.
+
+## Felder
+
+Mit einem Feld suchst du nur an einer Stelle. Nach dem Doppelpunkt kommt kein Leerschlag.
+
+| Feld | Sucht in | Beispiel |
+| --- | --- | --- |
+| `projekt:` | Projektnummer oder Projektname | `projekt:2503`, `projekt:Schöntal` |
+| `titel:` | Titel der Datei | `titel:Protokoll` |
+| `datei:` | Dateiname | `datei:Brandschutzkonzept` |
+| `ordner:` | Ordnerpfad | `ordner:Ausführung`, `ordner:"07_Protokolle"` |
+| `inhalt:` | nur im Text, nicht im Namen | `inhalt:Fassade` |
+| `typ:` | Dateityp | `typ:pdf`, `typ:xlsx`, `typ:ifc` |
+| `jahr:` | Jahr der letzten Änderung | `jahr:2023`, `jahr:2020-2023` |
+
+Felder lassen sich kombinieren und verneinen: `projekt:2503 ordner:Protokolle -typ:pdf`.
+Mit Klammern gilt ein Feld für mehrere Wörter: `titel:(Protokoll ODER Notiz)`.
+Englische Namen gehen auch: `project:`, `title:`, `file:`, `folder:`, `text:`, `type:`, `year:`.
+
+## Beispiele aus dem Büroalltag
+
+| Frage | Suche |
+| --- | --- |
+| Wo steht etwas zur Absturzsicherung bei Treppen? | `Treppe (Geländer ODER Brüstung)` |
+| Welche Brandschutzkonzepte haben wir? | `datei:Brandschutzkonzept` |
+| Protokolle zum Projekt Schöntal mit Mängeln | `projekt:2503 Protokoll Mängel` |
+| Offerten Baumeister seit 2020 | `Offerte Baumeister jahr:2020-2026` |
+| Kostenvoranschläge als Excel | `Kostenvoranschlag typ:xlsx` |
+| Fassade, aber keine Fotos | `Fassade -typ:jpg -typ:png` |
+| Ein Wort, das ich nicht sicher schreiben kann | `Ausnützungsziffer~` |
+| Genau dieser Text | `"Hinterlüftete Fassade"` |
+
+## Wenn du nichts findest
+
+- Weniger Wörter eingeben: alle Wörter müssen vorkommen.
+- Anführungszeichen weglassen, dann zählen auch andere Wortformen.
+- `*` oder `~` anhängen.
+- Eingescannte Dokumente sind erst nach der Texterkennung (OCR) durchsuchbar. Das kann nach dem Einlesen etwas
+  dauern.
+- Dateien, die du auf dem NAS nicht öffnen darfst, findest du auch in Dossra nicht.
+
+---
+
+## For maintainers (English)
+
+Code: `backend/src/dossra/search/`. Tests: `backend/tests/test_search_quality.py` (small fixed corpus, fast) and
+`backend/tests/test_search_demo.py` (the demo share; generates it if `demo-data/out/` is missing).
+
+**Index** (`index.py`). One Tantivy document per page. Text fields exist twice:
+
+- `title`, `name`, `path`, `content` use the `de` analyzer: lowercase + Snowball German stemmer. The stemmer folds
+  umlauts and also maps ae/oe/ue (`Ausfuehrung` and `Ausführung` both become `ausfuhr`).
+- `*_exact` and `exact` (all four joined) use the `exact` analyzer on `fold(text)`: ä/ö/ü become ae/oe/ue in Python,
+  then lowercase + ASCII folding (ß -> ss, é -> e). Phrases, wildcards and fuzzy terms use these.
+
+All text is NFC-normalised first (`clean()`), because macOS writes file names in NFD, which the tokenizer would split
+inside the umlaut. Changing analyzers or fields means raising `SCHEMA_VERSION`: the index is then emptied on start
+and `SearchIndex.needs_rebuild` is true, so the server should run the `index.rebuild` job.
+
+**Query** (`query.py`). A small hand-written parser (tokenize -> AND/OR/NOT tree -> Tantivy query), so it never
+throws on half-typed input. A plain word becomes a disjunction-max of:
+
+1. term (or phrase, if the analyzer splits it like `1.00`) on each stemmed field, weights title 3, name 3,
+   path 1.5, content 1;
+2. the folded exact word (weight 0.8);
+3. compounds: regex `.*stem.*` on each stemmed field (weight 0.3 of the field), only for stems with 4+ letters.
+   `-ung` is cut first because the stemmer keeps it on short words only (Dämmung -> dammung, Wärmedämmung ->
+   warmedamm).
+
+Small words (`STOPWORDS`) are dropped from AND lists unless they are all there is. Unknown fields (`VKF:Fluchtweg`)
+are searched as two words. To add a field: add it to `FIELDS` in `query.py` (index field name) and, if it is new, to
+the schema in `index.py` (and raise `SCHEMA_VERSION`).
+
+**Search** (`service.py`). Every query is ANDed with the visibility filter (the searcher's NAS groups, or `*`), for
+files and norms alike. Up to `MAX_PAGE_HITS` pages are collected and grouped into documents, best page first.
+Snippets come from Tantivy's highlighter on `content`; when it marks nothing (phrase, wildcard, compound or spelling
+hits) `_fallback_snippet` finds the first match itself and marks whole words in either spelling.
+
+**Known limits.** Compound and leading-wildcard queries scan the term dictionary; fine for an office archive
+(the demo share answers in a few ms), watch it on very large shares. Document counts are exact up to
+`MAX_PAGE_HITS` matching pages. There is no dictionary-based decompounding: a word is found inside a compound only
+when its stem appears in it letter for letter (`Treppe` finds Treppenhaus; `Bad` does not find Badezimmer, the stem
+is too short). Fuzzy and wildcard terms do not use word forms.

@@ -8,6 +8,8 @@ Dossra contains or depends on the following third-party software, each under its
 - FastAPI, Starlette, Pydantic (MIT); SQLAlchemy (MIT); psycopg (LGPL-3.0, used as a library, unmodified)
 - OCRmyPDF (MPL-2.0), Tesseract OCR (Apache-2.0), Ghostscript (AGPL-3.0, called as a separate program, unmodified)
 - pypdf (BSD-3-Clause), python-docx, python-pptx (MIT), openpyxl (MIT)
+- Web UI: React, React Router, Mantine, Tabler Icons, Vite (MIT); @bitsandbricks/ui and @bitsandbricks/tokens (MIT);
+  Geist and Geist Mono fonts (SIL Open Font License 1.1, bundled via @fontsource)
 - PDF.js / pdfjs-dist (Apache-2.0, Mozilla) - the in-app PDF viewer, used unmodified
 - LibreOffice (MPL-2.0, called as a separate program, unmodified) - turns Word, Excel and PowerPoint files into a PDF preview
 - cryptography (Apache-2.0 / BSD), argon2-cffi (MIT), httpx (BSD-3-Clause), uvicorn (BSD-3-Clause)

@@ -26,3 +26,20 @@ def test_empty_groups_mean_nobody_and_star_means_everyone():
     assert may_see([], ["*"])
     assert may_see(["projekte"], ["leitung", "projekte"])
     assert not may_see(["projekte"], ["leitung"])
+
+
+def test_project_filter_ignores_umlaut_spelling():
+    from types import SimpleNamespace
+
+    from dossra.modules import projects
+
+    rows = [SimpleNamespace(number="2503", name="MFH Schöntal"), SimpleNamespace(number="2104", name="Musterhaus")]
+
+    class FakeSession:
+        def scalars(self, _q):
+            return rows
+
+    admin = SimpleNamespace(id=None, is_admin=True)
+    assert projects.resolve_numbers(FakeSession(), admin, "Schoental") == ["2503"]
+    assert projects.resolve_numbers(FakeSession(), admin, "schöntal") == ["2503"]
+    assert projects.resolve_numbers(FakeSession(), admin, "21") == ["2104"]
