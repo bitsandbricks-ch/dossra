@@ -7,6 +7,11 @@ import { fakeServer, renderAt, SAMPLE_NORM, type Call } from './testing';
 
 afterEach(() => vi.unstubAllGlobals());
 
+// pdf.js does not run in jsdom: the viewer only says which document it would show.
+vi.mock('../files/PdfViewer', () => ({
+  PdfViewer: ({ url }: { url: string }) => <div data-testid="pdf">{url}</div>,
+}));
+
 describe('helpers', () => {
   it('writes number and edition the Swiss way', () => {
     expect(normLabel({ code: 'SIA 181', edition: '2020' })).toBe('SIA 181:2020');
@@ -36,7 +41,7 @@ const LIST = {
 
 const DETAIL = {
   ...SAMPLE_NORM, id: 'n1', code: 'SIA 265', edition: '2021', title: 'Holzbau', pack_label: 'Bau CH', source: 'shop.sia.ch',
-  file_id: null, folder: null, upload_url: null, previous: 'SIA 265 2012', newer: null, alerts: [], note: null, watched: false,
+  file_id: null, folder: null, upload_url: null, document_url: null, previous: 'SIA 265 2012', newer: null, alerts: [], note: null, watched: false,
   cited: { count: 48, files: [{ id: 'f1', name: 'Statik Holzbau', file_name: 'statik.pdf', ext: 'pdf', where: 'Ziff. 3.1', page: 4 }] },
 };
 
@@ -271,6 +276,45 @@ describe('NormDetailPage', () => {
     expect(screen.getByText('Eigene Kopie des Büros, Lizenz des Büros.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Statik Holzbau' })).toHaveAttribute('href', '/dateien/f1?q=%22SIA+358%22&seite=4');
     expect(screen.getByText(/Volltext im Index\./)).toBeInTheDocument();
+  });
+
+  it('shows the document and the text page by page inline', async () => {
+    const calls = fakeServer({
+      'GET /api/norms/n1': { ...detail, status: 'gültig', replaced_by_id: null },
+      'GET /api/grundlagen/n1': {
+        ...DETAIL, id: 'n1', code: 'VKF-BSR 16-15', text: 'index', text_indexed: true, text_status: 'geladen',
+        text_pages: 3, document_url: '/api/grundlagen/n1/dokument',
+      },
+      'GET /api/grundlagen/n1/seiten': (call: Call) => {
+        const from = Number(new URL(call.url, 'http://x').searchParams.get('von'));
+        return from === 1
+          ? { total: 21, hidden: 1, edition: '2015', pages: Array.from({ length: 20 }, (_, i) => ({ no: i + 1, label: `S. ${i + 1}`, text: `Seite ${i + 1}`, file_id: i === 0 ? 'f9' : null })) }
+          : { total: 21, hidden: 1, edition: '2015', pages: [{ no: 21, label: 'S. 21', text: 'Fluchtweglänge 35 m', file_id: null }] };
+      },
+      'GET /api/alerts': [],
+      'GET /api/watches': [],
+    });
+    renderAt('/normen/n1', '/normen/:id', <NormDetailPage />);
+    expect(await screen.findByTestId('pdf')).toHaveTextContent('/api/grundlagen/n1/dokument');
+    fireEvent.click(screen.getByRole('tab', { name: 'Text' }));
+    expect(await screen.findByText('Seite 20')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'S. 1' })).toHaveAttribute('href', '/dateien/f9');
+    expect(screen.getByText(/1 Seiten aus Dateien, die du nicht öffnen darfst/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere Seiten (1)' }));
+    expect(await screen.findByText('Fluchtweglänge 35 m')).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes('von=21'))).toBe(true);
+  });
+
+  it('shows a linked NAS file through the file preview', async () => {
+    fakeServer({
+      'GET /api/norms/n1': { ...detail, status: 'gültig', replaced_by_id: null },
+      'GET /api/grundlagen/n1': { ...DETAIL, id: 'n1', text: 'volltext', file_id: 'f9', document_url: null },
+      'GET /api/alerts': [],
+      'GET /api/watches': [],
+    });
+    renderAt('/normen/n1', '/normen/:id', <NormDetailPage />);
+    expect(await screen.findByTestId('pdf')).toHaveTextContent('/api/files/f9/preview');
+    expect(screen.queryByRole('tab', { name: 'Text' })).not.toBeInTheDocument();
   });
 
   it('renders an entry whose lists are missing', async () => {

@@ -189,6 +189,8 @@ export interface GrundlageDetail extends Norm {
   folder: { path: string; source_id: string; files: number } | null;
   /** Where to open the uploaded copy. */
   upload_url: string | null;
+  /** The PDF to show inline: the uploaded copy, or the kept copy of the public link while the text is indexed. */
+  document_url: string | null;
   /** NAS files the indexed text was read from (linked file or folder), only those you may see. */
   text_files: { id: string; name: string; path: string; pages: number }[];
   previous: string | null;
@@ -213,6 +215,15 @@ export const getGrundlage = (id: string) => get<GrundlageDetail>(`/api/grundlage
 export const getGrundlagenSettings = () => get<{ paid_full_text: boolean }>('/api/grundlagen-einstellungen');
 export const saveGrundlagenSettings = (body: { paid_full_text: boolean }) =>
   put<{ paid_full_text: boolean }>('/api/grundlagen-einstellungen', body);
+/** The full text Dossra holds, page by page (pages from NAS files only if you may see them). */
+export interface EntryPages {
+  total: number;
+  hidden: number;
+  edition: string;
+  pages: { no: number; label: string; text: string; file_id: string | null }[];
+}
+export const entryPages = (id: string, von = 1, anzahl = 20) =>
+  get<EntryPages>(`/api/grundlagen/${encodeURIComponent(id)}/seiten`, { von, anzahl });
 export const watchEntry = (body: { name: string; url: string; norm_id: string }) => post<{ id: string }>('/api/watches', body);
 
 /** "SIA 358" + "2010" -> "SIA 358:2010" (brand guide). */
