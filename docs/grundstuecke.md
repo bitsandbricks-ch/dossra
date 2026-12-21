@@ -12,7 +12,7 @@ web in `web/src/pages/parcels/`.
 - Filters (pills under the search field, values in the address): `kanton=ZG,SZ`, `gemeinde=Oberägeri`,
   `zone=W2,W3`, `flaeche=800-2000`, `baujahr=1950-1980` (any building on the parcel), `projekt=mit|ohne`
   ("Mit Projekt von uns": a visible project with the same E-GRID; member-only projects stay hidden).
-- List or map (swisstopo grey map tiles), "Als Excel" (same filters, sheet "Quellen" with the sources).
+- List or map, "Als Excel" (same filters, sheet "Quellen" with the sources).
 - Right column: summary (zone, area, main building, ÖREB, our project), **Alle Daten** opens the project's
   Grundstück tab (`/projekte/<id>/grundstueck`, Idee 15; disabled without a project), **Neues Projekt hier** (admins)
   opens the project form pre-filled (`/projekte/neu?adresse=&gemeinde=&kanton=&egrid=`).
@@ -38,7 +38,8 @@ web in `web/src/pages/parcels/`.
 | Zone, noise level, official area, other restrictions | The canton's ÖREB cadastre (found via `ch.swisstopo-vd.stand-oerebkataster`) | Public by law; ZG: free incl. commercial use, cite "GIS Kanton Zug" ([terms](https://zg.ch/de/planen-bauen/geoinformation/geoinformationen-nutzen/nutzungsbedingungen)). |
 | Fallback zone name | `ch.are.bauzonen` (harmonised building zones) | geo.admin.ch terms. |
 | Owner | **not fetched**: link to ZugMap (ZG, free, non-binding) or the SZ land register office | Binding owner lists cost a fee at the land register (Art. 970 ZGB). |
-| Map tiles | `wmts.geo.admin.ch` pixelkarte-grau | geo.admin.ch terms, "© swisstopo". |
+| Map background "geo.admin.ch" (default) | `wmts.geo.admin.ch` pixelkarte-grau + parcel boundaries `ch.kantone.cadastralwebmap-farbe` from zoom 15 | geo.admin.ch terms, "© swisstopo". |
+| Map background "OpenStreetMap" (`karte=osm`) | `tile.openstreetmap.org` | [Tile usage policy](https://operations.osmfoundation.org/policies/tiles/): attribution "© OpenStreetMap-Mitwirkende", only visible tiles, no prefetching, best effort. Fine for an office; if it is ever blocked, switch back to geo.admin.ch. |
 
 The HTTP calls are in `backend/src/dossra/geo/` (shared with the Grundstück tab). A parcel is cached in the tables
 `parcel` and `parcel_building`; a search that finds nothing in the register looks the one parcel up online and stores

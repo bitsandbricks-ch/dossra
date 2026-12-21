@@ -2,7 +2,7 @@
  * Calls for the Grundstücke pages (/api/grundstuecke*), and the filters as they live in the address:
  *
  *   /grundstuecke?q=Lindenstrasse&kanton=ZG,SZ&gemeinde=Oberägeri&zone=W2,W3&flaeche=800-2000&baujahr=1950-1980
- *                 &projekt=mit|ohne&sel=<parcel id>&ansicht=karte
+ *                 &projekt=mit|ohne&sel=<parcel id>&ansicht=karte&karte=osm (map background; default geo.admin.ch)
  *
  * Public data only. The server never sends owner names: the Grundbuch card links to the canton's own lookup.
  */

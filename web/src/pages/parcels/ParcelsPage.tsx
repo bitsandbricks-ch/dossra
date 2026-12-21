@@ -31,7 +31,7 @@ export function ParcelsPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const filters = readParcelFilters(params);
-  const key = params.toString().replace(/(^|&)(sel|ansicht)=[^&]*/g, '');
+  const key = params.toString().replace(/(^|&)(sel|ansicht|karte)=[^&]*/g, '');
   const view = params.get('ansicht') === 'karte' ? 'karte' : 'liste';
   const [limit, setLimit] = useState(PAGE);
   const [data, setData] = useState<ParcelSearch | null>(null);
@@ -102,7 +102,9 @@ export function ParcelsPage() {
           )}
           {items.length > 0 && view === 'karte' && (
             <Suspense fallback={<div className="parcel-map" />}>
-              <ParcelMap items={items} selected={selectedId} onSelect={(id) => set('sel', id)} />
+              <ParcelMap items={items} selected={selectedId} onSelect={(id) => set('sel', id)}
+                basemap={params.get('karte') === 'osm' ? 'osm' : 'geoadmin'}
+                onBasemap={(b) => set('karte', b === 'osm' ? 'osm' : null)} />
             </Suspense>
           )}
           {data && items.length < data.total && (

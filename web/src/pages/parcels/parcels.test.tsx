@@ -144,3 +144,14 @@ describe('formatting', () => {
     expect(rangeLabel('-1949', '')).toBe('bis 1949');
   });
 });
+
+describe('map', () => {
+  it('offers geo.admin.ch (default) and OpenStreetMap as background', async () => {
+    show('/grundstuecke?ansicht=karte');
+    const group = await screen.findByRole('group', { name: 'Hintergrundkarte' });
+    expect(within(group).getByRole('button', { name: 'geo.admin.ch' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(group).getByRole('button', { name: 'OpenStreetMap' }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toContain('karte=osm'));
+    expect(within(group).getByRole('button', { name: 'OpenStreetMap' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});

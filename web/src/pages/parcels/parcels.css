@@ -52,7 +52,9 @@
 .parcel-table .none { color: #a1a1aa; }
 .parcel-table .pnr { font-size: 14px; text-decoration: none; }
 .zone-pill { font-size: 12px; padding: 1px 9px; border-radius: 999px; background: #e8edf4; color: var(--d-planblau); font-weight: 500; white-space: nowrap; }
+.parcel-map-wrap { position: relative; }
 .parcel-map { height: 520px; background: #ececef; }
+.parcel-basemap { position: absolute; top: 10px; right: 10px; z-index: 500; }
 
 /* Side cards */
 .parcel-card { padding: 14px 16px; }
