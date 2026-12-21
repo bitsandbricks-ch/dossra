@@ -17,7 +17,7 @@ from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
 from ..extract import SUPPORTED
-from ..modules import exclusions, features
+from ..modules import exclusions, features, site
 from ..modules import projects as proj
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
@@ -52,7 +52,8 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         if pr is None:
             raise HTTPException(404, "Projekt nicht gefunden.")
         numbers, scope = [pr.number.lower()], {"id": str(pr.id), "number": pr.number, "name": pr.name}
-    searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t))
+    searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t),
+                        lambda f, v: site.resolve_field(s, p, f, v))
     rules = exclusions.rules(s) if ausschluss == "an" else []
 
     def run(off: int, lim: int):

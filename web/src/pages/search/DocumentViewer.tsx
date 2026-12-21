@@ -8,8 +8,18 @@ import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentPageText, type SearchHit } from '../../api';
 import { formatBytes, formatDate, markWords, queryWords } from '../../format';
-import { fileHref } from '../files/api';
+import { fileHref, previewUrl } from '../files/api';
 import { Parts } from './Parts';
+
+/** Endings the browser shows itself (as on the file page, backend modules/files.py IMAGE_EXTS and VIDEO_MIME). */
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+const VIDEO_EXT = ['mp4', 'm4v', 'mov', 'webm'];
+
+/** "image" or "video" when the side panel shows the file itself instead of its text. */
+export function mediaKind(ext: string): 'image' | 'video' | null {
+  const e = ext.toLowerCase();
+  return IMAGE_EXT.includes(e) ? 'image' : VIDEO_EXT.includes(e) ? 'video' : null;
+}
 
 /** The page number to show first: the best match's page, else the first page. */
 export function startPage(info: DocumentInfo, hit: SearchHit | null): number | null {
@@ -46,7 +56,9 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
     };
   }, [id]);
 
-  const current = info ? (page ?? startPage(info, hit)) : null;
+  const media = info ? mediaKind(info.ext) : null;
+  // Images and videos show themselves, not their text (EXIF, OCR): no page to load.
+  const current = info && !media ? (page ?? startPage(info, hit)) : null;
 
   useEffect(() => {
     if (current === null) return;
@@ -66,7 +78,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
   const [said, setSaid] = useState('');
   const labelOf = (p: { no: number; label: string | null }) => p.label ?? String(p.no);
   // The page pills: pages with matches; without any (a file found by name), all pages up to a dozen.
-  const pills = info
+  const pills = info && !media
     ? (hitLabels.length ? info.pages.filter((p) => hitLabels.includes(labelOf(p))) : info.pages.slice(0, 12))
     : [];
   const at = pills.findIndex((p) => p.no === current);
@@ -80,7 +92,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
           {info && (
             <div className="panel-meta">
               {info.ext.toUpperCase()}
-              {info.pages.length > 0 && ` · ${info.pages.length} ${info.pages.length === 1 ? 'Seite' : 'Seiten'}`}
+              {!media && info.pages.length > 0 && ` · ${info.pages.length} ${info.pages.length === 1 ? 'Seite' : 'Seiten'}`}
               {` · geändert ${formatDate(info.modified)} · ${formatBytes(info.size)}`}
             </div>
           )}
@@ -100,7 +112,18 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
               <b>{info.status === 'error' ? 'Nicht lesbar:' : 'Noch nicht gelesen.'}</b> {info.note ?? ''}
             </div>
           )}
-          {info.pages.length > 0 && (
+          {media && (
+            <div className="panel-stage media">
+              {media === 'image' ? (
+                <img src={previewUrl(info.id)} alt={info.title || info.name} className="panel-media" />
+              ) : (
+                // Office videos have no subtitles, so no <track>.
+                <video src={previewUrl(info.id)} controls preload="metadata" playsInline aria-label={info.title || info.name}
+                  className="panel-media" />
+              )}
+            </div>
+          )}
+          {!media && info.pages.length > 0 && (
             <div className="panel-stage">
               <div className="panel-page" aria-live="polite">
                 {text === null ? (

@@ -128,10 +128,8 @@ def test_space_by_type_formats_and_years(env):
     assert first["older"] is True and first["files"] >= 1  # the 1998 scan counts in the first bar
 
 
-def test_biggest_folders_and_facts(env):
+def test_facts(env):
     d = env["as"]("admin").get("/api/admin/overview").json()
-    assert d["folders"][0] == {"source": "Archiv-NAS", "path": "Videos", "files": 1, "bytes": 100 * MB}
-    assert d["folders"][1]["path"] == "Fotos/2024" and d["folders"][1]["source"] == "NAS"
     f = d["facts"]
     assert f["oldest"]["name"] == "scan_1998.tif"
     assert (f["photos"], f["photos_located"]) == (4, 1)
@@ -145,9 +143,33 @@ def test_biggest_folders_and_facts(env):
 def test_source_filter(env):
     d = env["as"]("admin").get(f"/api/admin/overview?quelle={env['nas']}").json()
     assert d["totals"]["files"] == 8 and d["totals"]["sources"] == 1
-    assert d["folders"][0]["source"] is None  # one source: the path says enough
     assert len(d["sources"]) == 2  # the menu still lists every source
 
 
 def test_members_get_no_overview(env):
     assert env["as"]("mit").get("/api/admin/overview").status_code == 403
+
+
+def test_tree_starts_with_the_sources_then_folders_and_biggest_files(env):
+    c = env["as"]("admin")
+    top = c.get("/api/admin/overview/tree").json()
+    assert [(f["name"], f["bytes"]) for f in top["folders"]] == [("Archiv-NAS", 100 * MB), ("NAS", 27 * MB + 100)]
+    nas = str(env["nas"])
+    root = c.get(f"/api/admin/overview/tree?quelle={nas}").json()
+    assert [(f["name"], f["files"]) for f in root["folders"]] == [("Fotos", 3), ("Projekte", 3), ("Archiv", 1)]
+    assert root["folders"][0]["path"] == "Fotos"
+    assert [f["name"] for f in root["files_list"]] == ["readme.txt"]  # files right at the root
+    assert root["files"] == 8 and root["more_files"] == 0
+    sub = c.get(f"/api/admin/overview/tree?quelle={nas}&pfad=Projekte/2401_Muster").json()
+    assert [f["path"] for f in sub["folders"]] == ["Projekte/2401_Muster/Plaene"]
+    assert [f["name"] for f in sub["files_list"]] == ["modell.ifc", "bericht.docx"]
+
+
+def test_tree_hides_files_the_nas_groups_do_not_allow(env):
+    nas = str(env["nas"])
+
+    def names(who: str) -> list[str]:
+        return [f["name"] for f in env["as"](who).get(f"/api/admin/overview/tree?quelle={nas}").json()["folders"]]
+
+    assert "_Leitung" not in names("admin")
+    assert names("chef")[0] == "_Leitung"

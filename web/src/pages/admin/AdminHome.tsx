@@ -1,7 +1,7 @@
 /**
  * /admin (System › Übersicht): "Was liegt auf meinem NAS?" (board "Idee 13"). Totals, space by type (or file
- * count), top formats, data per year, the biggest folders and a few facts, all from the index; Dossra doesn't ask
- * the NAS. Only files the viewer's NAS groups allow are counted. The source menu lives in the address (?quelle=).
+ * count), top formats, data per year, a few facts, and the biggest folders and files as a tree; all from the index,
+ * Dossra doesn't ask the NAS. Only files the viewer's NAS groups allow are counted. The source menu lives in the address (?quelle=).
  *
  * A click on a type, format or year opens the search for exactly those files (typ:, jahr:).
  */
@@ -9,7 +9,7 @@ import { Menu, Modal } from '@mantine/core';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { formatNumber } from '../../format';
-import { nasOverview, rebuildIndex, systemStatus, type NasOverview, type OverviewKind } from './api';
+import { nasOverview, overviewTree, rebuildIndex, systemStatus, type NasOverview, type OverviewKind, type TreeLevel } from './api';
 import { AdminTabs, ErrorBox, Loading, useLoad } from './common';
 
 const TB = 1024 ** 4;
@@ -72,10 +72,10 @@ export function AdminHome() {
               <Formats data={d} />
             </div>
             <div className="ov-col">
-              <Folders data={d} />
               <Facts data={d} />
             </div>
           </div>
+          <Tree source={source} />
           <Rebuild />
         </div>
       )}
@@ -232,19 +232,102 @@ function Row({ icon, label, value, to }: { icon: string; label: string; value: s
   );
 }
 
-function Folders({ data }: { data: NasOverview }) {
+/**
+ * "Grösste Ordner und Dateien": a full-width tree. Each level lists its subfolders and its biggest files, largest
+ * first; a folder opens in place (loaded when opened). Bars and shares are of everything shown (the top level), so
+ * a subfolder's bar is never longer than its folder's.
+ */
+function Tree({ source }: { source: string | null }) {
+  const root = useLoad(() => overviewTree(source), [source]);
   return (
-    <section className="ov-card ov-list">
-      <b className="ov-title">Grösste Ordner</b>
-      {data.folders.map((f) => (
-        <div key={`${f.source}/${f.path}`} className="ov-row" title={`${formatNumber(f.files)} Dateien`}>
-          <span className="ov-icon" aria-hidden>▤</span>
-          <span className="ov-row-label">{f.path || '(oberste Ebene)'}{f.source && <span className="ov-muted"> · {f.source}</span>}</span>
-          <span className="ov-row-value mono">{formatSize(f.bytes)}</span>
-        </div>
-      ))}
-      {data.folders.length === 0 && <div className="ov-empty">Noch keine Dateien im Index.</div>}
+    <section className="ov-card ov-tree" aria-label="Grösste Ordner und Dateien">
+      <div className="ov-tree-head">
+        <b className="ov-title">Grösste Ordner und Dateien</b>
+        <span className="ov-muted">grösste zuerst, Ordner zum Öffnen anklicken</span>
+      </div>
+      <table className="ov-tree-table">
+        <thead>
+          <tr><th>Name</th><th className="ov-tree-barcol">Anteil am Ganzen</th><th>Grösse</th><th>Dateien</th></tr>
+        </thead>
+        <tbody>
+          {root.error && <tr><td colSpan={4} className="ov-empty">{root.error}</td></tr>}
+          {!root.data && !root.error && <tr><td colSpan={4}><Loading /></td></tr>}
+          {root.data && <TreeRows level={root.data} depth={0} total={Math.max(1, root.data.bytes)} />}
+        </tbody>
+      </table>
     </section>
+  );
+}
+
+function TreeRows({ level, depth, total }: { level: TreeLevel; depth: number; total: number }) {
+  if (level.folders.length === 0 && level.files_list.length === 0) {
+    return <tr><td colSpan={4} className="ov-empty" style={{ paddingLeft: 12 + depth * 22 }}>Leer.</td></tr>;
+  }
+  return (
+    <>
+      {level.folders.map((f) => <FolderRow key={`${f.source}|${f.path}|${f.name}`} folder={f} total={total} depth={depth} />)}
+      {level.files_list.map((f) => (
+        <tr key={f.id} className="ov-tree-file">
+          <td style={{ paddingLeft: 12 + depth * 22 }}>
+            <span className="ov-tree-caret" aria-hidden />
+            <span className="ext">{f.ext || '–'}</span>
+            <Link to={`/dateien/${f.id}`} className="ov-tree-name">{f.name}</Link>
+          </td>
+          <td className="ov-tree-barcol"><ShareBar share={f.bytes / total} /></td>
+          <td className="mono">{formatSize(f.bytes)}</td>
+          <td className="mono ov-tree-faint">1</td>
+        </tr>
+      ))}
+      {level.more_files > 0 && (
+        <tr className="ov-tree-more">
+          <td style={{ paddingLeft: 12 + depth * 22 + 26 }}>
+            {formatNumber(level.more_files)} weitere {level.more_files === 1 ? 'Datei' : 'Dateien'}
+          </td>
+          <td className="ov-tree-barcol"><ShareBar share={level.more_bytes / total} /></td>
+          <td className="mono">{formatSize(level.more_bytes)}</td>
+          <td className="mono ov-tree-faint">{formatNumber(level.more_files)}</td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function FolderRow({ folder: f, total, depth }: { folder: TreeLevel['folders'][number]; total: number; depth: number }) {
+  const [open, setOpen] = useState(false);
+  const [level, setLevel] = useState<TreeLevel | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  function toggle() {
+    if (!open && !level) overviewTree(f.source, f.path).then(setLevel, (e: Error) => setError(e.message));
+    setOpen(!open);
+  }
+  return (
+    <>
+      <tr className="ov-tree-folder">
+        <td style={{ paddingLeft: 12 + depth * 22 }}>
+          <button type="button" className="ov-tree-toggle" aria-expanded={open} onClick={toggle}>
+            <span className="ov-tree-caret" aria-hidden>{open ? '▾' : '▸'}</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
+              strokeLinejoin="round" aria-hidden><path d="M3 7h6l2 2h10v10H3z" /></svg>
+            <span className="ov-tree-name">{f.name || '(oberste Ebene)'}</span>
+          </button>
+        </td>
+        <td className="ov-tree-barcol"><ShareBar share={f.bytes / total} /></td>
+        <td className="mono">{formatSize(f.bytes)}</td>
+        <td className="mono ov-tree-faint">{formatNumber(f.files)}</td>
+      </tr>
+      {open && error && <tr><td colSpan={4} className="ov-empty" style={{ paddingLeft: 12 + (depth + 1) * 22 }}>{error}</td></tr>}
+      {open && !level && !error && <tr><td colSpan={4} style={{ paddingLeft: 12 + (depth + 1) * 22 }}><Loading /></td></tr>}
+      {open && level && <TreeRows level={level} depth={depth + 1} total={total} />}
+    </>
+  );
+}
+
+function ShareBar({ share }: { share: number }) {
+  return (
+    <span className="ov-tree-share">
+      <span className="ov-track"><span className="ov-bar" style={{ width: `${Math.min(100, share * 100)}%` }} /></span>
+      <span className="mono">{formatPercent(share)}</span>
+    </span>
   );
 }
 
