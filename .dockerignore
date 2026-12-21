@@ -1,0 +1,16 @@
+# Keep the build context small: only backend/ and web/ go into the image.
+.git
+.github
+**/__pycache__
+**/*.pyc
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+**/node_modules
+web/dist
+demo-data
+docs
+*.zip
+.env
+.env.*
+secret.key

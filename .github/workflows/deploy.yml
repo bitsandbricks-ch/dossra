@@ -1,0 +1,97 @@
+# Deploys Dossra to Mike's Docker host after a new image is published, through a self-hosted runner on the
+# automation host (the Docker host is on the home network, so GitHub's own runners cannot reach it).
+#
+# Off until the repository variable DEPLOY_ENABLED is "true". Setup: docs/install.md, "Automatic deploy".
+#   vars.DEPLOY_RUNNER_LABEL   runner label on the automation host, e.g. automation
+#   vars.DEPLOY_DOCKER_HOST    e.g. ssh://deploy@docker.local.reyki.net (empty: the runner's own Docker)
+#   vars.DEPLOY_URL            e.g. https://dossra.local.reyki.net
+#   secrets.DEPLOY_SSH_KEY     private key for DEPLOY_DOCKER_HOST (only for ssh://)
+#   secrets.DEPLOY_KNOWN_HOSTS ssh-keyscan line(s) of the Docker host (only for ssh://)
+#   secrets.DOSSRA_ENV         the whole production .env (passwords, COMPOSE_FILE, DOSSRA_HOST, ...)
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [Image]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag to deploy (latest or sha-1a2b3c4)"
+        default: latest
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: [self-hosted, "${{ vars.DEPLOY_RUNNER_LABEL }}"]
+    environment: production
+    env:
+      COMPOSE_PROJECT_NAME: dossra
+      DOCKER_HOST: ${{ vars.DEPLOY_DOCKER_HOST }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: SSH key for the Docker host
+        if: startsWith(vars.DEPLOY_DOCKER_HOST, 'ssh://')
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/dossra_deploy && chmod 600 ~/.ssh/dossra_deploy
+          grep -qxF "$KNOWN" ~/.ssh/known_hosts 2>/dev/null || printf '%s\n' "$KNOWN" >> ~/.ssh/known_hosts
+          host="${DOCKER_HOST#ssh://}"; host="${host#*@}"; host="${host%%:*}"
+          # The runner stays on the automation host, so add the host entry only once.
+          grep -qx "Host $host" ~/.ssh/config 2>/dev/null ||
+            printf 'Host %s\n  IdentityFile ~/.ssh/dossra_deploy\n  IdentitiesOnly yes\n' "$host" >> ~/.ssh/config
+      - name: Production settings
+        env:
+          DOSSRA_ENV: ${{ secrets.DOSSRA_ENV }}
+          VERSION: ${{ inputs.version }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          umask 077
+          printf '%s\n' "$DOSSRA_ENV" > .env
+          # Pin the exact image this run built, so a later push cannot slip in between.
+          if [ -n "$HEAD_SHA" ]; then VERSION="sha-${HEAD_SHA::7}"; fi
+          echo "DOSSRA_VERSION=${VERSION:-latest}" >> .env
+      - name: Pull and start
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker compose pull
+          docker compose up -d --remove-orphans
+      - name: Wait until healthy
+        env:
+          URL: ${{ vars.DEPLOY_URL }}
+        run: |
+          for i in $(seq 1 60); do
+            state=$(docker compose ps --format '{{.Health}}' dossra)
+            if [ "$state" = "healthy" ]; then
+              echo "dossra is healthy"
+              if [ -n "$URL" ]; then curl -fsS "$URL/api/health"; echo; fi
+              exit 0
+            fi
+            sleep 5
+          done
+          docker compose logs --tail 200 dossra
+          exit 1
+      - name: Clean up
+        if: always()
+        run: |
+          rm -f .env ~/.ssh/dossra_deploy
+          docker logout ghcr.io || true
