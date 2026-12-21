@@ -170,9 +170,9 @@ self-started trial on the server, because a database reset would restart it.
 
 - **The public repo:** module code must move out of `bitsandbricks-ch/dossra` into the private repo. What already
   sits in the public git history stays public; only new module work is protected.
-- **Which code is which module** needs a decision before moving anything. Today `projects`, `norms`, IFC/DXF
-  extraction and `standort` (Grundstücke) look like Architektur, but the mock also lists Projekte under Ingenieur.
-  Likely answer: Projekte stays in Basis, and modules add to it.
+- **Projekte stays in Basis** (Mike, 2026-12-21). Every module builds on the project pages and adds its own fields
+  and pages; no module depends on another. Norms, IFC/DXF plans and 3D, and `standort` (Grundstücke) are the first
+  candidates for Architektur.
 - The pilot office gets a version 2 key with Architektur, so it sees no change.
 - Development: a developer install loads modules from a local checkout (`DOSSRA_ENV=development` and an editable
   install), without catalog or download. Tests for the gate run in the core with a small fake module.
@@ -196,7 +196,8 @@ self-started trial on the server, because a database reset would restart it.
 - **Registry:** GHCR private packages need a GitHub token per office. Options: a small download service that checks
   the licence's download token and hands out short-lived links, or upload/inbox only for the first offices.
   Recommendation: upload/inbox first; decide the registry when there is a second office.
-- **Module split:** which current features belong to Basis and which to Architektur (see Consequences).
+- **Module split:** the exact line between Basis and Architektur for norms (the register is "Grundpaket Schweiz" in
+  Basis, the subscription is an add-on) is decided when the code moves. Projekte is settled: Basis.
 
 ## Alternatives not taken
 
