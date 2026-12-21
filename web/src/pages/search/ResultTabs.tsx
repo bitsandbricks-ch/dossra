@@ -24,7 +24,7 @@ export function ResultTabs({ filters, counts, data, ai, onAi, onChange }: {
   const { areas, labels } = useFeatures();
   // Older addresses: normen=nur, and several kinds at once (art=dateien,normen) mark each of them.
   const chosen = filters.art ?? (filters.normen === 'nur' ? ['normen'] : []);
-  const kinds = ART_KINDS.filter((k) => (k.key !== 'normen' || areas.norms) && (k.key !== 'projekte' || (areas.projects && !filters.projekt))
+  const kinds = ART_KINDS.filter((k) => (k.key !== 'normen' || areas.norms) && (k.key !== 'projekte' || (areas.projects && filters.projekt.length === 0))
     && (chosen.includes(k.key) || counts[k.key] > 0));
   const tab = (key: string, label: string, on: boolean, changes: Record<string, string | null>, count?: number) => (
     <button key={key} type="button" className={on ? 'on' : undefined} aria-current={on ? 'page' : undefined}

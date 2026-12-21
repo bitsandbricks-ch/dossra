@@ -102,10 +102,15 @@ when a filter is applied; "Filter zurücksetzen" clears them all.
 | Pill | Address | Sent to `/api/search` as | Choices from |
 | --- | --- | --- | --- |
 | Art (with results: the tabs above them, `ResultTabs.tsx`, one kind each) | `art=dateien,normen,3d,bilder,projekte,plaene` (all ticked = no `art`) | `typ` = the endings of the ticked file kinds, together with Dateityp; Normen and Projekte only show or hide those cards | fixed list (`ART_KINDS`) and the public data parts that are on (`kinds`); the tabs take their counts from `ext_counts`, the norms and `projects` of the answer |
-| Projekt | `projekt=<id>` | `projekt` | `/api/search/options` (`projects`, active first; search box from 9 projects) |
-| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | fixed list; with a type on, norm rows and project cards are hidden (they are not files of that type) |
-| Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` (`sources`); hidden with only one source |
+| Projekt | `projekt=<id>,<id>` | `projekt` (repeated) | `choices.projects` of the answer; before a search `/api/search/options` (search box from 9 projects) |
+| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | `TYPE_FILTERS` with an ending in `choices.ext` of the answer; before a search all; with a type on, norm rows and project cards are hidden (they are not files of that type) |
+| Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `choices.sources` of the answer; before a search `/api/search/options` |
 | Jahr | `jahr=2023` or `2022-2023` | `jahr` (file date) | `/api/search/options` (`years`) |
+
+Dateityp, Projekt and Quelle offer only what the search found, with the number of files. The server counts each menu
+without its own filter (`Searcher._choices`), so another value can be ticked; the other filters apply. A chosen value
+stays listed with 0 files. When a search has more than 1000 matching pages the values are complete but have no number.
+The search page hands them to the search bar through `pages/search/found.ts`.
 
 `/api/search/options` lists only projects the person may see, and only sources and years where they can see at least
 one file, so the dropdowns never reveal what the NAS hides. The Art counts come from the search itself, which only
