@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Pull-based deploy for Dossra, run every few minutes by a systemd timer on the automation VM.
+# Pull-based deploy for Dossra, run every few minutes by a systemd timer on a small helper machine (any Linux box
+# with ssh and curl that can reach the Docker host).
 #
 # 1. Asks ghcr.io for the digest of ghcr.io/bitsandbricks-ch/dossra:latest (public, no login).
 # 2. If it differs from the last deployed one (or with --force): copies the compose files from GitHub to the
@@ -12,9 +13,10 @@ set -euo pipefail
 
 REPO="${REPO:-bitsandbricks-ch/dossra}"
 BRANCH="${BRANCH:-main}"
-DEPLOY_SSH="${DEPLOY_SSH:-mke-adm@plusle}"
-DEPLOY_DIR="${DEPLOY_DIR:-/opt/docker/prod/apps/dossra}"
-HEALTH_URL="${HEALTH_URL:-https://dossra.local.reyki.net/api/health}"
+# Required: user@host of the Docker host. Use the IP or a name that the deploy user's known_hosts already lists.
+DEPLOY_SSH="${DEPLOY_SSH:?set DEPLOY_SSH (e.g. deploy@192.168.1.20) in /etc/default/dossra-deploy}"
+DEPLOY_DIR="${DEPLOY_DIR:-/opt/dossra}"
+HEALTH_URL="${HEALTH_URL:-}"  # optional, e.g. https://dossra.example.ch/api/health
 STATE_FILE="${STATE_FILE:-/var/lib/dossra-deploy/last-digest}"
 COMPOSE="docker compose -f docker-compose.yml -f docker-compose.traefik.yml"
 
@@ -66,7 +68,7 @@ main() {
         ssh "$DEPLOY_SSH" "cd '${DEPLOY_DIR}' && ${COMPOSE} logs --tail 100 dossra" || true
         exit 1
     fi
-    if ! curl -fsS --max-time 10 "$HEALTH_URL" >/dev/null; then
+    if [ -n "$HEALTH_URL" ] && ! curl -fsS --max-time 10 "$HEALTH_URL" >/dev/null; then
         log "container is healthy, but ${HEALTH_URL} does not answer yet (DNS or Traefik?)"
     fi
     mkdir -p "$(dirname "$STATE_FILE")"

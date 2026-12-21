@@ -119,48 +119,54 @@ On a Docker host with an existing Traefik (network `frontend`, as for Hubra), ad
 
 ```sh
 COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml
-DOSSRA_HOST=dossra.local.reyki.net
+DOSSRA_HOST=dossra.example.ch
 ```
 
 No port is published then; Traefik serves `https://$DOSSRA_HOST` and secure cookies are on. Entry point and cert
-resolver default to `websecure` and `myresolver` (the lab's Traefik) and can be changed with
+resolver default to `websecure` and `myresolver` and can be changed with
 `DOSSRA_TRAEFIK_ENTRYPOINT` and `DOSSRA_TRAEFIK_CERTRESOLVER`.
 
 ## Automatic deploy
 
-Mike's lab: the Docker host is `srv-vm-docker-plusle` (user `mke-adm`, apps in `/opt/docker/prod/apps/<app>/`), and
-the automation VM is `srv-vm-auto-porygon`. Deploys are **pull-based**: nothing on GitHub needs to reach the home
-network.
+Deploys are **pull-based**, so nothing on GitHub needs to reach the office network.
 
 1. A push to `main` runs CI and `.github/workflows/image.yml`, which publishes `ghcr.io/bitsandbricks-ch/dossra:latest`
    and `:sha-<commit>`.
-2. Every 5 minutes, a systemd timer on the automation VM runs `deploy/dossra-deploy.sh`. It reads the digest of
-   `:latest` from ghcr.io. When it changed, it copies `docker-compose.yml` and `docker-compose.traefik.yml` from
-   `main` to `/opt/docker/prod/apps/dossra/` on the Docker host, runs `docker compose pull` and `up -d` there over
-   SSH, removes old images, waits until the container is healthy, and checks `https://dossra.local.reyki.net`.
-3. The production `.env` lives only on the Docker host, in `/opt/docker/prod/apps/dossra/.env`.
+2. Every 5 minutes, a systemd timer on a helper machine (any Linux box with `ssh` and `curl` that reaches the Docker
+   host) runs `deploy/dossra-deploy.sh`. It reads the digest of `:latest` from ghcr.io. When it changed, it copies
+   `docker-compose.yml` and `docker-compose.traefik.yml` from `main` to `DEPLOY_DIR` on the Docker host, runs
+   `docker compose pull` and `up -d` there over SSH, removes old images, waits until the container is healthy, and
+   optionally checks `HEALTH_URL`.
+3. The production `.env` lives only on the Docker host, in `DEPLOY_DIR`.
 
 Setup, once:
 
 ```sh
-# On the Docker host, as mke-adm
-mkdir -p /opt/docker/prod/apps/dossra
-cp .env.example /opt/docker/prod/apps/dossra/.env    # then fill in POSTGRES_PASSWORD, admin, DOSSRA_SECRET_KEY,
-                                                      # DOSSRA_HOST=dossra.local.reyki.net
-# On the automation VM
+# On the Docker host, as a user in the docker group (here: deploy)
+mkdir -p /opt/dossra
+cp .env.example /opt/dossra/.env      # fill in POSTGRES_PASSWORD, admin, DOSSRA_SECRET_KEY, DOSSRA_HOST
+
+# On the helper machine
 sudo install -D -m 755 deploy/dossra-deploy.sh /opt/dossra-deploy/dossra-deploy.sh
 sudo install -m 644 deploy/dossra-deploy.service deploy/dossra-deploy.timer /etc/systemd/system/
+printf 'DEPLOY_SSH=deploy@192.168.1.20\nHEALTH_URL=https://dossra.example.ch/api/health\n' | sudo tee /etc/default/dossra-deploy
 sudo systemctl daemon-reload && sudo systemctl enable --now dossra-deploy.timer
 sudo systemctl start dossra-deploy.service && journalctl -u dossra-deploy -n 50   # first deploy
 ```
 
-The service runs as `mke-adm`, whose SSH key must log in to `mke-adm@plusle`. Other hosts, users or paths go into
-`/etc/default/dossra-deploy` (`DEPLOY_SSH`, `DEPLOY_DIR`, `HEALTH_URL`, `REPO`, `BRANCH`). Force a deploy of the
-current image with `/opt/dossra-deploy/dossra-deploy.sh --force`. To roll back, set `DOSSRA_VERSION=sha-1a2b3c4` in
-the Docker host's `.env` and run `docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d` there.
+`DEPLOY_SSH` is required. The service runs as the local user `deploy` (change `User=` in the unit): its SSH key must
+log in to `DEPLOY_SSH` without a prompt, and the Docker host must already be in that user's `known_hosts` under
+exactly the name or IP used in `DEPLOY_SSH` (run `ssh <DEPLOY_SSH> true` once as that user). Other settings for
+`/etc/default/dossra-deploy`: `DEPLOY_DIR` (default `/opt/dossra`), `HEALTH_URL`, `REPO`, `BRANCH`.
 
-The image must be public on ghcr.io for this (no login on the VM). If `dossra-deploy.sh` reports that it cannot read
-the digest, set the package visibility to public under the organisation's **Packages > dossra > Package settings**.
+Force a deploy of the current image with `/opt/dossra-deploy/dossra-deploy.sh --force`. To roll back, set
+`DOSSRA_VERSION=sha-1a2b3c4` in the Docker host's `.env` and run
+`docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d` there.
+
+The image must be public on ghcr.io for this (no login on the helper). GitHub has no API for that: set it once
+under the organisation's **Packages > dossra > Package settings > Change visibility > Public**.
+
+Mike's own lab is deployed from the infra repository instead, not with these files.
 
 ## CI
 
