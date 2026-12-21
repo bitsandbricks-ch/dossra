@@ -12,6 +12,7 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from conftest import reset_database
 
 TEST_DB = os.environ.get("DOSSRA_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not TEST_DB, reason="DOSSRA_TEST_DATABASE_URL not set")
@@ -26,13 +27,12 @@ def env(tmp_path_factory):
     os.environ["DOSSRA_EMBEDDED_SCHEDULER"] = "false"
     from dossra.core.config import get_settings
     from dossra.core.db import get_engine, reset_engine
-    from dossra.core.models import Base
     from dossra.search.index import reset_index
 
     get_settings.cache_clear()
     reset_engine()
     reset_index()
-    Base.metadata.drop_all(get_engine())
+    reset_database(get_engine())
     from dossra.core.schema import migrate
 
     migrate()

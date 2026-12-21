@@ -1,4 +1,4 @@
-"""Database tables. Created by ``dossra migrate`` (see core/schema.py)."""
+"""Database tables. A change here needs an Alembic migration (see docs/migrations.md); ``dossra migrate`` applies it."""
 
 from __future__ import annotations
 

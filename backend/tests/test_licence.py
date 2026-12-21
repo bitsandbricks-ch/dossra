@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from conftest import reset_database
 
 from dossra.core import licence
 from dossra.core.licence import LicenceError, LicencePayload, TrustedKey, evaluate, verify
@@ -189,7 +190,7 @@ def office(tmp_path, monkeypatch):
     from dossra.core import auth
     from dossra.core.config import get_settings
     from dossra.core.db import get_engine, reset_engine, session_scope
-    from dossra.core.models import ROLE_ADMIN, Base, Source, User
+    from dossra.core.models import ROLE_ADMIN, Source, User
     from dossra.core.schema import migrate
     from dossra.modules import licence as mod
     from dossra.search.index import reset_index
@@ -197,7 +198,7 @@ def office(tmp_path, monkeypatch):
     get_settings.cache_clear()
     reset_engine()
     reset_index()
-    Base.metadata.drop_all(get_engine())
+    reset_database(get_engine())
     migrate()
     mod.set_trust_for_tests(TRUST)
     with session_scope() as s:
