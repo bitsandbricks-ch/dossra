@@ -1,19 +1,23 @@
-"""The search syntax, translated into Tantivy queries.
+"""The search syntax, translated into Tantivy queries. The full guide for the office is docs/search.md.
 
-Supported (German and English operators):
+Supported (German and English operators, operators in capitals):
 
     Treppe Geländer            all words (AND is the default)
-    Treppe OR Rampe            either (also ODER, |)
-    Geländer NOT Glas          without (also NICHT, -Glas)
-    Treppe AND Geländer        explicit (also UND, +Geländer)
+    Treppe ODER Rampe          either (also OR, |)
+    Geländer NICHT Glas        without (also NOT, -Glas)
+    Treppe UND Geländer        explicit (also AND, +Geländer)
     "Geländerhöhe 1.00 m"      exact phrase, no word-form matching
     Brüst*  Gel?nder           wildcards
-    Brustung~  Brustung~2      fuzzy, for typos
-    (Holz OR Beton) Decke      grouping
-    projekt:2104  typ:pdf  titel:Protokoll  ordner:Ausführung  datei:Plan  jahr:2023  jahr:2020-2023
+    Brustung~  Brustung~2      fuzzy, for typos (~ alone: 1 letter for short words, 2 for long ones)
+    (Holz ODER Beton) Decke    grouping
+    projekt:2104  typ:pdf  titel:Protokoll  ordner:Ausführung  datei:Plan  inhalt:Dämmung  jahr:2023  jahr:2020-2023
+    titel:(Protokoll ODER Notiz)  -typ:jpg
 
-Plain words match German word forms (Geländer finds Geländers, Häuser finds Haus) in title, file name, folder and
-text. Quoted phrases, wildcards and fuzzy terms match the exact words.
+How a plain word matches, best first:
+1. the word in a German form (Häuser finds Haus, Geländers finds Geländer), in title, file name, folder and text;
+2. the same word spelled another way (Ausführung = Ausfuehrung, Strasse = Straße);
+3. compounds: Geländer finds Geländerhöhe, Dämmung finds Wärmedämmung (ranked lower).
+Small words like "der", "und", "für" are ignored unless they are in a phrase.
 
 Why a small parser here and not Tantivy's own: it knows UND/ODER/NICHT, maps the German field names, sends phrases and
 wildcards to the exact-word field, and never fails on unbalanced quotes or brackets (a search box must not error).
@@ -27,21 +31,35 @@ from datetime import UTC, datetime
 
 import tantivy
 
+from .index import fold
+
 OPS_AND = {"AND", "UND", "&&"}
 OPS_OR = {"OR", "ODER", "||", "|"}
 OPS_NOT = {"NOT", "NICHT", "!"}
 
-# German (and English) field names -> index field and how to match.
+# German (and English) field names -> index field.
 FIELDS = {
     "projekt": "project", "project": "project",
     "typ": "ext", "type": "ext", "format": "ext",
     "titel": "title", "title": "title",
     "ordner": "path", "pfad": "path", "folder": "path", "path": "path",
     "datei": "name", "name": "name", "file": "name",
+    "inhalt": "content", "text": "content", "content": "content",
     "jahr": "year", "year": "year",
     "quelle": "source",
 }
+# Fields searched by a plain word, with their weight: a word in the title or file name counts more than in the text.
 STEMMED_DEFAULT = (("title", 3.0), ("name", 3.0), ("path", 1.5), ("content", 1.0))
+SPELLING_WEIGHT = 0.8  # same word, other spelling (exact folded field)
+COMPOUND_WEIGHT = 0.3  # word inside a longer word
+COMPOUND_MIN_LEN = 4  # shorter stems ("bau", "tur") would match far too much
+
+# Small words that would make an AND search fail on files that only have a name. Kept inside phrases.
+STOPWORDS = {
+    "der", "die", "das", "den", "dem", "des", "ein", "eine", "einer", "eines", "einem", "einen", "und", "oder",
+    "im", "in", "am", "an", "auf", "aus", "bei", "mit", "von", "vom", "zu", "zum", "zur", "für", "fuer", "über",
+    "ueber", "nach", "ist", "sind", "wie", "als", "the", "of", "and", "or", "for", "le", "la", "les", "et", "il",
+}
 
 
 class QueryError(ValueError):
@@ -53,7 +71,7 @@ class Term:
     text: str
     field: str | None = None
     phrase: bool = False
-    fuzzy: int = 0  # edit distance; 0 = off
+    fuzzy: int = 0  # edit distance; 0 = off, -1 = automatic
 
 
 @dataclass
@@ -73,13 +91,14 @@ class Or:
 
 Node = Term | Not | And | Or
 
-_TOKEN = re.compile(r'\s*(?:(?P<lp>\()|(?P<rp>\))|(?P<field>[A-Za-zÄÖÜäöü]+):(?=\S)|(?P<q>"[^"]*"?)|(?P<w>[^\s()"]+))')
+_TOKEN = re.compile(r'\s*(?:(?P<lp>\()|(?P<rp>\))|(?P<sign>[-+]?)(?P<field>[A-Za-zÄÖÜäöü]+):(?=\S)'
+                    r'|(?P<q>"[^"]*"?)|(?P<w>[^\s()"]+))')
 
 
 def tokenize(q: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     pos = 0
-    q = q.strip()
+    q = q.strip().replace("„", '"').replace("“", '"').replace("”", '"').replace("«", '"').replace("»", '"')
     while pos < len(q):
         m = _TOKEN.match(q, pos)
         if not m or m.end() == pos:
@@ -91,6 +110,8 @@ def tokenize(q: str) -> list[tuple[str, str]]:
         elif m.group("rp"):
             out.append((")", ")"))
         elif m.group("field"):
+            if m.group("sign") == "-":
+                out.append(("not", "-"))
             out.append(("field", m.group("field").lower()))
         elif m.group("q") is not None:
             out.append(("phrase", m.group("q").strip('"')))
@@ -105,6 +126,17 @@ def tokenize(q: str) -> list[tuple[str, str]]:
             else:
                 out.append(("word", w))
     return out
+
+
+def _set_field(node: Node | None, name: str) -> None:
+    """titel:(A ODER B) -> both words in the title."""
+    if isinstance(node, Term):
+        node.field = node.field or name
+    elif isinstance(node, Not):
+        _set_field(node.child, name)
+    elif isinstance(node, (And, Or)):
+        for c in node.children:
+            _set_field(c, name)
 
 
 class _Parser:
@@ -169,11 +201,16 @@ class _Parser:
         if t[0] == "field":
             self.take()
             nxt = self.peek()
-            if nxt is None or nxt[0] not in ("word", "phrase"):
+            if nxt is None:
+                return None
+            if nxt[0] == "(":
+                inner = self.unary()
+                _set_field(inner, t[1])
+                return inner
+            if nxt[0] not in ("word", "phrase"):
                 return None
             atom = self.atom()
-            if isinstance(atom, Term):
-                atom.field = t[1]
+            _set_field(atom, t[1])
             return atom
         return self.atom()
 
@@ -192,13 +229,33 @@ class _Parser:
         fuzzy = 0
         m = re.fullmatch(r"(.+?)~([12]?)", val)
         if m:
-            val, fuzzy = m.group(1), int(m.group(2) or 1)
+            val, fuzzy = m.group(1), int(m.group(2) or -1)
         term = Term(val, fuzzy=fuzzy)
         return Not(term) if neg else term
 
 
+def _is_stopword(node: Node) -> bool:
+    return (isinstance(node, Term) and not node.phrase and not node.field and not node.fuzzy
+            and node.text.lower() in STOPWORDS)
+
+
+def _drop_stopwords(node: Node | None) -> Node | None:
+    """Remove small words from AND lists, unless nothing else is left ("die" alone still searches "die")."""
+    if isinstance(node, And):
+        kept = [_drop_stopwords(c) for c in node.children if not _is_stopword(c)]
+        kept = [c for c in kept if c is not None]
+        if not kept:
+            return node
+        return kept[0] if len(kept) == 1 else And(kept)
+    if isinstance(node, Or):
+        return Or([c for c in (_drop_stopwords(c) for c in node.children) if c is not None])
+    if isinstance(node, Not):
+        return node
+    return node
+
+
 def parse(q: str) -> Node | None:
-    return _Parser(tokenize(q)).parse()
+    return _drop_stopwords(_Parser(tokenize(q)).parse())
 
 
 def positive_terms(node: Node | None) -> list[Term]:
@@ -210,6 +267,19 @@ def positive_terms(node: Node | None) -> list[Term]:
     if isinstance(node, Not):
         return []
     return [t for c in node.children for t in positive_terms(c)]
+
+
+def compound_base(stem: str) -> str:
+    """The part of a stem to look for inside longer words. The stemmer keeps "-ung" on short words (Dämmung ->
+    dammung) but drops it in long ones (Wärmedämmung -> warmedamm), so drop it here too."""
+    if stem.endswith("ung") and len(stem) - 3 >= COMPOUND_MIN_LEN:
+        return stem[:-3]
+    return stem
+
+
+def auto_distance(word: str) -> int:
+    """Typos allowed by a bare ~: one for short words, two from 8 letters on."""
+    return 2 if len(word) >= 8 else 1
 
 
 # --- to Tantivy ---------------------------------------------------------------------------------------------------
@@ -241,11 +311,13 @@ class Builder:
             clauses.append((tantivy.Occur.Must, tantivy.Query.all_query()))
         return tantivy.Query.boolean_query(clauses)
 
-    def _tokens(self, analyzer: tantivy.TextAnalyzer, text: str) -> list[str]:
-        return [t for t in analyzer.analyze(text) if t]
+    def stem_tokens(self, text: str) -> list[str]:
+        return [t for t in self.stem.analyze(text) if t]
 
-    def _match(self, fld: str, analyzer: tantivy.TextAnalyzer, text: str) -> tantivy.Query:
-        toks = self._tokens(analyzer, text)
+    def exact_tokens(self, text: str) -> list[str]:
+        return [t for t in self.exact.analyze(fold(text)) if t]
+
+    def _match(self, fld: str, toks: list[str]) -> tantivy.Query:
         if not toks:
             return tantivy.Query.empty_query()
         if len(toks) == 1:
@@ -253,20 +325,29 @@ class Builder:
         return tantivy.Query.phrase_query(self.schema, fld, toks)
 
     def _wildcard(self, fld: str, text: str) -> tantivy.Query:
-        low = text.lower()
-        parts = [re.escape(p) for p in re.split(r"([*?])", low)]
-        rx = "".join(".*" if p == r"\*" else "." if p == r"\?" else p for p in parts)
-        rx = rx.replace("\\*", ".*").replace("\\?", ".")
+        # Fold like the index ("Brüst*" -> "bruest*"), keeping * and ? as they are.
+        folded = "".join(c if c in "*?" else "".join(self.exact_tokens(c)) or "" for c in fold(text).lower())
+        # ? is one letter; ä is stored as "ae", so it may also stand for two.
+        rx = "".join(".*" if c == "*" else "(?:ae|oe|ue|ss|.)" if c == "?" else re.escape(c) for c in folded)
         if not re.sub(r"[.*]", "", rx):
             raise QueryError("Platzhalter allein sind zu breit")
         return tantivy.Query.regex_query(self.schema, fld, rx)
+
+    def _fuzzy(self, fld: str, text: str, distance: int) -> tantivy.Query:
+        toks = self.exact_tokens(text)
+        if len(toks) != 1:
+            return self._match(fld, toks)
+        d = auto_distance(toks[0]) if distance < 0 else distance
+        return tantivy.Query.fuzzy_term_query(self.schema, fld, toks[0], d, True, False)
 
     def term(self, t: Term) -> tantivy.Query:
         wildcard = not t.phrase and ("*" in t.text or "?" in t.text)
         if t.field:
             fld = FIELDS.get(t.field)
-            if fld is None:  # unknown "xyz:" -> search the words as text
-                return self.term(Term(f"{t.field} {t.text}", phrase=t.phrase))
+            if fld is None:  # unknown "VKF:Fluchtweg" -> both words as text
+                if t.phrase:
+                    return self.term(Term(f"{t.field} {t.text}", phrase=True))
+                return self.build(And([Term(t.field), Term(t.text, fuzzy=t.fuzzy)]))
             if fld == "project":
                 values = self.project_resolver(t.text)
                 return tantivy.Query.term_set_query(self.schema, "project", values or ["__none__"])
@@ -276,25 +357,31 @@ class Builder:
                 return self._year(t.text)
             if wildcard:
                 return self._wildcard(fld + "_exact", t.text)
+            if t.fuzzy:
+                return self._fuzzy(fld + "_exact", t.text, t.fuzzy)
             if t.phrase:
-                return self._match(fld + "_exact", self.exact, t.text)
-            return self._match(fld, self.stem, t.text)
+                return self._match(fld + "_exact", self.exact_tokens(t.text))
+            return self.words(t.text, ((fld, 1.0),), fld + "_exact")
         if wildcard:
             return self._wildcard("exact", t.text)
         if t.fuzzy:
-            toks = self._tokens(self.exact, t.text)
-            if len(toks) != 1:
-                return self._match("exact", self.exact, t.text)
-            return tantivy.Query.fuzzy_term_query(self.schema, "exact", toks[0], t.fuzzy, True, False)
+            return self._fuzzy("exact", t.text, t.fuzzy)
         if t.phrase:
-            return self._match("exact", self.exact, t.text)
-        subs = [tantivy.Query.boost_query(self._match(f, self.stem, t.text), b) for f, b in STEMMED_DEFAULT]
-        # German compounds: "Geländer" should also find "Geländerhöhe". A prefix match on the exact words, weighted
-        # low so whole-word hits rank first.
-        toks = self._tokens(self.exact, t.text)
-        if len(toks) == 1 and len(toks[0]) >= 4:
-            subs.append(tantivy.Query.boost_query(
-                tantivy.Query.regex_query(self.schema, "exact", re.escape(toks[0]) + ".+"), 0.4))
+            return self._match("exact", self.exact_tokens(t.text))
+        return self.words(t.text, STEMMED_DEFAULT, "exact")
+
+    def words(self, text: str, fields: tuple[tuple[str, float], ...], exact_field: str) -> tantivy.Query:
+        """A plain word (or a word like "1.00" that the tokenizer splits): German forms, other spellings, compounds.
+        The best of these counts (disjunction max), so a word in the title still beats a word only in the text."""
+        stems = self.stem_tokens(text)
+        subs = [tantivy.Query.boost_query(self._match(f, stems), b) for f, b in fields]
+        subs.append(tantivy.Query.boost_query(self._match(exact_field, self.exact_tokens(text)), SPELLING_WEIGHT))
+        base = compound_base(stems[0]) if len(stems) == 1 else ""
+        if len(base) >= COMPOUND_MIN_LEN and base.isalpha():
+            # Geländer -> stem "geland" also inside "gelanderhoh" (Geländerhöhe) and "glasgeland" (Glasgeländer).
+            rx = ".*" + re.escape(base) + ".*"
+            for f, b in fields:
+                subs.append(tantivy.Query.boost_query(tantivy.Query.regex_query(self.schema, f, rx), b * COMPOUND_WEIGHT))
         return tantivy.Query.disjunction_max_query(subs, 0.1)
 
     def _year(self, text: str) -> tantivy.Query:
