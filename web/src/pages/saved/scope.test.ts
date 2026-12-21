@@ -10,8 +10,8 @@ describe('saved search labels and links', () => {
   });
 
   it('links to the search page with query and filters', () => {
-    expect(searchHref({ query: 'Brandschutz UND Treppe', types: ['pdf', 'docx'], project: { id: 'p1', number: '2101', name: 'x' } }))
-      .toBe('/?q=Brandschutz+UND+Treppe&typ=pdf&typ=docx&projekt=p1');
+    expect(searchHref({ query: 'Brandschutz UND Treppe', types: ['pdf', 'word'], project: { id: 'p1', number: '2101', name: 'x' } }))
+      .toBe('/?q=Brandschutz+UND+Treppe&typ=pdf%2Cword&projekt=p1');
     expect(searchHref({ query: '', types: [], project: null })).toBe('/');
   });
 });

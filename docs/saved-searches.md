@@ -31,7 +31,10 @@ A team is a NAS group (`app_user.nas_groups`); there is no separate team table. 
 | `web/src/pages/saved/` | the Merkliste page, `SaveSearchDialog` (also for the search page), `api.ts`, tests |
 
 `GET /api/saved-searches/{id}/results` answers exactly like `/api/search` (plus `saved`), filtered by the caller.
-The web page opens a saved search on the search page as `/?q=…&typ=…&projekt=…`.
+The web page opens a saved search on the search page as `/?q=…&typ=pdf,word&projekt=…`. `types` holds the search
+page's filter keys (`pdf`, `word`, `excel`, `powerpoint`, `ifc`, `bild`, `text`, see `web/src/pages/search/filters.ts`);
+the backend maps them to file endings in `modules/saved_searches.py` (`TYPE_FILTERS`), so keep both lists in step.
+The search page has a «Suche speichern» button next to «+ Filter» once a search term is entered.
 
 ## Using the dialog on another page
 

@@ -25,6 +25,22 @@ from ..core.auth import Principal
 from ..core.models import Project, SavedSearch
 from . import projects as proj
 
+# The search page's file type filters and their endings. Keep in step with web/src/pages/search/filters.ts.
+TYPE_FILTERS = {
+    "pdf": ["pdf"],
+    "word": ["doc", "docx", "rtf", "odt"],
+    "excel": ["xls", "xlsx", "csv", "ods"],
+    "powerpoint": ["ppt", "pptx", "odp"],
+    "ifc": ["ifc"],
+    "bild": ["jpg", "jpeg", "png", "tif", "tiff", "heic"],
+    "text": ["txt", "md"],
+}
+
+
+def extensions_for(types: list[str]) -> list[str]:
+    """Filter keys ("word") -> file endings for /api/search. An unknown value is taken as a file ending."""
+    return [e for t in types for e in TYPE_FILTERS.get(t, [t])]
+
 
 def _visible_projects(p: Principal):
     return proj.visible_query(p).with_only_columns(Project.id)

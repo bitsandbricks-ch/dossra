@@ -14,6 +14,7 @@ import { ApiError, overview, search, type Overview, type SearchHit, type SearchR
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { DocumentViewer } from './DocumentViewer';
 import { extensionsFor, parseTypes, TYPE_FILTERS } from './filters';
+import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { NormCard } from './NormCard';
 import { ResultsTable } from './ResultsTable';
 
@@ -32,6 +33,7 @@ export function SearchPage() {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Keep the field in step when the address changes (back button, ⌘K).
   useEffect(() => setDraft(q), [q]);
@@ -133,9 +135,14 @@ export function SearchPage() {
                 ))}
               </Menu.Dropdown>
             </Menu>
+            {q.trim() && (
+              <button type="button" className="chip-add" onClick={() => setSaving(true)}>Suche speichern</button>
+            )}
           </span>
         </div>
       </form>
+      {/* Outside the form: the dialog has its own form, and React sends submit events up through portals. */}
+      <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt }} />
 
       {!q.trim() && <StartView onProject={(id) => update({ projekt: id })} onExample={(ex) => update({ q: ex })} />}
 

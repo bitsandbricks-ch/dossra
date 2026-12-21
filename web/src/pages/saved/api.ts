@@ -11,7 +11,7 @@ export interface SavedSearch {
   id: string;
   name: string;
   query: string;
-  /** File types filter, e.g. ["pdf", "docx"]. Empty = all types. */
+  /** File type filter keys of the search page (pages/search/filters.ts), e.g. ["pdf", "word"]. Empty = all types. */
   types: string[];
   scope: Scope;
   /** The NAS group for scope "gruppe". */

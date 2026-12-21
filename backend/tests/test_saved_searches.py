@@ -154,6 +154,12 @@ def test_results_are_filtered_by_the_viewers_own_groups(office):
     assert {h["name"] for h in ben["hits"]} == {"Brandschutzkonzept.pdf"}
     assert {h["name"] for h in clara["hits"]} == {"Brandschutz Lohnliste.pdf"}
     assert ben["saved"]["name"] == "Alles Brandschutz"
+    # Type filters are the search page's keys: "word" finds no PDFs, "pdf" does.
+    word = save(office, "anna", name="Brandschutz Word", query="Brandschutz", types=["word"], scope="buero")
+    assert client(office, "anna").get(f"/api/saved-searches/{word['id']}/results").json()["hits"] == []
+    pdf = save(office, "anna", name="Brandschutz PDF", query="Brandschutz", types=["PDF"], scope="buero")
+    assert pdf["types"] == ["pdf"]
+    assert len(client(office, "anna").get(f"/api/saved-searches/{pdf['id']}/results").json()["hits"]) == 2
 
 
 def test_who_may_change_and_delete(office):

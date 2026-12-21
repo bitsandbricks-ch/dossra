@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api';
+import { TYPE_FILTERS } from '../search/filters';
 import { deleteSaved, listSaved, type SavedSearch, type Scope } from './api';
 import { SaveSearchDialog } from './SaveSearchDialog';
 import { SCOPE_LABELS, SCOPE_ORDER, scopeText, searchHref } from './scope';
@@ -91,7 +92,7 @@ export function SavedSearchesPage() {
                     <td>
                       <span className="mono">{x.query || '–'}</span>
                       {x.types.map((t) => (
-                        <span key={t} className="ext">{t}</span>
+                        <span key={t} className="ext">{TYPE_FILTERS.find((f) => f.key === t)?.label ?? t}</span>
                       ))}
                       {x.project && x.scope !== 'projekt' && <div className="pnr">{x.project.number} {x.project.name}</div>}
                     </td>

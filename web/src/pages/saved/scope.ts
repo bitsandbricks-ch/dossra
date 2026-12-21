@@ -19,7 +19,10 @@ export function scopeText(x: Pick<SavedSearch, 'scope' | 'group_name' | 'project
   return SCOPE_LABELS[x.scope];
 }
 
-/** The search page with this search filled in: "/?q=Brandschutz&typ=pdf&projekt=…". */
+/**
+ * The search page with this search filled in: "/?q=Brandschutz&typ=pdf,word&projekt=…".
+ * `types` are the search page's filter keys (pages/search/filters.ts), sent as one comma-joined value.
+ */
 export function searchHref(x: Pick<SavedSearch, 'query' | 'types' | 'project'>): string {
-  return withParams('/', { q: x.query, typ: x.types, projekt: x.project?.id });
+  return withParams('/', { q: x.query, typ: x.types.join(','), projekt: x.project?.id });
 }
