@@ -85,3 +85,48 @@ def test_overview_counts_sources_whose_last_check_failed(env):
     data = env["as"]("mit").get("/api/overview").json()
     assert data["sources"] == 1
     assert data["source_problems"] == 1
+
+
+def test_hits_carry_the_relevance_meter_and_type_counts(env):
+    from dossra.core.db import session_scope
+    from dossra.modules.indexing import push_documents
+
+    with session_scope() as s:
+        push_documents(s, [env["konzept"], env["bericht"]])
+    data = env["as"]("mit").get("/api/search", params={"q": "Holzelementbau Detail"}).json()
+    konzept = next(h for h in data["hits"] if h["name"] == "konzept.pdf")
+    assert (konzept["words_found"], konzept["words"]) == (2, 2)  # "beide Begriffe"
+    assert konzept["places"] >= 1
+    assert data["ext_counts"] == {"pdf": 1}  # AND: only the PDF has both words
+    # With a type filter, the counts still show the other types (the Art menu offers them).
+    narrowed = env["as"]("mit").get("/api/search", params={"q": "Holzelementbau", "typ": "pdf"}).json()
+    assert [h["name"] for h in narrowed["hits"]] == ["konzept.pdf"]
+    assert narrowed["ext_counts"]["pdf"] == 1 and narrowed["ext_counts"].get("docx", 0) >= 1
+
+
+def test_newest_first(env):
+    from datetime import timedelta
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+    from dossra.modules.indexing import push_documents
+
+    with session_scope() as s:
+        s.get(Document, env["bericht"]).mtime = datetime.now(UTC) + timedelta(days=1)
+        push_documents(s, [env["konzept"], env["bericht"]])
+    client = env["as"]("mit")
+    newest = client.get("/api/search", params={"q": "Holzelementbau", "sort": "neu"}).json()["hits"]
+    assert [h["name"] for h in newest] == ["bericht.docx", "konzept.pdf"]
+    assert client.get("/api/search", params={"q": "x", "sort": "bogus"}).status_code == 422
+
+
+def test_projects_with_matches_come_as_cards(env):
+    from dossra.core.db import session_scope
+    from dossra.modules.indexing import push_documents
+
+    with session_scope() as s:
+        push_documents(s, [env["konzept"], env["bericht"]])
+    data = env["as"]("mit").get("/api/search", params={"q": "Holzelementbau"}).json()
+    numbers = {h["project"]["number"] for h in data["hits"] if h["project"]}
+    assert numbers and {c["number"] for c in data["projects"]} == numbers
+    assert all(c["hits"] >= 1 and c["id"] for c in data["projects"])

@@ -18,10 +18,11 @@ RUN if [ -f web/package.json ]; then \
 FROM python:3.13-slim
 
 # OCR tools: Tesseract with German, French, Italian and English, Ghostscript and helpers for OCRmyPDF.
+# libmagic1: file type from the content, as the Linux "file" command does (extract/filetype.py).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tesseract-ocr tesseract-ocr-osd tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-eng \
-        ghostscript unpaper pngquant tini \
+        ghostscript unpaper pngquant tini libmagic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Video metadata: ffprobe (part of the ffmpeg package) reads duration, resolution, codecs, date and GPS.

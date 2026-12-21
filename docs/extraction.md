@@ -33,6 +33,26 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | `ifc.py` | IFC (STEP text): names and property values, no geometry |
 | `dxf.py` | DXF plans with ezdxf: texts, attributes, dimension texts, layer names |
 | `text.py` | txt, csv, md, xml, json, html with encoding detection |
+| `filetype.py` | what a file really is, from its first 8 KB (libmagic, as the Linux `file` command; signatures and a text check without it) |
+
+## File type from the content
+
+The extension is only a hint. `modules/indexing.py` reads the start of every file (the whole file for types Dossra
+reads) and `filetype.resolve()` decides how to read it:
+
+- Text is text, whatever the name: a log without an extension or a `.bak` with text in it is read as text.
+- A PDF, Office file or image with a wrong or missing extension is read as what it is, with a note when the
+  extension was wrong ("Endung .txt, Inhalt ist PDF: als PDF gelesen").
+- A file whose content does not fit its extension and cannot be read (a binary `.txt`, a `.pdf` that is a ZIP)
+  gets the status `error` with the reason ("Endung .pdf passt nicht zum Inhalt (ZIP-Archiv)"). Errors are the
+  "Probleme" in the source browser.
+
+libmagic comes from the `libmagic1` system package (Docker image and CI install it) and the `python-magic` package.
+Without libmagic the built-in signatures (PDF, ZIP/Office, old Office, JPEG, PNG, TIFF, MP4) and the text check
+(no NUL bytes, UTF-8 or Windows text) are used.
+
+Files are read in this order, quick ones first, newest first within each: name only (nothing to read),
+plain text, Office/IFC/DXF, PDF, images and videos (`indexing.read_order()`).
 
 ## What each format gives
 
@@ -58,6 +78,8 @@ letters, soft hyphens go, and words split at a line end ("Brand-␤schutz") are 
 | Case | Result |
 | --- | --- |
 | Empty file | note "Leere Datei" |
+| Extension does not match the content | read as the real type with a note, or error with the reason |
+| Type Dossra does not read (DWG, PLN, ZIP, ...) | note "Nur Dateiname und Ordner durchsuchbar" |
 | Office lock file `~$Plan.docx`, macOS `._Plan.pdf`, `.DS_Store` | note, not an error |
 | Password-protected PDF, Word, Excel, PowerPoint | error "... ist passwortgeschützt: nur Name und Ordner durchsuchbar" |
 | Broken or half-copied file | error "... nicht lesbar: Datei ist beschädigt" |
