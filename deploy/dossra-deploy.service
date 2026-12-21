@@ -1,0 +1,14 @@
+# Installed on the automation VM: see docs/install.md, "Automatic deploy".
+[Unit]
+Description=Deploy Dossra when a new image is published
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# The user whose SSH key may log in as mke-adm on the Docker host.
+User=mke-adm
+EnvironmentFile=-/etc/default/dossra-deploy
+StateDirectory=dossra-deploy
+Environment=STATE_FILE=/var/lib/dossra-deploy/last-digest
+ExecStart=/opt/dossra-deploy/dossra-deploy.sh
