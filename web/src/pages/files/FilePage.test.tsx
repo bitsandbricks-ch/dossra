@@ -6,7 +6,8 @@ import { theme } from '../../theme';
 import { FilePage } from './FilePage';
 import { fileHref } from './api';
 import { markTerms } from './TextPages';
-import { detectOs, openAction, toUncPath } from './openOnNas';
+import { detectOs, finderHref, nasCopyText, openAction, toUncPath } from './openOnNas';
+import { nasPath } from '../search/useResultNav';
 import { backLink, cameFrom, resetLocations, trackLocation } from '../../shell/cameFrom';
 
 // pdf.js needs a real browser (canvas, workers); here the viewer is a stand-in that records what the page asks.
@@ -239,6 +240,13 @@ test('the open button per system', () => {
   expect(openAction('windows', url, 'Projekte/a.pdf')).toMatchObject({ label: 'Pfad für Explorer kopieren', href: null, copy: '\\\\nas\\Projekte\\a.pdf' });
   expect(openAction('other', url, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: url });
   expect(openAction('mac', null, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: 'Projekte/a.pdf' });
+  // The same rule everywhere a path is copied or a Finder link is shown (search panel, list, context menu, projects).
+  expect(nasCopyText(url, 'x', 'windows')).toBe('\\\\nas\\Projekte\\a.pdf');
+  expect(nasCopyText(url, 'x', 'mac')).toBe(url);
+  expect(nasPath({ open_url: url, source: 'NAS', path: 'Projekte/a.pdf' }, 'windows')).toBe('\\\\nas\\Projekte\\a.pdf');
+  expect(nasPath({ open_url: null, source: 'NAS', path: 'Projekte/a.pdf' }, 'windows')).toBe('NAS/Projekte/a.pdf');
+  expect(finderHref(url, 'mac')).toBe(url);
+  expect(finderHref(url, 'windows')).toBeNull();
 });
 
 test('images and videos get a viewer, not the search in the file', async () => {

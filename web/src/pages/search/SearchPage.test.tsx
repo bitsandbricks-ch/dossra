@@ -49,6 +49,12 @@ const page = (url: string) => renderAt(<Routes><Route path="/" element={<><Searc
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** Pretend the browser runs on this system (jsdom reports neither Mac nor Windows). */
+function onPlatform(platform: string) {
+  Object.defineProperty(window.navigator, 'platform', { value: platform, configurable: true });
+}
+afterEach(() => onPlatform(''));
+
 describe('search page', () => {
   it('searches on Enter and puts the query in the address', async () => {
     const calls = mockFetch({ '/api/search': result(), '/api/overview': { projects: [] } });
@@ -120,6 +126,7 @@ describe('search page', () => {
   });
 
   it('shows a result as a Planliste row: project, page, date, the match marked, open in Finder', async () => {
+    onPlatform('MacIntel');
     mockFetch({ '/api/search': result() });
     page('/?q=Holzelementbau&ansicht=liste');
     const row = (await screen.findByText('Brandschutzkonzept Kindergarten')).closest('tr')!;

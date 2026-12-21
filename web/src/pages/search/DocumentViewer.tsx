@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentPageText, type SearchHit } from '../../api';
 import { formatBytes, formatDate, markWords, queryWords } from '../../format';
 import { fileHref } from '../files/api';
+import { finderHref, nasCopyText } from '../files/openOnNas';
 import { Parts } from './Parts';
 
 /** The page number to show first: the best match's page, else the first page. */
@@ -144,9 +145,9 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
           {info.ocr && <div className="panel-note">Text per Texterkennung (OCR) gelesen; er kann vom Original abweichen.</div>}
           <div className="panel-actions">
             <Link className="primary-button" style={{ flex: 1 }} to={fileHref(info.id, query, current)}>Datei öffnen</Link>
-            {info.open_url && <a className="outline-button" href={info.open_url}>Im Finder</a>}
+            {finderHref(info.open_url) && <a className="outline-button" href={finderHref(info.open_url)!}>Im Finder</a>}
             <button type="button" className="quiet-button"
-              onClick={() => void navigator.clipboard?.writeText(info.open_url ?? info.path).then(() => setSaid('Pfad kopiert'), () => setSaid('Kopieren nicht möglich'))}>
+              onClick={() => void navigator.clipboard?.writeText(nasCopyText(info.open_url, info.path)).then(() => setSaid('Pfad kopiert'), () => setSaid('Kopieren nicht möglich'))}>
               Pfad kopieren
             </button>
           </div>
