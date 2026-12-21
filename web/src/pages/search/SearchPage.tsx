@@ -37,7 +37,7 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const filters = readFilters(params);
-  const { projekt, typ: types, quelle, jahr } = filters;
+  const { projekt, typ: types, quelle, jahr, ordner, unterordner } = filters;
   // Art and Dateityp together decide the file endings; Art also switches norms and project cards on or off.
   const extensions = fileExtensions(filters);
   const normen = artNorms(filters);
@@ -94,7 +94,7 @@ export function SearchPage() {
     setFailure(null);
     search({
       q, typ: typesKey ? typesKey.split(',') : [], projekt, quelle: quelleKey ? quelleKey.split(',') : [],
-      jahr, sort, ausschluss, offset: 0, limit: shownRef.current,
+      jahr, sort, ausschluss, ordner, unterordner, offset: 0, limit: shownRef.current,
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
@@ -109,13 +109,13 @@ export function SearchPage() {
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [q, typesKey, quelleKey, jahr, projekt, sort, ausschluss]);
+  }, [q, typesKey, quelleKey, jahr, projekt, sort, ausschluss, ordner, unterordner]);
   useEffect(() => () => setArtCounts(null), []); // leaving the page: the Art menu shows no counts
 
   function loadMore() {
     setLoadingMore(true);
     search({
-      q, typ: extensions, projekt, quelle, jahr, sort, ausschluss, offset: nextOffset, limit: PAGE_SIZE,
+      q, typ: extensions, projekt, quelle, jahr, sort, ausschluss, ordner, unterordner, offset: nextOffset, limit: PAGE_SIZE,
     })
       .then((r) => {
         setMore((m) => {
@@ -138,7 +138,7 @@ export function SearchPage() {
   const { areas, labels } = useFeatures();
   const projects = result && withProjects && areas.projects && !projekt ? result.projects ?? [] : [];
   const projectCount = !areas.projects ? 0 : result?.projects?.length ?? new Set(allHits.map((h) => h.project?.id).filter(Boolean)).size;
-  const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null || filters.art !== null;
+  const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null || filters.art !== null || ordner !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
   const norms = result && normen !== 'aus' ? result.norms : [];
   const hits = normen !== 'nur' ? allHits : [];
@@ -220,7 +220,7 @@ export function SearchPage() {
                 {filtered && (
                   <div>
                     <button type="button" className="open-button"
-                      onClick={() => update({ typ: null, projekt: null, quelle: null, jahr: null, art: null, normen: null })}>
+                      onClick={() => update({ typ: null, projekt: null, quelle: null, jahr: null, art: null, normen: null, ordner: null, unterordner: null })}>
                       Im ganzen Archiv suchen
                     </button>
                   </div>

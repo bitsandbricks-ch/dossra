@@ -22,7 +22,8 @@ from ..core.access import EVERYONE
 
 log = logging.getLogger("dossra.index")
 
-SCHEMA_VERSION = 3  # 2: NFC text, exact fields folded (ä -> ae, ß -> ss, é -> e); 3: relpath for search exclusions
+SCHEMA_VERSION = 4  # 2: NFC text, exact fields folded (ä -> ae, ß -> ss, é -> e); 3: relpath for search exclusions;
+# 4: folder, folders ("Nur in" a folder, Idee 7)
 
 _UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue"})
 
@@ -43,6 +44,12 @@ def path_key(path: str) -> str:
     "99_archiv/wettbewerbe/abgabe.pdf"), for the ``relpath`` field that search exclusion rules match with a regex
     (modules/exclusions.py). Backslashes become slashes."""
     return fold(path).replace("\\", "/").lower().strip("/")
+
+
+def folder_and_parents(path: str) -> list[str]:
+    """"A/B/C" -> ["A", "A/B", "A/B/C"]; the source root "" -> []."""
+    parts = [x for x in path.split("/") if x]
+    return ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]
 
 
 def _analyzers() -> tuple[tantivy.TextAnalyzer, tantivy.TextAnalyzer]:
@@ -71,6 +78,10 @@ def _schema() -> tantivy.Schema:
     sb.add_text_field("exact", stored=False, tokenizer_name="exact")  # title + name + path + content, for phrases
     sb.add_text_field("ext", stored=True, tokenizer_name="raw")
     sb.add_text_field("relpath", stored=False, tokenizer_name="raw")  # path_key(rel_path), files only
+    # A file's folder as one term, and that folder with every folder above it: "Nur in" a folder, with or without
+    # its subfolders (folder browser, Idee 7).
+    sb.add_text_field("folder", stored=False, tokenizer_name="raw")
+    sb.add_text_field("folders", stored=False, tokenizer_name="raw")
     sb.add_text_field("project", stored=True, tokenizer_name="raw")
     sb.add_text_field("groups", stored=True, tokenizer_name="raw")
     sb.add_date_field("mtime", stored=True, indexed=True, fast=True)
@@ -144,6 +155,10 @@ class SearchIndex:
         doc.add_text("ext", d.ext)
         if d.rel_path:
             doc.add_text("relpath", path_key(d.rel_path))
+        if d.kind == "file":
+            doc.add_text("folder", path)
+            for f in folder_and_parents(path):
+                doc.add_text("folders", f)
         for p in d.projects or []:
             doc.add_text("project", p)
         for g in d.groups or []:

@@ -338,3 +338,11 @@ img.panel-media { background: transparent; }
 /* Under the results: files hidden by search exclusion rules (board "Idee 21") */
 .hidden-note { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: #fafafb; border: 1px solid var(--d-card-line); border-radius: 12px; font-size: 13px; color: var(--d-muted); }
 .hidden-note .link-button { font-size: 13px; font-weight: 500; margin-left: auto; white-space: nowrap; }
+
+/* A path as links into the folder browser (board "Idee 7b", pages/files/PathCrumbs.tsx) */
+.crumbs { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; min-width: 0; }
+.crumb-part { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; }
+.crumb-sep { color: #a1a1aa; }
+.crumb { color: inherit; text-decoration: none; border-radius: 4px; padding: 0 2px; margin: 0 -2px; }
+.crumb:hover, .crumb:focus-visible { color: var(--d-planblau); text-decoration: underline; background: #e8edf4; }
+.crumbs-nav .crumb { color: var(--d-planblau); }
