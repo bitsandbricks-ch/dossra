@@ -49,7 +49,7 @@ export function AdminHome() {
           </div>
         </div>
       )}
-      <Modal opened={confirm} onClose={() => setConfirm(false)} title="Index neu aufbauen?" centered>
+      <Modal className="admin-modal" opened={confirm} onClose={() => setConfirm(false)} title="Index neu aufbauen?" centered>
         <p style={{ marginTop: 0 }}>
           Dossra baut den Suchindex aus den gespeicherten Texten neu auf. Die Dateien werden nicht nochmals gelesen.
           Während des Aufbaus kann die Suche unvollständig sein.

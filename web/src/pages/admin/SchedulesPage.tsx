@@ -53,7 +53,7 @@ export function SchedulesPage() {
           </table>
         </div>
       )}
-      <Modal opened={editing !== null} onClose={() => setEditing(null)} title={editing?.label} centered>
+      <Modal className="admin-modal" opened={editing !== null} onClose={() => setEditing(null)} title={editing?.label} centered>
         {editing && <TimingForm schedule={editing} onDone={() => (setEditing(null), schedules.reload())} />}
       </Modal>
     </>

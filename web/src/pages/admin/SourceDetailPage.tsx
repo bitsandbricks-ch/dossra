@@ -96,7 +96,7 @@ export function SourceDetailPage() {
 
       {source.errors > 0 && <ErrorsPanel sourceId={source.id} />}
 
-      <Modal opened={confirmDelete} onClose={() => setConfirmDelete(false)} title="Quelle entfernen?" centered>
+      <Modal className="admin-modal" opened={confirmDelete} onClose={() => setConfirmDelete(false)} title="Quelle entfernen?" centered>
         <p style={{ marginTop: 0 }}>
           «{source.name}» und alle {formatNumber(source.files)} Dateien daraus verschwinden aus der Suche. Auf dem NAS
           ändert sich nichts.

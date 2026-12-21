@@ -14,10 +14,10 @@ export function SourcesPage() {
       <AdminTabs />
       <ErrorBox message={error} />
       <div className="admin-actions" style={{ justifyContent: 'space-between' }}>
-        <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>
+        <div className="admin-intro">
           Dossra liest jede Quelle mit einem eigenen, schreibgeschützten Konto. Am Container muss nichts geändert werden.
         </div>
-        <Link to="/admin/quellen/neu" className="primary-button" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>
+        <Link to="/admin/quellen/neu" className="primary-button">
           Quelle hinzufügen
         </Link>
       </div>

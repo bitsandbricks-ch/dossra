@@ -14,15 +14,17 @@ import { UsersPage } from './UsersPage';
 
 export default function AdminRoutes() {
   return (
-    <Routes>
-      <Route index element={<AdminHome />} />
-      <Route path="quellen" element={<SourcesPage />} />
-      <Route path="quellen/neu" element={<NewSourcePage />} />
-      <Route path="quellen/:id" element={<SourceDetailPage />} />
-      <Route path="personen" element={<UsersPage />} />
-      <Route path="auftraege" element={<JobsPage />} />
-      <Route path="zeitplaene" element={<SchedulesPage />} />
-      <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+    <div className="admin">
+      <Routes>
+        <Route index element={<AdminHome />} />
+        <Route path="quellen" element={<SourcesPage />} />
+        <Route path="quellen/neu" element={<NewSourcePage />} />
+        <Route path="quellen/:id" element={<SourceDetailPage />} />
+        <Route path="personen" element={<UsersPage />} />
+        <Route path="auftraege" element={<JobsPage />} />
+        <Route path="zeitplaene" element={<SchedulesPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </div>
   );
 }

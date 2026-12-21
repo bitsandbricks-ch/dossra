@@ -18,7 +18,7 @@ export function UsersPage() {
       <AdminTabs />
       <ErrorBox message={users.error} />
       <div className="admin-actions" style={{ justifyContent: 'space-between' }}>
-        <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>
+        <div className="admin-intro">
           Die NAS-Gruppen bestimmen, welche Dateien jemand findet. Auch Admins sehen nur, was ihre Gruppen erlauben.
         </div>
         <button type="button" className="primary-button" onClick={() => setEditing('new')}>Person hinzufügen</button>
@@ -47,7 +47,7 @@ export function UsersPage() {
           </table>
         </div>
       )}
-      <Modal opened={editing !== null} onClose={() => setEditing(null)} centered size="lg"
+      <Modal className="admin-modal" opened={editing !== null} onClose={() => setEditing(null)} centered size="lg"
         title={editing === 'new' ? 'Person hinzufügen' : 'Person bearbeiten'}>
         {editing !== null && (
           <UserForm user={editing === 'new' ? null : editing} groups={groups.data ?? []}
