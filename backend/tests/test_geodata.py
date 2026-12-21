@@ -291,4 +291,5 @@ def test_fetch_job_respects_outbound_switch_and_stores(env, monkeypatch):
 @needs_db
 def test_search_options_offer_the_art_filter(env):
     kinds = env("member").get("/api/search/options").json()["kinds"]
-    assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "sz.zonen", "sz.grundstuecke"]
+    assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "sz.zonen",
+                                         "sz.grundstuecke"]

@@ -73,6 +73,7 @@ class Module:
 
 
 GEOADMIN_TERMS = "https://www.geo.admin.ch/en/general-terms-of-use-fsdi"
+GEODIENSTE_TERMS = "https://www.geodienste.ch/terms-of-use"
 SWISSTOPO_TERMS = "https://www.swisstopo.admin.ch/ogd-conditions"
 SZ_GEODATA_TERMS = "https://www.sz.ch/public/upload/assets/8203/Nutzungsbestimmungen_Geobasisdaten_Kanton.pdf"
 SZ_SERVICES = ("https://www.sz.ch/verwaltung/umweltdepartement/amt-fuer-geoinformation/geoportal-webgis/"
@@ -106,10 +107,13 @@ SCHWEIZ = Module(
              "Bundesinventare als Kartenebenen auf geo.admin.ch: kostenlos, ohne Anmeldung, Fair use (keine Abfragen "
              "mit hoher Intensität). Quelle angeben: BAK (ISOS), BABS (KGS), ASTRA (IVS), BAFU (BLN).",
              GEOADMIN_TERMS, mode="site", own_search=True),
-        Part("ch.gefahren", "Gefahren, Lärm, Altlasten", "Gefahrenkarten, Strassen- und Bahnlärm, belastete Standorte",
-             "geo.admin.ch, Kantone", FAIR_USE,
-             "Kartendienste von geo.admin.ch: kostenlos, ohne Anmeldung, Fair use (Massenabfragen über den "
-             "Download-Dienst). Quelle angeben.", GEOADMIN_TERMS, mode="later"),
+        Part("ch.gefahren", "Naturgefahren und Baugrund",
+             "Gefahrenkarte des Kantons und seismische Baugrundklasse an der Projektadresse",
+             "Kantone (geodienste.ch), BAFU", FAIR_USE,
+             "Gefahrenkarten über geodienste.ch: in fast allen Kantonen frei, Quellenangabe Pflicht; höchstens "
+             "10 Abfragen pro Minute. Uri und Liechtenstein erlauben gewerbliche Nutzung nur mit Bewilligung: dort "
+             "nicht abgefragt. Baugrundklassen: geo.admin.ch, Fair use, Quelle BAFU.",
+             GEODIENSTE_TERMS, mode="site", own_search=True),
         Part("ch.karten", "Karten und 3D", "Landeskarte, Luftbild, Terrain, 3D-Gebäude", "swisstopo", DOWNLOAD,
              "Offene Behördendaten: frei nutzbar, auch gewerblich, mit Quellenangabe «© swisstopo».",
              SWISSTOPO_TERMS, mode="later"),
