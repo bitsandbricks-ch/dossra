@@ -334,3 +334,7 @@ button.page-pill { cursor: pointer; padding: 2px 9px; }
 .panel-stage.media { padding: 10px; }
 .panel-media { display: block; max-width: 100%; max-height: 480px; border-radius: 6px; background: #000; object-fit: contain; }
 img.panel-media { background: transparent; }
+
+/* Under the results: files hidden by search exclusion rules (board "Idee 21") */
+.hidden-note { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: #fafafb; border: 1px solid var(--d-card-line); border-radius: 12px; font-size: 13px; color: var(--d-muted); }
+.hidden-note .link-button { font-size: 13px; font-weight: 500; margin-left: auto; white-space: nowrap; }

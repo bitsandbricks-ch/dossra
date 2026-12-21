@@ -10,6 +10,7 @@ import { NotFoundPage } from '../NotFoundPage';
 import './admin.css';
 import { AdminHome } from './AdminHome';
 import { DuplicatesPage } from './DuplicatesPage';
+import { ExclusionsPage } from './ExclusionsPage';
 import { FeaturesPage } from './FeaturesPage';
 import { JobPage } from './JobPage';
 import { SourceDetailPage } from './SourceDetailPage';
@@ -27,6 +28,7 @@ export default function AdminRoutes() {
         <Route path="quellen/neu" element={<NewSourcePage />} />
         <Route path="quellen/:id" element={<SourceDetailPage />} />
         <Route path="funktionen" element={<FeaturesPage />} />
+        <Route path="ausschluesse" element={<ExclusionsPage />} />
         <Route path="doppelte" element={features.areas.duplicates ? <DuplicatesPage /> : <AreaOffPage area="duplicates" />} />
         <Route path="personen" element={<UsersPage />} />
         <Route path="aufgaben" element={<TasksPage />} />
