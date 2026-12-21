@@ -37,7 +37,7 @@ from ..core.models import (
     TaxItem,
     User,
 )
-from . import parcels
+from . import features, parcels, project_types
 from .home import ensure_tax_items
 from .indexing import request_refresh
 from .norms import replacement_alerts
@@ -59,7 +59,9 @@ def load(s: Session, data: dict[str, Any], source: Source | None) -> dict[str, i
     for p in data.get("projects", []):
         x = s.scalar(select(Project).where(Project.number == str(p["number"])))
         if x is None:
-            x = Project(number=str(p["number"]), name=p["name"])
+            # The seed file may name a type; otherwise the office's preset decides (Architekturbüro -> architektur).
+            x = Project(number=str(p["number"]), name=p["name"],
+                        type=p.get("type") or project_types.type_for_preset(features.get(s)["preset"]))
             s.add(x)
             out["projects"] += 1
         for k in ("name", "phase", "status", "address", "municipality", "canton", "egrid", "description", "visibility"):

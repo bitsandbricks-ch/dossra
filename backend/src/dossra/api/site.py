@@ -17,8 +17,8 @@ from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Project, ProjectSite
 from ..geo.geoadmin import GeoError
+from ..modules import project_types, site
 from ..modules import projects as proj
-from ..modules import site
 from .deps import DB, principal
 
 router = APIRouter(prefix="/api/projects/{pid}/grundstueck", tags=["grundstueck"])
@@ -28,7 +28,16 @@ def _project(s: Session, p: Principal, pid: uuid.UUID) -> Project:
     x = proj.get_visible(s, p, pid)
     if x is None:
         raise HTTPException(404, "Projekt nicht gefunden.")
+    if not project_types.has_part(x.type, site.PART):
+        raise HTTPException(404, f"Projekte vom Typ {project_types.label(x.type)} haben keinen Grundstück-Reiter.")
     return x
+
+
+def _writable(s: Session, x: Project) -> None:
+    """New fetches only while the type's module may start new work. Reading what is stored always works."""
+    if not project_types.part_writable(s, x.type, site.PART):
+        raise HTTPException(402, f"Das Modul {project_types.label(x.type)} ist abgelaufen. Die Grundstücksdaten "
+                                 "bleiben lesbar, neu abrufen geht nicht mehr.")
 
 
 def baudaten(canton: str | None) -> list[dict]:
@@ -46,11 +55,13 @@ def baudaten(canton: str | None) -> list[dict]:
     ]
 
 
-def _out(x: Project, row: ProjectSite | None) -> dict:
+def _out(x: Project, row: ProjectSite | None, writable: bool = True) -> dict:
     if not get_settings().outbound_enabled and row is None:
         status = "aus"
+    elif row is None and site.query_for(x) is None:
+        status = "keine_adresse"
     elif row is None:
-        status = "keine_adresse" if site.query_for(x) is None else "laeuft"
+        status = "laeuft" if writable else "modul_aus"  # an ended module starts no fetch
     else:
         status = row.status
     data = row.data if row is not None else {}
@@ -63,18 +74,20 @@ def _out(x: Project, row: ProjectSite | None) -> dict:
         "oereb_pdf": {"name": row.oereb_pdf_name, "at": row.oereb_pdf_at.isoformat()}
         if row and row.oereb_pdf_name else None,
         "baudaten": baudaten(canton), "outbound": get_settings().outbound_enabled,
+        "writable": writable,
     }
 
 
 @router.get("")
 def get_site(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     x = _project(s, p, pid)
-    return _out(x, site.request(s, x, actor_id=str(p.id)))
+    return _out(x, site.request(s, x, actor_id=str(p.id)), project_types.part_writable(s, x.type, site.PART))
 
 
 @router.post("/aktualisieren")
 def refresh_site(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     x = _project(s, p, pid)
+    _writable(s, x)
     if not get_settings().outbound_enabled:
         raise HTTPException(503, "Externe Abfragen sind ausgeschaltet.")
     if site.query_for(x) is None:
@@ -96,6 +109,7 @@ def map_picture(pid: uuid.UUID, name: str, s: Session = DB, p: Principal = Depen
 @router.post("/oereb-pdf")
 def fetch_oereb_pdf(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     x = _project(s, p, pid)
+    _writable(s, x)
     row = s.get(ProjectSite, x.id)
     if not get_settings().outbound_enabled:
         raise HTTPException(503, "Externe Abfragen sind ausgeschaltet.")

@@ -9,10 +9,12 @@ import type { ProjectDetail, SiteInfo } from './api';
 import ProjectsRoutes from './routes';
 
 const ME = { id: 'u1', email: 'lea@example.ch', name: 'Lea Muster', role: 'member', nas_groups: ['projekte'], office: 'Muster Architektur AG' };
-const PROJECT: ProjectDetail = {
-  id: 'p1', number: '2205', name: 'MFH Lindenhof', phase: null, status: 'aktiv', municipality: 'Oberägeri', canton: 'ZG', tags: [],
+let PROJECT: ProjectDetail;
+const ARCH: ProjectDetail = {
+  id: 'p1', number: '2205', name: 'MFH Lindenhof', type: 'architektur', type_label: 'Architektur', phase: null, status: 'aktiv', municipality: 'Oberägeri', canton: 'ZG', tags: [],
   visibility: 'buero', address: 'Lindenweg 4', egrid: null, description: null, folders: [], hidden_folders: 0, members: [], norms: [],
   alerts: [], my_role: 'mitarbeit', can_edit: false,
+  type_info: { id: 'architektur', label: 'Architektur', parts: ['grundstueck'], writable: true },
 };
 
 function site(over: Partial<SiteInfo> = {}): SiteInfo {
@@ -39,6 +41,7 @@ function site(over: Partial<SiteInfo> = {}): SiteInfo {
     oereb_pdf: null,
     baudaten: [{ icon: '₣', title: 'Baupreisindex', detail: 'BFS, halbjährlich', url: 'https://www.bfs.admin.ch' }],
     outbound: true,
+    writable: true,
     ...over,
   };
 }
@@ -48,6 +51,7 @@ let calls: string[];
 
 beforeEach(() => {
   calls = [];
+  PROJECT = ARCH;
   siteAnswer = () => site();
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://dossra.test');
@@ -137,5 +141,31 @@ describe('Grundstück tab', () => {
     expect(await screen.findByText('Grundstück nicht gefunden')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Nochmals versuchen' }));
     expect(calls).toContain('POST /api/projects/p1/grundstueck/aktualisieren');
+  });
+});
+
+describe('Grundstück and the project type (Idee 22)', () => {
+  it('a Tech project has no Grundstück tab and says why', async () => {
+    PROJECT = { ...ARCH, type: 'tech', type_label: 'Tech', type_info: { id: 'tech', label: 'Tech', parts: [], writable: true } };
+    show();
+    expect(await screen.findByText('Kein Grundstück')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Grundstück' })).not.toBeInTheDocument();
+  });
+
+  it('an ended module keeps the data readable but fetches nothing new', async () => {
+    PROJECT = { ...ARCH, type: 'ingenieur', type_label: 'Ingenieur', type_info: { id: 'ingenieur', label: 'Ingenieur', parts: ['grundstueck'], writable: false } };
+    siteAnswer = () => site({ writable: false });
+    show();
+    expect(await screen.findByText('W3 · Wohnzone 3')).toBeInTheDocument();
+    expect(screen.getByText(/Modul Ingenieur abgelaufen/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Amtlichen Auszug als PDF ablegen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Jetzt aktualisieren' })).not.toBeInTheDocument();
+  });
+
+  it('an ended module with nothing fetched yet says so', async () => {
+    PROJECT = { ...ARCH, type_info: { ...ARCH.type_info, writable: false } };
+    siteAnswer = () => site({ status: 'modul_aus', data: null, writable: false });
+    show();
+    expect(await screen.findByText('Modul abgelaufen')).toBeInTheDocument();
   });
 });
