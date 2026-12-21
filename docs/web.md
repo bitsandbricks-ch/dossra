@@ -75,7 +75,8 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 - **Folders** (spec boards "Idee 7" and "Idee 7b"). `/dateien` lists the sources, `/dateien/ordner/<source id>?pfad=…`
   one folder: the way down as links, the folder tree on the left, subfolders and files on the right
   (`pages/files/FolderPage.tsx`, API `/api/folders`). With `q` (kept from the results) it counts matches per file and
-  subfolder, fades the rest, and "Nur Treffer" hides it; `datei=<id>` marks the file you came from. Every file path
+  subfolder, fades the rest, and "Nur Treffer" hides it; the pill "Suche: «…» ×" names that
+  search and ends it. A search inside a file (`wort` on the file page) never reaches the folder. `datei=<id>` marks the file you came from. Every file path
   (result cards, the list, the side panel, the file page) is a row of links, one per folder
   (`pages/files/PathCrumbs.tsx`), and "Im Ordner anzeigen" sits in the side panel, the right-click menu and on the
   file page. Searching from a folder page keeps the folder: the search page then shows a "Nur in: …" chip with

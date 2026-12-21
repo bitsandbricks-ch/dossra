@@ -3,7 +3,8 @@
  *
  * Left: the folder tree down to this folder (each level with its subfolders and visible file counts). Right: the
  * subfolders and files in it. With a search (`q`, kept from the results) each file and subfolder shows how many
- * matches it has, files without one are faded, and "Nur Treffer" hides them. `datei` marks the file you came from.
+ * matches it has, files without one are faded, and "Nur Treffer" hides them. The pill "Suche: «…» ×" shows that search
+ * and ends it. `datei` marks the file you came from.
  *
  * Everything comes from /api/folders, which lists only what the NAS lets this person see: a locked folder is
  * missing, not greyed out, and opening one answers "Ordner nicht gefunden" like a folder that does not exist.
@@ -69,7 +70,7 @@ export function FolderPage() {
   const path = params.get('pfad') ?? '';
   const q = params.get('q') ?? '';
   const cameFrom = params.get('datei');
-  const onlyMatches = params.get('nur') === 'treffer';
+  const onlyMatches = q.trim() !== '' && params.get('nur') === 'treffer';
   const [data, setData] = useState<Folder | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [matches, setMatches] = useState<Matches | null>(null);
@@ -134,6 +135,13 @@ export function FolderPage() {
     setParams(next, { replace: true });
   };
 
+  const clearSearch = () => {
+    const next = new URLSearchParams(params);
+    next.delete('q');
+    next.delete('nur');
+    setParams(next, { replace: true });
+  };
+
   async function copyPath() {
     const text = [data!.source.name, data!.path].filter(Boolean).join('/');
     try {
@@ -182,8 +190,14 @@ export function FolderPage() {
 
         <section className="folder-card folder-list" aria-label={`Inhalt von ${name}`}>
           <div className="folder-list-head">
+            {q && (
+              <button type="button" className="filter-pill on" title="Suche löschen und alle Dateien normal zeigen"
+                aria-label={`Suche «${q}» löschen`} onClick={clearSearch}>
+                Suche: «{q}» <span aria-hidden>×</span>
+              </button>
+            )}
             {matches ? (
-              <><b>{matchedFiles} von {fileCount} Dateien</b><span className="muted">passen zu «{q}» in diesem Ordner</span></>
+              <><b>{matchedFiles} von {fileCount} Dateien</b><span className="muted">passen zur Suche</span></>
             ) : (
               <><b>{fileCount} {data.files.length === 1 ? 'Datei' : 'Dateien'}</b>{here.folders.length > 0 && <span className="muted">· {here.folders.length} {here.folders.length === 1 ? 'Ordner' : 'Ordner'}</span>}</>
             )}
