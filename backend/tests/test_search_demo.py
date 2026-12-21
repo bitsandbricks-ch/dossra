@@ -1,4 +1,4 @@
-"""Search quality over the ARDE demo share (demo-data/). Indexes the share the way the server does (extract without
+"""Search quality over the demo share (demo-data/). Indexes the share the way the server does (extract without
 OCR, folder rules from seed.json) and checks that words in the files are found, and that permissions hold.
 
 Uses demo-data/out/ if it exists, else generates the share into a temp folder (about 20 seconds). Skipped when the
@@ -22,7 +22,7 @@ from dossra.search.index import IndexDoc, SearchIndex, fold
 from dossra.search.service import Searcher
 
 DEMO = Path(__file__).resolve().parents[2] / "demo-data"
-EVERY_GROUP = ["projekte", "buero-leitung", "administration", "lernende", "extern-plar"]
+EVERY_GROUP = ["projekte", "buero-leitung", "administration", "lernende", "extern-partner"]
 
 
 class _Rule:
@@ -38,7 +38,7 @@ def demo(tmp_path_factory):
             pytest.skip("demo-data/generate.py not in this checkout")
         out = tmp_path_factory.mktemp("demo")
         subprocess.run([sys.executable, str(DEMO / "generate.py"), "--out", str(out)], check=True, capture_output=True)
-    share = out / "ARDE-Demo"
+    share = next(p for p in out.iterdir() if p.is_dir())  # the share folder, e.g. Dossra-Demo
     seed = json.loads((out / "seed.json").read_text())
     manifest = json.loads((out / "manifest.json").read_text())["files"]
     rules = [_Rule(r["path"], r["groups"]) for r in seed["access_rules"]]
@@ -110,21 +110,21 @@ def test_restricted_files_follow_the_nas(demo):
             continue
         word = e["expected_terms"][0]
         assert e["path"] in _ids(s, word, groups=allowed[:1]), e["path"]
-        assert e["path"] not in _ids(s, word, groups=["projekte", "lernende", "extern-plar"]), e["path"]
+        assert e["path"] not in _ids(s, word, groups=["projekte", "lernende", "extern-partner"]), e["path"]
     # Personnel files are invisible to staff, whatever the query.
     for q in ("Lohnliste", "Lohn*", "Lohnlist~", "ordner:Personal", "typ:xlsx", "-Holz", "jahr:2026"):
         assert not [i for i in _ids(s, q, groups=["projekte"]) if i.startswith("_Office/Personal")], q
 
 
 def test_partner_sees_only_shared_project(demo):
-    hits = _ids(demo["searcher"], "Protokoll", groups=["extern-plar"])
+    hits = _ids(demo["searcher"], "Protokoll", groups=["extern-partner"])
     assert hits and all(h.startswith(("Projekte/2402_", "Normen/")) for h in hits)
 
 
 def test_german_queries_on_demo(demo):
     s = demo["searcher"]
-    assert any("2503_MFH_Schoental" in h for h in _ids(s, "Schöntal")[:3])
-    assert set(_ids(s, "Schöntal")) == set(_ids(s, "Schoental"))
+    assert any("2205_MFH_Lindenhof_Oberaegeri" in h for h in _ids(s, "Oberägeri")[:3])
+    assert set(_ids(s, "Oberägeri")) == set(_ids(s, "Oberaegeri"))
     assert _ids(s, "Ausführung") and set(_ids(s, "Ausführung")) == set(_ids(s, "Ausfuehrung"))
     assert any(h.endswith("Brandschutzkonzept.pdf") for h in _ids(s, "Konzept"))
     assert any(h.endswith("Brandschutzkonzept.pdf") for h in _ids(s, "Brandschuzkonzept~"))

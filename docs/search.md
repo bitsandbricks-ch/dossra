@@ -102,7 +102,7 @@ Englische Namen gehen auch: `project:`, `title:`, `file:`, `folder:`, `text:`, `
 ## For maintainers (English)
 
 Code: `backend/src/dossra/search/`. Tests: `backend/tests/test_search_quality.py` (small fixed corpus, fast) and
-`backend/tests/test_search_demo.py` (the ARDE demo share; generates it if `demo-data/out/` is missing).
+`backend/tests/test_search_demo.py` (the demo share; generates it if `demo-data/out/` is missing).
 
 **Index** (`index.py`). One Tantivy document per page. Text fields exist twice:
 

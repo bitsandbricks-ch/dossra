@@ -1,5 +1,5 @@
 """Search quality on a small fixed set of files: German word forms, spellings, compounds, the query language,
-snippets, ranking and permissions. Fast; runs everywhere. The same checks over the ARDE demo share are in
+snippets, ranking and permissions. Fast; runs everywhere. The same checks over the demo share are in
 test_search_demo.py.
 """
 
