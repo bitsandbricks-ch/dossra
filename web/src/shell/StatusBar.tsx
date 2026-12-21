@@ -1,7 +1,12 @@
-/** The quiet line under every page: how many files are read, what is waiting, when the NAS was last read. */
+/**
+ * The quiet line under every page: how many files are read, what is waiting, when the NAS was last read, and
+ * whether indexing is paused because there is no valid licence key (docs/licensing.md).
+ */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { overview, type Overview } from '../api';
+import { isAdmin, useMe } from '../auth';
+import { getLicence } from '../pages/licence/api';
 import { formatAgo, formatNumber } from '../format';
 
 const REFRESH_MS = 60_000;
@@ -9,6 +14,8 @@ const REFRESH_MS = 60_000;
 export function StatusBar() {
   const [data, setData] = useState<Overview | null>(null);
   const [failed, setFailed] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const me = useMe();
 
   useEffect(() => {
     let alive = true;
@@ -17,6 +24,7 @@ export function StatusBar() {
         (o) => alive && (setData(o), setFailed(false)),
         () => alive && setFailed(true),
       );
+      getLicence().then((l) => alive && setPaused(!l.indexing), () => undefined);
     load();
     const t = window.setInterval(load, REFRESH_MS);
     return () => {
@@ -31,6 +39,12 @@ export function StatusBar() {
         <span>
           <span className="dot" style={{ background: 'var(--bnb-err, #b91c1c)' }} />
           Server nicht erreichbar
+        </span>
+      )}
+      {paused && (
+        <span className="statusbar-paused" title="Ohne gültigen Lizenzschlüssel werden keine neuen Dateien gelesen. Die Suche läuft weiter.">
+          <span className="dot" style={{ background: '#b45309' }} />
+          {isAdmin(me) ? <Link to="/admin/lizenz">Indexierung pausiert: keine gültige Lizenz</Link> : 'Indexierung pausiert: keine gültige Lizenz'}
         </span>
       )}
       {data && (
