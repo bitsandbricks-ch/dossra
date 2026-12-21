@@ -12,6 +12,7 @@ import html
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unicodedata
@@ -173,6 +174,49 @@ def convert_to_pdf(d: Document, data: bytes) -> Path:
                 raise RuntimeError("Vorschau nicht möglich: LibreOffice konnte die Datei nicht umwandeln.")
             shutil.move(str(out), target)
             _drop_old(d, target)  # older versions of this file
+    return target
+
+
+# --- small picture for the result card ---------------------------------------------------------------------------------
+
+THUMB_IMAGE_EXTS = {"jpg", "jpeg", "png", "gif", "webp", "tif", "tiff"}
+THUMB_MAX_MB = 100
+THUMB_TIMEOUT_S = 20
+_thumb_slots = threading.BoundedSemaphore(2)  # a page of results asks for many at once
+
+
+def thumb_kind(d: Document) -> str | None:
+    """"pdf" or "image", or None when the file has no picture. An Office file has one once somebody has opened its
+    preview: converting every file of a result list would keep LibreOffice busy for minutes."""
+    ext = d.ext.lower()
+    if ext in THUMB_IMAGE_EXTS:
+        return "image"
+    return "pdf" if ext in PDF_EXTS or (ext in OFFICE_EXTS and cached_pdf(d)) else None
+
+
+def cached_thumb(d: Document) -> Path | None:
+    """The picture, or an empty file when this version of the file could not be drawn."""
+    p = _cache_path(d, "webp")
+    return p if p.exists() else None
+
+
+def make_thumb(d: Document, kind: str, data: bytes) -> Path:
+    """Draw the first page or the picture, cached until the file changes. A failure is kept as an empty file, so a
+    broken file is not tried again with every search."""
+    target = _cache_path(d, "webp")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with _thumb_slots, tempfile.TemporaryDirectory(prefix="dossra-thumb-") as tmp:
+        src, out = Path(tmp) / "datei", Path(tmp) / "bild.webp"
+        src.write_bytes(data)
+        try:
+            done = subprocess.run([sys.executable, "-m", "dossra.thumbnail", kind, str(src), str(out)], capture_output=True,
+                                  timeout=THUMB_TIMEOUT_S, check=False).returncode == 0
+        except subprocess.TimeoutExpired:
+            done = False
+        part = target.with_name(f"{target.name}.{uuid.uuid4().hex}.part")
+        part.write_bytes(out.read_bytes() if done and out.exists() else b"")
+        part.replace(target)
+    _drop_old(d, target)
     return target
 
 

@@ -1,16 +1,16 @@
 /**
  * The results as cards (spec board "Karten", Idee 2; the default view, "Liste" is ResultsTable.tsx).
  *
- * A file card: a small picture of the type, the title with its ending, the relevance meter (how many search words
+ * A file card: a small picture of the file, the title with its ending, the relevance meter (how many search words
  * the file has, at how many places), two lines of the best match, project, NAS path and the pages with matches.
  * Norms from the register (never norm text) and projects with matches sit among the files as slim cards.
  * Mouse and keyboard work as in the list: useResultNav.tsx.
  */
 import { useState, type HTMLAttributes, type Ref } from 'react';
 import { Link } from 'react-router-dom';
-import type { NormCard, ProjectHitCard, SearchHit } from '../../api';
+import { documentPage, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
 import { snippetParts, trimToHit } from '../../format';
-import { previewUrl } from '../files/api';
+import { thumbUrl } from '../files/api';
 import { PathCrumbs } from '../files/PathCrumbs';
 import { Parts } from './Parts';
 import { mixRows, titleAfterCode } from './ResultsTable';
@@ -126,17 +126,25 @@ function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; que
 }
 
 /** A small picture of the file: the image itself, a 3D cube, a plan, or a page with lines. */
+/** The file as a small picture: its first page or the image itself; without one the first lines of its text, or a drawn icon. */
 function Thumb({ hit }: { hit: SearchHit }) {
   const [broken, setBroken] = useState(false);
+  const [text, setText] = useState('');
   const ext = hit.ext.toLowerCase();
-  if (IMAGE_EXT.includes(ext) && !broken) {
+  const drawn = MODEL_EXT.includes(ext) || PLAN_EXT.includes(ext);
+  const image = IMAGE_EXT.includes(ext);
+  if (!drawn && !broken) {
+    const noPicture = () => {
+      setBroken(true);
+      if (!image && hit.text_searched !== false) documentPage(hit.id, 1).then((p) => setText(p.text.trim().slice(0, 700)), () => {});
+    };
     return (
-      <div className="thumb thumb-photo">
-        <img src={previewUrl(hit.id)} alt="" loading="lazy" onError={() => setBroken(true)} />
+      <div className={image ? 'thumb thumb-photo' : 'thumb thumb-sheet'}>
+        <img src={thumbUrl(hit.id)} alt="" loading="lazy" onError={noPicture} />
       </div>
     );
   }
-  if (MODEL_EXT.includes(ext) || PLAN_EXT.includes(ext)) {
+  if (drawn) {
     return (
       <div className="thumb thumb-icon" aria-hidden>
         {MODEL_EXT.includes(ext) ? (
@@ -151,6 +159,7 @@ function Thumb({ hit }: { hit: SearchHit }) {
       </div>
     );
   }
+  if (text) return <div className="thumb thumb-page thumb-text" aria-hidden>{text}</div>;
   return (
     <div className="thumb thumb-page" aria-hidden>
       <div className="thumb-head" />

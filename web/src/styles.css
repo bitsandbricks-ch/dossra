@@ -260,6 +260,9 @@ button.page-pill { cursor: pointer; padding: 2px 9px; }
 .thumb-line { height: 3px; border-radius: 2px; background: #e4e4e7; margin-top: 5px; }
 .thumb-line.hit { background: #d6e4da; }
 .thumb-icon { background: var(--d-planblau-tint); display: flex; align-items: center; justify-content: center; }
+.thumb-text { padding: 7px; font-size: 5px; line-height: 1.45; color: #52525b; white-space: pre-line; overflow-wrap: anywhere; }
+.thumb-sheet { background: #fff; border: 1px solid var(--d-card-line); }
+.thumb-sheet img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .thumb-photo { background: linear-gradient(160deg, #c9d6c3 0%, #9fb49a 45%, #6f7f68 46%, #8a8f86 100%); }
 .thumb-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .slim-box { width: 86px; flex: 0 0 86px; min-height: 58px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-family: var(--bnb-font-mono); font-weight: 500; text-align: center; font-size: 13px; line-height: 1.25; padding: 6px 4px; box-sizing: border-box; }
