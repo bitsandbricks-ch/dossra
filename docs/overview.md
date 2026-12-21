@@ -16,7 +16,7 @@ shows what Dossra has found, not the free space on the disks.
 | letzte 30 Tage | files whose modification time is in the last 30 days, and the type with the most bytes |
 | Platz nach Art | file endings grouped in `KINDS` (Fotos, Videos, Archive, Dokumente, Musik, Pläne und 3D, Andere) |
 | Neu pro Jahr | bytes by year of the modification time (Swiss time), last 15 years; older files count in the first bar |
-| Grösste Ordner | the first two folder levels (`Fotos/2019`), largest 5; the source name is added when there are several |
+| Grösste Ordner und Dateien | full-width tree under the tiles, `GET /api/admin/overview/tree?quelle=&pfad=`: per level the subfolders (up to 50) and the 10 biggest files, largest first, plus "N weitere Dateien"; a folder loads its level when opened. With several sources and none chosen the top level lists the sources. Shares are of the top level |
 | Fotos mit Ort | photos whose extracted text has a `GPS:` line (written by the image extractor from EXIF) |
 | Gelesene Seiten | `page_count` of read files, and of those read with OCR |
 | Doppelt belegt | same sum as System › Doppelte Dateien (SHA-256 groups, size × copies) |

@@ -6,7 +6,7 @@
 
 /* Title row: "System" left, tabs right; the open tab is a small white card (board "Idee 4"). */
 .admin-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-left: 8px; }
-.admin-title h1 { margin: 0; font-size: 22px; font-weight: 600; flex: 1; }
+.admin-title h1 { margin: 0; font-size: 22px; font-weight: 600; flex: 1; white-space: nowrap; }
 .admin-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .admin-tabs a { padding: 6px 14px; border-radius: 8px; border: 1px solid transparent; text-decoration: none; color: var(--d-muted); font-size: 14px; }
 .admin-tabs a:hover { color: var(--d-ink); }
@@ -312,3 +312,30 @@ a.ov-kind:hover .ov-bar { background: var(--d-planblau-hover); }
   .setup-side { width: auto; flex: none; }
 }
 .setup-actions .plain-button { height: 38px; padding: 0 16px; font-size: 14px; cursor: pointer; font-family: inherit; }
+
+/* Grösste Ordner und Dateien: full-width tree under the overview grid. */
+.ov-tree { padding: 14px 0 6px; }
+.ov-tree-head { display: flex; align-items: baseline; gap: 8px; padding: 0 18px 6px; }
+.ov-tree-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ov-tree-table th { padding: 6px 18px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--d-muted); font-weight: 600; text-align: right; border-bottom: 1px solid var(--d-card-line); }
+.ov-tree-table th:first-child { text-align: left; }
+.ov-tree-table td { padding: 6px 18px; border-bottom: 1px solid var(--d-line-soft); text-align: right; white-space: nowrap; }
+.ov-tree-table tr:last-child td { border-bottom: 0; }
+.ov-tree-table td:first-child { text-align: left; width: 55%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ov-tree-table td.mono { font-family: var(--bnb-font-mono); font-size: 12px; }
+.ov-tree-table .ov-tree-faint { color: var(--d-muted); }
+.ov-tree-table th.ov-tree-barcol, .ov-tree-table td.ov-tree-barcol { width: 26%; text-align: left; }
+.ov-tree-folder:hover, .ov-tree-file:hover { background: #fafafb; }
+.ov-tree-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; color: var(--d-ink); cursor: pointer; max-width: 100%; }
+.ov-tree-toggle svg { color: var(--d-muted); flex: none; }
+.ov-tree-toggle:hover .ov-tree-name { color: var(--d-planblau); }
+.ov-tree-caret { display: inline-block; width: 14px; font-size: 11px; color: var(--d-muted); flex: none; }
+.ov-tree-name { overflow: hidden; text-overflow: ellipsis; }
+.ov-tree-file .ext { margin: 0 8px 0 0; }
+.ov-tree-file a { color: var(--d-ink); text-decoration: none; }
+.ov-tree-file a:hover { color: var(--d-planblau); text-decoration: underline; }
+.ov-tree-more td { color: var(--d-faint); font-size: 13px; }
+.ov-tree-share { display: flex; align-items: center; gap: 10px; }
+.ov-tree-share .ov-track { flex: 1; height: 10px; }
+.ov-tree-share .ov-bar { height: 10px; }
+.ov-tree-share .mono { font-family: var(--bnb-font-mono); font-size: 12px; color: var(--d-muted); width: 52px; text-align: right; }

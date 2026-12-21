@@ -5,7 +5,7 @@ The System section is for admins only. `App.tsx` shows it to admins, and every `
 
 | Page | Path | What it does |
 |---|---|---|
-| Übersicht | `/admin` | "Was liegt auf meinem NAS?": size, files, share indexed, growth, space by type, formats, data per year, biggest folders, facts; "Index neu aufbauen" at the bottom. Details: [overview.md](overview.md) |
+| Übersicht | `/admin` | "Was liegt auf meinem NAS?": size, files, share indexed, growth, space by type, formats, data per year, facts, biggest folders and files as a tree; "Index neu aufbauen" at the bottom. Details: [overview.md](overview.md) |
 | Datenquellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
 | Quelle hinzufügen | `/admin/quellen/neu` | Pick a connector, fill in its form, "Verbindung testen", save |
 | Quelle | `/admin/quellen/:id` | Test, "Jetzt lesen", folder rules, edit connection, unreadable files, remove |
