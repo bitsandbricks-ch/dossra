@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Generate the ARDE demo NAS share for Dossra tests.
+"""Generate the Dossra demo NAS share for Dossra tests.
 
 Usage:
     python3 demo-data/generate.py            # writes demo-data/out/
-    python3 demo-data/generate.py --zip      # also writes demo-data/out/ARDE-Demo.zip
+    python3 demo-data/generate.py --zip      # also writes demo-data/out/Dossra-Demo.zip
 
 Output (demo-data/out/):
-    ARDE-Demo/            folder tree to copy onto the NAS share as is
+    Dossra-Demo/            folder tree to copy onto the NAS share as is
     seed.json             projects, users, access rules for `dossra seed`
     norm-register.csv     register rows for `dossra seed-norms` (no norm text)
     manifest.json         one entry per file with expected search terms
@@ -49,7 +49,7 @@ from reportlab.lib.pdfencrypt import StandardEncryption
 import demo_content as C
 
 HERE = Path(__file__).resolve().parent
-ROOT_NAME = "ARDE-Demo"
+ROOT_NAME = "Dossra-Demo"
 PHASES = ["01_Akquise", "02_Vorprojekt", "03_Bauprojekt", "04_Bewilligung",
           "05_Ausschreibung", "06_Ausfuehrung", "07_Protokolle", "08_Fotos", "09_Plaene"]
 
@@ -463,7 +463,7 @@ def ifc_file(path: Path, p: dict, storeys: int, rooms: list[str]) -> None:
         return "".join(out)
 
     person = add("IFCPERSON($,'Demo','Dossra',$,$,$,$,$)")
-    org = add("IFCORGANIZATION($,'ARDE Architektur AG (Demo)',$,$,$)")
+    org = add("IFCORGANIZATION($,'Muster Architektur AG',$,$,$)")
     po = add(f"IFCPERSONANDORGANIZATION(#{person},#{org},$)")
     app = add(f"IFCAPPLICATION(#{org},'1.0','Dossra Demo Generator','DOSSRA-DEMO')")
     oh = add(f"IFCOWNERHISTORY(#{po},#{app},$,.ADDED.,$,$,$,0)")
@@ -516,7 +516,7 @@ def ifc_file(path: Path, p: dict, storeys: int, rooms: list[str]) -> None:
     stamp = dt.datetime(2026, 12, 21, 10, 0).strftime("%Y-%m-%dT%H:%M:%S")
     head = ("ISO-10303-21;\nHEADER;\n"
             "FILE_DESCRIPTION(('ViewDefinition [ReferenceView]','DEMODATEN fiktives Modell'),'2;1');\n"
-            f"FILE_NAME('{path.name}','{stamp}',('Dossra Demo'),('ARDE Architektur AG (Demo)'),'','Dossra Demo Generator','');\n"
+            f"FILE_NAME('{path.name}','{stamp}',('Dossra Demo'),('Muster Architektur AG'),'','Dossra Demo Generator','');\n"
             "FILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n")
     path.write_text(head + "\n".join(lines) + "\nENDSEC;\nEND-ISO-10303-21;\n", encoding="ascii")
 
@@ -531,9 +531,9 @@ def rooms_for(p: dict) -> list[str]:
         return ["Klassenzimmer", "Gruppenraum", "Korridor", "WC", "Lehrerzimmer"]
     if "Bank" in p["name"]:
         return ["Kundenzone", "Beratung", "Bancomat", "Backoffice"]
-    if "Pavillon" in p["name"]:
+    if "Besucherzentrum" in p["name"]:
         return ["Foyer", "Ausstellungsraum", "Lager"]
-    if "Schwanau" in p["name"]:
+    if "Gasthaus" in p["name"]:
         return ["Gaststube", "Küche", "Terrasse", "Anbau", "Lager"]
     return ["Wohnen/Essen", "Küche", "Zimmer 1", "Zimmer 2", "Bad", "Korridor"]
 
@@ -607,7 +607,7 @@ def build_project(p: dict) -> None:
         f = base / "01_Akquise" / f"Zusammenarbeitsvereinbarung {p['partners'][0]}.docx"
         docx_file(f, f"Zusammenarbeit mit {p['partners'][0]}", [
             f"Projekt {p['number']} {p['name']}.", f"Partner: {p['partners'][0]} (Name öffentlich, Inhalt fiktiv).",
-            "Aufteilung: Entwurf und Ausführungsplanung gemeinsam, Bauleitung durch ARDE.",
+            "Aufteilung: Entwurf und Ausführungsplanung gemeinsam, Bauleitung durch Muster Architektur.",
             "Datenablage: gemeinsamer Projektordner auf dem NAS, Zugriff für Gruppe extern.",
         ])
         record(f, p, "Vertrag", add_days(acq, 20), pt + ["Zusammenarbeitsvereinbarung", p["partners"][0]])
@@ -854,7 +854,7 @@ def build_office() -> None:
     xlsx_file(f, {"Löhne": rows}, "Lohnliste 2026 (fiktiv)")
     record(f, None, "Personal", day, ["Lohnliste", "Jahreslohn", "Pensum"], restricted=["buero-leitung"])
     f = o / "Personal" / "Mitarbeitende" / "Arbeitsvertrag_Muster_Bauleitung.docx"
-    docx_file(f, "Arbeitsvertrag (Muster, fiktiv)", ["Arbeitgeberin: ARDE Architektur AG (Demo)", "Funktion: Bauleiter:in",
+    docx_file(f, "Arbeitsvertrag (Muster, fiktiv)", [f"Arbeitgeberin: {C.OFFICE}", "Funktion: Bauleiter:in",
                                                      "Probezeit 3 Monate, Kündigungsfrist 3 Monate (fiktiv).", "Ferien: 25 Tage."])
     record(f, None, "Personal", day, ["Arbeitsvertrag", "Probezeit", "Kündigungsfrist"], restricted=["buero-leitung"])
     f = o / "Personal" / "Qualifikation_Lernende_2026.pdf"
@@ -962,7 +962,7 @@ def write_seed() -> None:
             "canton": p["canton"], "tags": p["tags"],
             "folders": [f"Projekte/{p['number']}_{p['slug']}"], "norms": p["norms"],
             "client": p["client"], "partners": p["partners"], "start": p["start"], "end": p["end"],
-            "lat": p["lat"], "lon": p["lon"], "source_url": p["source"],
+            "lat": p["lat"], "lon": p["lon"],
         })
     users = []
     for name, role, sysrole, groups in C.USERS:
@@ -974,16 +974,16 @@ def write_seed() -> None:
             "projects": {nr: rl for nr, roles in C.PROJECT_ROLES.items() for n, rl in roles.items() if n == name},
         })
     seed = {
-        "_comment": C.DEMO_NOTICE + " Folder paths are relative to the ARDE-Demo share root.",
+        "_comment": C.DEMO_NOTICE + " Folder paths are relative to the Dossra-Demo share root.",
         "projects": projects,
         "users": users,
         "access_rules": [
             {"path": "_Office/Personal", "groups": ["buero-leitung"]},
             {"path": "_Office/Finanzen", "groups": ["buero-leitung", "administration"]},
             {"path": "Projekte", "groups": ["projekte", "lernende"]},
-            {"path": "Projekte/2402_Doppelkindergarten_Brunnen", "groups": ["projekte", "lernende", "extern-plar"]},
+            {"path": next(f"Projekte/{p['number']}_{p['slug']}" for p in C.PROJECTS if p["number"] == "2402"), "groups": ["projekte", "lernende", "extern-partner"]},
             {"path": "_Office", "groups": ["projekte", "lernende"]},
-            {"path": "Normen", "groups": ["projekte", "lernende", "extern-plar"]},
+            {"path": "Normen", "groups": ["projekte", "lernende", "extern-partner"]},
         ],
     }
     (OUT / "seed.json").write_text(json.dumps(seed, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -1007,13 +1007,12 @@ def write_register() -> None:
 
 
 def write_readme() -> None:
-    text = f"""DEMODATEN – ARDE Demo-Ablage für Dossra
+    text = f"""DEMODATEN – Demo-Ablage für Dossra
 
 {C.DEMO_NOTICE}
 
-Projektnamen, Orte, Jahre und Bauweisen stammen aus den öffentlichen
-Projektseiten auf arde.ch. Alle Dokumente, Zahlen, Personen und Firmen sind
-erfunden. Fotos und Pläne sind generiert, nicht von arde.ch kopiert.
+Das Büro {C.OFFICE}, alle Projekte, Bauherrschaften, Personen, Firmen,
+Dokumente, Zahlen, Fotos und Pläne sind erfunden. Nur die Gemeinden sind echt.
 
 Ordner:
   Projekte/<Nr>_<Name>/01_Akquise … 09_Plaene
@@ -1043,7 +1042,7 @@ def main() -> None:
     global OUT, SHARE
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=str(HERE / "out"), help="output folder (default demo-data/out)")
-    ap.add_argument("--zip", action="store_true", help="also write ARDE-Demo.zip")
+    ap.add_argument("--zip", action="store_true", help="also write Dossra-Demo.zip")
     a = ap.parse_args()
     OUT = Path(a.out)
     SHARE = OUT / ROOT_NAME

@@ -1,0 +1,57 @@
+/**
+ * Routes. The shell (rail, top bar, status bar) stays while pages change inside it.
+ *
+ * Each area owns its own folder and its own routes file, so pages can be built without touching
+ * this file: pages/projects/routes.tsx, pages/norms/routes.tsx, pages/alerts/routes.tsx,
+ * pages/admin/routes.tsx. See docs/web.md.
+ */
+import { BnbProvider } from '@bitsandbricks/ui';
+import { Center, Loader, MantineProvider } from '@mantine/core';
+import { Link, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
+import { AuthProvider, isAdmin, useAuth } from './auth';
+import { LoginPage } from './pages/LoginPage';
+import { NotFoundPage } from './pages/NotFoundPage';
+import AdminRoutes from './pages/admin/routes';
+import AlertsRoutes from './pages/alerts/routes';
+import NormsRoutes from './pages/norms/routes';
+import ProjectsRoutes from './pages/projects/routes';
+import { SearchPage } from './pages/search/SearchPage';
+import { Shell } from './shell/Shell';
+import { theme } from './theme';
+
+export function App() {
+  return (
+    <MantineProvider theme={theme} defaultColorScheme="light" forceColorScheme="light">
+      <BnbProvider theme={theme} locale="de" link={Link} useSearchParams={useSearchParams} defaultColorScheme="light">
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </BnbProvider>
+    </MantineProvider>
+  );
+}
+
+function AppRoutes() {
+  const { user } = useAuth();
+  if (user === undefined) {
+    return (
+      <Center h="100vh">
+        <Loader color="dark" size="sm" aria-label="Lädt" />
+      </Center>
+    );
+  }
+  if (user === null) return <LoginPage />;
+  return (
+    <Shell>
+      <Routes>
+        <Route path="/" element={<SearchPage />} />
+        <Route path="/projekte/*" element={<ProjectsRoutes />} />
+        <Route path="/normen/*" element={<NormsRoutes />} />
+        <Route path="/meldungen/*" element={<AlertsRoutes />} />
+        <Route path="/admin/*" element={isAdmin(user) ? <AdminRoutes /> : <NotFoundPage />} />
+        <Route path="/suche" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Shell>
+  );
+}
