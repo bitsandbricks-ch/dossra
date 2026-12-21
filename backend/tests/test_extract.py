@@ -322,6 +322,35 @@ def test_image_exif_without_ocr():
     assert gps_position(buf.getvalue()) == pytest.approx((47.0, 8.6))
 
 
+def _with_iptc(jpeg: bytes, datasets: list[tuple[int, str]]) -> bytes:
+    """Add an IPTC block (Photoshop APP13 segment, as Lightroom writes it) to a JPEG."""
+    import struct
+
+    iptc = b"".join(b"\x1c\x02" + bytes([ds]) + struct.pack(">H", len(v.encode())) + v.encode() for ds, v in datasets)
+    if len(iptc) % 2:
+        iptc += b"\x00"
+    resource = b"8BIM" + struct.pack(">H", 0x0404) + b"\x00\x00" + struct.pack(">I", len(iptc)) + iptc
+    body = b"Photoshop 3.0\x00" + resource
+    return jpeg[:2] + b"\xff\xed" + struct.pack(">H", len(body) + 2) + body + jpeg[2:]
+
+
+def test_image_lens_size_and_iptc():
+    from PIL import Image
+
+    img = Image.new("RGB", (640, 480), "white")
+    exif = img.getexif()
+    exif.get_ifd(0x8769)[0xA434] = "EF16-35mm f/4L IS USM"
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", exif=exif)
+    data = _with_iptc(buf.getvalue(), [(5, "Fassade Süd"), (25, "Holzbau"), (25, "Fassade"), (120, "Nach Montage"),
+                                       (90, "Schwyz"), (101, "Schweiz")])
+    t = text_of(extract(data, "jpg", ocr=False))
+    assert "Objektiv: EF16-35mm f/4L IS USM" in t
+    assert "Grösse: 640 x 480 Pixel" in t
+    assert "Titel: Fassade Süd" in t and "Stichwörter: Holzbau, Fassade" in t
+    assert "Beschreibung: Nach Montage" in t and "Ort: Schwyz" in t and "Land: Schweiz" in t
+
+
 def test_broken_image_never_crashes():
     ex = extract(b"\xff\xd8\xff not really a jpeg", "jpg", ocr=False)
     assert ex.pages == []

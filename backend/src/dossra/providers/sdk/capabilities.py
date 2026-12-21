@@ -35,5 +35,14 @@ class FileSource(Capability):
     async def read_file(self, ref: str, max_bytes: int) -> bytes:
         """The file's content. Raise NotFound if it is gone, InvalidData if it is larger than ``max_bytes``."""
 
+    async def read_ends(self, ref: str, size: int, n: int) -> tuple[bytes, bytes]:
+        """The first and the last ``n`` bytes of a file of ``size`` bytes, for video metadata without reading the
+        whole video. A file of up to ``2 * n`` bytes comes back whole as ``(content, b"")``.
+
+        Providers that can seek should override this. The default reads the whole file, so it refuses files larger
+        than ``2 * n`` with InvalidData (they stay findable by name)."""
+        data = await self.read_file(ref, 2 * n)
+        return data, b""
+
 
 CAPABILITY_BY_CONTRACT: dict[str, type[Capability]] = {c.contract: c for c in (FileSource,)}

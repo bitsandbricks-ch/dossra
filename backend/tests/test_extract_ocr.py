@@ -116,8 +116,8 @@ def test_image_ocr_and_multipage_tiff():
     first, second = scan_image(SCAN), scan_image(["Lieferschein Beton C25/30"])
     first.save(buf, "TIFF", save_all=True, append_images=[second])
     ex = extract(buf.getvalue(), "tif", languages="deu")
-    assert [p.label for p in ex.pages] == ["S. 1", "S. 2"]
-    assert "Lieferschein" in ex.pages[1].text
+    assert [p.label for p in ex.pages] == ["Bildinfo", "S. 1", "S. 2"]  # Bildinfo: pixel size of the first page
+    assert "Lieferschein" in ex.pages[2].text
 
 
 def test_photo_without_text_gives_no_junk():
@@ -130,4 +130,5 @@ def test_photo_without_text_gives_no_junk():
     buf = io.BytesIO()
     img.save(buf, "JPEG")
     ex = extract(buf.getvalue(), "jpg", languages="deu")
-    assert all(len(p.text) < 20 for p in ex.pages)
+    assert ex.pages[0].text == "Grösse: 800 x 600 Pixel"
+    assert all(len(p.text) < 20 for p in ex.pages[1:])

@@ -27,7 +27,8 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | `pdf.py` | PDF text layer with pypdf; scanned pages go to OCR |
 | `ocr.py` | OCRmyPDF for PDFs, Tesseract for images, noise filter |
 | `office.py` | Word (straight from the XML), Excel (openpyxl), PowerPoint (python-pptx) |
-| `image.py` | EXIF (date, camera, author, description, GPS) and OCR |
+| `image.py` | EXIF (date, camera, lens, author, description, GPS), IPTC (title, caption, keywords, place), pixel size, OCR |
+| `video.py` | Video metadata with `ffprobe`: duration, resolution, frame rate, codecs, date, camera, GPS, title tags |
 | `ifc.py` | IFC (STEP text): names and property values, no geometry |
 | `dxf.py` | DXF plans with ezdxf: texts, attributes, dimension texts, layer names |
 | `text.py` | txt, csv, md, xml, json, html with encoding detection |
@@ -40,11 +41,12 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | Word (.docx, .docm) | `Dokument`, or `S. 1`... | Pages follow the page breaks Word saved. Text boxes, tables (`cell \| cell`), headers, footers, footnotes, comments. |
 | Excel (.xlsx, .xlsm) | `Blatt <name>` | Cached values, not formulas. 1250.0 becomes 1250, dates 31.12.2026. |
 | PowerPoint (.pptx) | `Folie 1`, ... | Text boxes, grouped shapes, tables, speaker notes. |
-| Images (.jpg, .png, .tif) | `Bildinfo`, `Bild` (or `S. n` for multi-page TIFF) | EXIF as text ("Aufgenommen: 20.09.2025", "GPS: 47.0, 8.6"). OCR for text in the image; junk from photos is dropped. No face recognition. |
+| Images (.jpg, .png, .tif) | `Bildinfo`, `Bild` (or `S. n` for multi-page TIFF) | EXIF and IPTC as text ("Aufgenommen: 20.09.2025", "GPS: 47.0, 8.6", "Objektiv: ...", "Stichwörter: Holzbau, Fassade", "Ort: Schwyz", "Grösse: 4032 x 3024 Pixel"). OCR for text in the image; junk from photos is dropped. No face recognition. |
+| Videos (.mp4, .m4v, .mov, .mkv, .avi) | `Videoinfo` | Metadata only, see [Videos](#videos). No speech-to-text, no image analysis. |
 | IFC | `Modell` | `IfcSpace: 0.01 · Gruppenraum`, `IfcPropertySingleValue: FireRating · EI 30`, project, site, storeys, zones, materials, addresses, classifications. |
 | DXF | `Modell`, `Layout <name>` | TEXT, MTEXT, block attributes, changed dimension texts, layer names. Damaged files are repaired where ezdxf can. |
 | Text, CSV, HTML | `Text` | UTF-8, Windows-1252, UTF-16 (Excel "Unicode text"). HTML without tags. |
-| .pln, .dwg, .doc, .xls, .heic, ... | none | Found by name and folder only. |
+| .pln, .dwg, .doc, .xls, .heic, ... | none | Found by name and folder only. HEIC needs a decoder with a GPL/LGPL licence (libheif), so it waits. |
 
 All text goes through `clean()`: decomposed umlauts from macOS become normal umlauts (NFC), ligatures (ﬁ) become
 letters, soft hyphens go, and words split at a line end ("Brand-␤schutz") are joined.
@@ -60,6 +62,8 @@ letters, soft hyphens go, and words split at a line end ("Brand-␤schutz") are 
 | Scans with OCR off or Tesseract missing | text pages kept, note says scans are not searchable |
 | OCR failed or timed out | text pages kept, note "Texterkennung fehlgeschlagen" |
 | Very long text | cut at `max_chars`, note "nur der Anfang ist durchsuchbar" |
+| Video, ffprobe missing | note "Video ohne Metadaten (ffprobe fehlt)" |
+| Video ffprobe cannot read (broken, half-copied, index bigger than 16 MB) | error "Video nicht lesbar: ..." |
 
 ## Limits
 
@@ -71,7 +75,42 @@ letters, soft hyphens go, and words split at a line end ("Brand-␤schutz") are 
 | OCR time | `ocr.OCR_SECONDS_BASE` + `OCR_SECONDS_PER_PAGE` × pages | 60 s + 20 s/page |
 | CPU cores per OCR run | `ocr.OCR_JOBS` | 2 |
 | Image size | `image.MAX_PIXELS` (refused), `OCR_MAX_PIXELS` (scaled down for OCR) | 200 MP, 12 MP |
+| Video bytes read | `video.VIDEO_READ_BYTES` from the start and from the end; no file size limit | 16 MB + 16 MB |
+| ffprobe time | `video.FFPROBE_SECONDS` | 60 s |
 | Unzipped Office file | `base.MAX_UNZIPPED_BYTES` | 1 GB |
+
+## Videos
+
+Videos can be many GB, so the indexer never reads them whole. `FileSource.read_ends(ref, size, n)` returns the first
+and the last 16 MB (or the whole file if it is up to 32 MB). `extract_video()` writes both parts into a sparse
+temporary file of the real size and runs `ffprobe -show_format -show_streams` on it. That works because MP4/MOV keep
+their index (`moov`) at the start or the end and MKV/AVI keep their headers at the start. Providers that cannot seek
+fall back to `read_file`, so their videos over 32 MB stay name-only.
+
+The `Videoinfo` page looks like this:
+
+```
+Dauer: 1:02:03
+Auflösung: 2160 x 3840 (4K) Hochformat
+Bildrate: 29.97 fps
+Videoformat: H.265 (HEVC)
+Ton: AAC
+Aufgenommen: 15.01.2025 14:00
+Kamera: Apple iPhone 15 Pro
+GPS: 46.993000, 8.605000
+Titel: Begehung Dach
+```
+
+- Resolution is shown as the video is played: phone videos stored landscape with a 90° rotation become `Hochformat`.
+  Names: HD (720), Full HD (1080), QHD (1440), 4K (2160), 8K.
+- Recording date: Apple's `com.apple.quicktime.creationdate` keeps the phone's local time; `creation_time` is UTC and
+  is shown in Swiss time. Dates before 1990 (camera clock not set) are left out.
+- Camera: Apple (`com.apple.quicktime.make/model`), Android (`com.android.manufacturer/model`), `make/model`.
+- GPS: ISO 6709 positions from iPhones, Android phones and drones (`+46.9930+008.6050+435.000/`).
+- Text tags: title, description, comment, artist/author, copyright, keywords.
+
+`ffprobe` comes with the `ffmpeg` package (in the Docker image; `apt install ffmpeg` / `brew install ffmpeg` for
+development). Without it videos are found by name only.
 
 ## OCR
 
@@ -89,6 +128,7 @@ sidecar; scanned pages are rotated and deskewed first. Making searchable PDF cop
 cd backend
 uv run pytest tests/test_extract.py           # all formats, no OCR needed, ~1 s
 uv run pytest tests/test_extract_ocr.py       # OCR; skipped without tesseract + deu, ~15 s
+uv run pytest tests/test_extract_video.py     # videos made with ffmpeg in the test; skipped without ffmpeg, ~2 s
 DOSSRA_DEMO_DIR=../demo-data/out/ARDE-Demo uv run pytest tests/test_extract_demo.py   # whole demo share, ~2 min
 ```
 

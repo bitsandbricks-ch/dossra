@@ -232,6 +232,16 @@ def test_umlauts_and_special_characters(nas):
         assert asyncio.run(p.read_file(ref, 1000)) == FILES[ref].encode()
 
 
+def test_read_ends(nas):
+    """Start and end of a file without reading the middle (video metadata)."""
+    p = provider(nas)
+    ref = "Projekte/_Diverses/Bauprogramm.xlsx"  # content b"Bauprogramm"
+    assert asyncio.run(p.read_ends(ref, 11, 6)) == (b"Bauprogramm", b"")
+    assert asyncio.run(p.read_ends(ref, 11, 4)) == (b"Baup", b"ramm")
+    with pytest.raises(NotFound):
+        asyncio.run(p.read_ends("_Office/Personal/Lohnliste.xlsx", 11, 4))
+
+
 def test_unreadable_folder_is_skipped(nas):
     refs = {f.ref for f in list_all(provider(nas))}
     assert "_Office/Vorlagen/Briefvorlage.docx" in refs
