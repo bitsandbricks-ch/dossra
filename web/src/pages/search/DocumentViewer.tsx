@@ -2,10 +2,12 @@
  * The side panel for a selected result (board "Karten", 5): title and facts, the text of one page on a white sheet
  * with the search words marked, the pages with matches, open / Finder / copy path, and an info grid. The text is what Dossra read from the file (with OCR
  * for scans), so it can differ from the original layout: the "open" button shows the real file.
+ * The sheet is an excerpt as in the mock: no scroll bar of its own, it starts at the first match and fades out where the
+ * page goes on. The whole page is one click away ("Datei öffnen").
  */
 import { Loader } from '@mantine/core';
 import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentPageText, type SearchHit } from '../../api';
 import { formatBytes, formatDate, markWords, queryWords } from '../../format';
 import { fileHref } from '../files/api';
@@ -32,6 +34,8 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
   const [info, setInfo] = useState<DocumentInfo | null>(null);
   const [text, setText] = useState<DocumentPageText | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState({ top: false, bottom: false });
 
   useEffect(() => {
     let alive = true;
@@ -60,6 +64,15 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
       alive = false;
     };
   }, [id, current]);
+
+  // Show the excerpt around the first match, and fade the edges where text is cut off.
+  useLayoutEffect(() => {
+    const el = sheet.current;
+    if (!el) return;
+    const mark = el.querySelector('mark');
+    el.scrollTop = mark ? Math.max(0, mark.offsetTop - 48) : 0;
+    setCut({ top: el.scrollTop > 0, bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 1 });
+  }, [text]);
 
   const hitLabels = [...new Set([hit?.page, ...(hit?.pages ?? [])].filter(Boolean) as string[])];
   const words = queryWords(query);
@@ -102,7 +115,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
           )}
           {info.pages.length > 0 && (
             <div className="panel-stage">
-              <div className="panel-page" aria-live="polite">
+              <div ref={sheet} className={`panel-page${cut.top ? ' cut-top' : ''}${cut.bottom ? ' cut-bottom' : ''}`} aria-live="polite">
                 {text === null ? (
                   <Loader size="xs" color="dark" aria-label="Lädt" />
                 ) : text.text ? (
