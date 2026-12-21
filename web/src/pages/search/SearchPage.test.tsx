@@ -376,6 +376,29 @@ describe('search page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('doc=d1');
   });
 
+  it('shows an image or a video itself in the side panel, not its text', async () => {
+    const photo = { ...HIT, id: 'i1', name: 'IMG_4471.jpg', title: 'Montage Fassade', ext: 'jpg', page: null, pages: [] };
+    const film = { ...HIT, id: 'v1', name: 'Rundgang.mp4', title: 'Rundgang', ext: 'mp4', page: null, pages: [] };
+    const info = (id: string, name: string, ext: string) => ({ id, name, title: null, path: `P/${name}`, ext, size: 1,
+      modified: HIT.modified, status: 'indexed', note: null, ocr: false, open_url: null, pages: [{ no: 1, label: '1', chars: 40 }] });
+    const calls = mockFetch({
+      '/api/search': result({ documents: 2, hits: [photo, film] }),
+      '/api/documents/i1': info('i1', 'IMG_4471.jpg', 'jpg'),
+      '/api/documents/v1': info('v1', 'Rundgang.mp4', 'mp4'),
+    });
+    page('/?q=Fassade&doc=i1');
+    const viewer = await screen.findByRole('region', { name: 'Vorschau' });
+    const img = await within(viewer).findByRole('img', { name: 'IMG_4471.jpg' });
+    expect(img).toHaveAttribute('src', '/api/files/i1/preview');
+    expect(within(viewer).queryByText('Treffer in der Datei')).toBeNull();
+    await userEvent.click(screen.getByRole('listitem', { name: /Rundgang/ }).querySelector('.card-title')!.parentElement!);
+    const video = await within(viewer).findByLabelText('Rundgang.mp4');
+    expect(video.tagName).toBe('VIDEO');
+    expect(video).toHaveAttribute('src', '/api/files/v1/preview');
+    expect(video).toHaveAttribute('controls');
+    expect(calls.some((c) => c.url.pathname.includes('/pages/'))).toBe(false); // no text fetched for media
+  });
+
   it('says a hidden file is locked, without more detail', async () => {
     mockFetch({ '/api/search': result() });
     page('/?q=Holzelementbau&doc=geheim');

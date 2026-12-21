@@ -329,3 +329,6 @@ button.page-pill { cursor: pointer; padding: 2px 9px; }
 .ta-foot { display: flex; gap: 18px; padding: 8px 14px; background: #fafafb; font-size: 12px; color: var(--d-muted); }
 .ta-foot kbd { font-family: var(--bnb-font-mono); font-size: 11px; border: 1px solid var(--d-card-line); border-radius: 4px; padding: 0 5px; background: #fff; }
 .ta-option .norm-code { font-size: 12px; min-width: 56px; }
+.panel-stage.media { padding: 10px; }
+.panel-media { display: block; max-width: 100%; max-height: 420px; border-radius: 6px; background: #000; object-fit: contain; }
+img.panel-media { background: transparent; }

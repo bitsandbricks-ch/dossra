@@ -56,7 +56,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   hit), two lines of the best match, project, NAS path and the pages with matches. Norms (register only) and up to
   two projects with matches (`projects` in the answer, "Nur hier suchen") sit among the files. "Karten | Liste" next to
   the field switches to the table. "Sortieren" switches between Relevanz and Neueste (`sort=neu`). The side panel
-  shows the selected file's page on a white sheet, the pages with matches, Datei öffnen / Im Finder / Pfad kopieren
+  shows the selected file's page on a white sheet (an image or video shows itself, with the file page's preview URL), the pages with matches, Datei öffnen / Im Finder / Pfad kopieren
   and an info grid.
 - **Search as you type** (spec board "Tippen", Idee 1). On the search page the results follow the field 250 ms after
   the last key (from 2 characters); the first search gets a history entry, refining it replaces that entry. On every
