@@ -19,6 +19,7 @@ from ..core.models import NORM_PACKS, NORM_STATUSES, Alert, Norm, Project, Proje
 from ..modules import grundlagen as gl
 from ..modules import norms as nm
 from ..modules import projects as proj
+from ..modules import watch_sources as ws
 from .deps import DB, admin, principal
 
 router = APIRouter(prefix="/api", tags=["norms"])
@@ -251,13 +252,14 @@ def resolve_alert(aid: uuid.UUID, s: Session = DB, p: Principal = Depends(princi
 def list_watches(s: Session = DB, p: Principal = Depends(principal)) -> list[dict]:
     return [{"id": str(w.id), "name": w.name, "url": w.url, "norm_id": str(w.norm_id) if w.norm_id else None,
              "enabled": w.enabled, "last_checked": w.last_checked_at.isoformat() if w.last_checked_at else None,
-             "last_changed": w.last_changed_at.isoformat() if w.last_changed_at else None, "status": w.last_status}
+             "last_changed": w.last_changed_at.isoformat() if w.last_changed_at else None, "status": w.last_status,
+             "source": w.source, "auto": w.auto, "version": w.last_version}
             for w in s.scalars(select(Watch).order_by(Watch.name))]
 
 
 @router.post("/watches", status_code=201)
 def add_watch(body: WatchIn, s: Session = DB, p: Principal = Depends(admin)) -> dict:
-    w = Watch(name=body.name, url=str(body.url), norm_id=body.norm_id)
+    w = Watch(name=body.name, url=str(body.url), norm_id=body.norm_id, source=ws.detect_source(str(body.url)))
     s.add(w)
     s.flush()
     audit.record(s, p.id, "watch.create", str(w.id), url=w.url)
@@ -274,7 +276,8 @@ def patch_watch(wid: uuid.UUID, body: WatchPatch, s: Session = DB, p: Principal 
     if "url" in changes and changes["url"] is not None:
         changes["url"] = str(changes["url"])
         if changes["url"] != w.url:
-            w.last_hash = w.last_checked_at = w.last_changed_at = w.last_status = None
+            w.last_hash = w.last_checked_at = w.last_changed_at = w.last_status = w.last_version = None
+            w.source = ws.detect_source(changes["url"])
     for k, v in changes.items():
         if k in ("name", "url", "enabled") and v is None:
             continue
