@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from ..core.access import EVERYONE
 from ..core.auth import Principal
-from ..core.models import DOC_ERROR, DOC_INDEXED, DOC_PENDING, NO_HASH, Document, DocumentPage, Source
+from ..core.models import DOC_ERROR, DOC_INDEXED, NO_HASH, Document, DocumentPage, Source
 from .deps import DB, admin
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -107,8 +107,8 @@ def overview(s: Session, p: Principal, source: uuid.UUID | None = None, now: dat
                       .where(*where)).one()
     files, size, folders, sources = (int(x) for x in total)
     status = dict(s.execute(select(Document.status, func.count()).where(*where).group_by(Document.status)).all())
-    pending = int(status.get(DOC_PENDING, 0))
     indexed = int(status.get(DOC_INDEXED, 0)) + int(status.get(DOC_ERROR, 0))
+    pending = files - indexed  # pending, meta, processing
 
     by_ext = _by_ext(s, where)
     since = now - timedelta(days=RECENT_DAYS)

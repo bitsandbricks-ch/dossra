@@ -274,7 +274,7 @@ function Rebuild() {
   const [message, setMessage] = useState<string | null>(null);
   return (
     <div className="ov-foot">
-      {status.data && <span>Suchindex: {formatNumber(status.data.index_docs)} Einträge</span>}
+      {status.data && <span>Suchindex: {formatNumber(status.data.index_docs)} Einträge (Seiten, Folien, Normen)</span>}
       <button type="button" className="ov-link" onClick={() => setConfirm(true)}>Index neu aufbauen</button>
       {message && <span role="status">{message}</span>}
       <Modal radius="lg" opened={confirm} onClose={() => setConfirm(false)} title="Index neu aufbauen?" centered>

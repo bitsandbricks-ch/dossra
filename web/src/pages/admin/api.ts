@@ -202,6 +202,9 @@ export interface Schedule {
 
 export interface SystemStatus {
   jobs: Record<string, number>;
+  /** Files of all sources by reading state (from the database). Every file is findable by name from its first sync. */
+  files: { total: number; indexed: number; pending: number; error: number };
+  /** Entries in the search index: one per page, slide, sheet and norm, so more than the number of files. */
   index_docs: number;
   handlers: string[];
 }
