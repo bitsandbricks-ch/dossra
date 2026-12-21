@@ -43,7 +43,7 @@ def hidden_numbers(s: Session, p: Principal) -> list[str]:
 
 
 def resolve_numbers(s: Session, p: Principal, text_: str) -> list[str]:
-    """``projekt:2104`` or ``projekt:Brunnen``: matching numbers among the projects this person may see."""
+    """``projekt:2104`` or ``projekt:Musterhaus``: matching numbers among the projects this person may see."""
     t = text_.strip().lower()
     out = []
     for proj in s.scalars(visible_query(p)):
