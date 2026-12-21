@@ -43,12 +43,13 @@ A project only narrows a search and adds context. It never shows more than the N
 | `PUT /api/projects/{id}/members`, `DELETE …/members/{uid}` | lead, admin | add, change role, remove                        |
 | `PUT /api/projects/{id}/norms`, `DELETE …/norms/{nid}` | lead, admin  | link a norm edition (with an office note), unlink       |
 | `GET /api/search?projekt={id}&q=`                 | may see        | search inside the project                               |
+| `GET /api/projects/{id}/grundstueck`, `POST …/aktualisieren`, `GET …/karte/{name}`, `POST`/`GET …/oereb-pdf` | may see | Grundstück tab, see [grundstueck.md](grundstueck.md) |
 
 ## Web pages
 
-`web/src/pages/projects/`: `routes.tsx` (`/projekte`, `/projekte/neu`, `/projekte/:id`, `/projekte/:id/bearbeiten`),
+`web/src/pages/projects/`: `routes.tsx` (`/projekte`, `/projekte/neu`, `/projekte/:id`, `/projekte/:id/grundstueck`, `/projekte/:id/bearbeiten`),
 `api.ts` (the calls above), `ProjectListPage`, `ProjectDetailPage` (search, folders, members, norms, alerts),
-`ProjectFormPage`, `FolderPicker`, `ProjectSearch`. Tests: `projects.test.tsx` (fake server, no network).
+`ProjectFormPage`, `FolderPicker`, `ProjectSearch`, `ProjectTabs`, `GrundstueckPage` ([grundstueck.md](grundstueck.md)). Tests: `projects.test.tsx` (fake server, no network).
 
 ## Tests
 
