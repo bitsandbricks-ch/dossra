@@ -10,6 +10,7 @@ Docs: https://docs.geo.admin.ch and https://api3.geo.admin.ch/services/sdiservic
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -64,6 +65,23 @@ def search_locations(c: httpx.Client, text: str, origins: str = "address,parcel"
         # The search server names LV95 easting "y" and northing "x" (Swiss surveying convention).
         out.append({"label": (a.get("label") or "").replace("<b>", "").replace("</b>", ""), "origin": a.get("origin"),
                     "e": float(a["y"]), "n": float(a["x"])})
+    return out
+
+
+PARCEL_LABEL_RE = re.compile(r"^(?P<place>.+?) (?P<canton>[A-Z]{2}) (?P<number>\S.*?) \((?P<egrid>CH[0-9A-Z ]+)\)$")
+SEARCH_MAX = 50  # the most SearchServer returns for one request
+
+
+def search_parcels(c: httpx.Client, text: str) -> list[dict]:
+    """Parcels for "877", "877 SZ" or "Ingenbohl 877", at most SEARCH_MAX: municipality, canton, number, egrid. The
+    search also returns numbers that only start alike (8771), so the caller compares ``number``. Liechtenstein parcels
+    have no E-GRID and are left out."""
+    out = []
+    for hit in search_locations(c, text, origins="parcel", limit=SEARCH_MAX):
+        # "Ingenbohl SZ 877 (CH 4140 2322 7702)"
+        if m := PARCEL_LABEL_RE.match(hit["label"]):
+            out.append({"municipality": m["place"], "canton": m["canton"], "number": m["number"],
+                        "egrid": m["egrid"].replace(" ", "")})
     return out
 
 
