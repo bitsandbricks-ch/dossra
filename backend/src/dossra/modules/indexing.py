@@ -54,6 +54,7 @@ log = logging.getLogger("dossra.indexing")
 
 BATCH = 25  # files per process_pending run, written to the index with one commit
 HASH_BATCH = 200
+SYNC_LINES = 100  # per kind (new, changed, deleted): files named one by one in the sync job's log
 DOC_PROCESSING = "processing"
 
 
@@ -161,6 +162,7 @@ def sync_source(ctx: JobContext) -> dict:
     joblog.step("Dateien vergleichen")
     joblog.progress(0, len(files))
     new = changed = removed = regrouped = 0
+    listed: dict[str, list[str]] = {"Neu": [], "Geändert": [], "Gelöscht": []}
     added: list[Document] = []
     with session_scope() as s:
         src = s.get(Source, sid)
@@ -177,11 +179,13 @@ def sync_source(ctx: JobContext) -> dict:
                              mtime=f.modified_at, open_url=f.open_url, status=status, groups=groups)
                 s.add(d)
                 added.append(d)
+                listed["Neu"].append(f.path)
                 new += 1
             elif d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1 or d.status == DOC_ERROR:
                 d.size, d.mtime, d.rel_path, d.name, d.ext = f.size, f.modified_at, f.path, f.name, f.ext
                 d.open_url, d.groups, d.status, d.error = f.open_url, groups, status, None
                 d.sha256 = None
+                listed["Geändert"].append(f.path)
                 changed += 1
             elif sorted(d.groups) != groups or d.rel_path != f.path:
                 d.groups, d.rel_path, d.open_url = groups, f.path, f.open_url
@@ -189,6 +193,7 @@ def sync_source(ctx: JobContext) -> dict:
                 if d.status == DOC_INDEXED:
                     d.status = "meta"
         gone = [d.id for ref, d in existing.items() if ref not in files]
+        listed["Gelöscht"] = [d.rel_path for ref, d in existing.items() if ref not in files]
         if gone:
             s.execute(delete(Document).where(Document.id.in_(gone)))
             removed = len(gone)
@@ -202,6 +207,7 @@ def sync_source(ctx: JobContext) -> dict:
         new_ids = [d.id for d in added]
         for i in range(0, len(new_ids), 500):
             push_documents(s, new_ids[i:i + 500], names_only=True)
+        _log_sync(listed, unchanged=len(files) - new - changed)
         src.last_sync_at = datetime.now(UTC)
         src.last_status = f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht"
         joblog.step("Neue Dateien zum Indexieren einplanen")
@@ -210,6 +216,27 @@ def sync_source(ctx: JobContext) -> dict:
     for doc_id in gone:
         get_index().delete_document(str(doc_id))
     return {"files": len(files), "new": new, "changed": changed, "removed": removed, "regrouped": regrouped}
+
+
+def _log_sync(listed: dict[str, list[str]], unchanged: int) -> None:
+    """One job-log line per new, changed or deleted file (up to SYNC_LINES of each), and a count of the rest."""
+    for word, paths in listed.items():
+        for path in sorted(paths)[:SYNC_LINES]:
+            log.info("%s: %s", word, path)
+        if len(paths) > SYNC_LINES:
+            more = len(paths) - SYNC_LINES
+            log.info("%s: %s weitere %s (nicht einzeln aufgeführt)", word, swiss(more), "Datei" if more == 1 else "Dateien")
+    log.info("%s Dateien unverändert (nicht neu gelesen)", swiss(unchanged))
+
+
+def swiss(n: int) -> str:
+    return f"{n:,}".replace(",", "'")
+
+
+def file_line(path: str, outcome: str, detail: str | None = None, level: int = logging.INFO) -> None:
+    """The job-log line for one file: "Indexiert: Projekte/…/plan.pdf · 12 Seiten". Successes show as OK."""
+    extra = joblog.OK if level == logging.INFO and outcome.startswith("Indexiert") else None
+    log.log(level, "%s: %s%s", outcome, path, f" · {detail}" if detail else "", extra=extra)
 
 
 # --- reading files ------------------------------------------------------------------------------------------------
@@ -228,8 +255,12 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
 
     Returns the status the document gets once it is in the index (indexed or error), or None when the file is gone.
     The document stays "processing" until ``process_pending`` has written the batch to the index."""
-    if meta_only:
-        return DOC_INDEXED  # only groups or path changed: the stored pages are written again as they are
+    if meta_only:  # only groups or path changed: the stored pages are written again as they are
+        with session_scope() as s:
+            path = s.scalar(select(Document.rel_path).where(Document.id == doc_id))
+        if path is not None:
+            file_line(path, "Indexiert", "nur Rechte oder Ordner geändert, Text unverändert")
+        return DOC_INDEXED
     settings = get_settings()
     with session_scope() as s:
         d = s.get(Document, doc_id)
@@ -257,6 +288,7 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
             pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
         except NotFound:
+            file_line(rel_path, "Nicht mehr vorhanden", "wird beim nächsten Abgleich entfernt")
             return None  # deleted meanwhile; the next sync removes it
         except ExtractError as exc:
             error, status = str(exc), DOC_ERROR
@@ -264,6 +296,8 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
             error, status = f"Lesen fehlgeschlagen: {exc}", DOC_ERROR
     elif ext in SUPPORTED:
         note = "Datei zu gross: nur Name und Ordner durchsuchbar"
+    else:
+        note = None  # a type Dossra doesn't read (PLN, ZIP …): findable by name and folder
     if digest is None:
         digest = file_hash(provider, ref, size)
     with session_scope() as s:
@@ -279,7 +313,31 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
         d.page_count, d.ocr_used = len(pages), ocr_used
         d.error = error or note
         d.indexed_at = datetime.now(UTC)
+    _log_result(rel_path, ext, status, error, note, pages, ocr_used)
     return status
+
+
+def _log_result(path: str, ext: str, status: str, error: str | None, note: str | None, pages: list,
+                ocr_used: bool) -> None:
+    """Say in the job log what happened to one file: indexed (pages, OCR), name only, skipped, or failed."""
+    if status == DOC_ERROR:
+        if error and error.startswith("Lesen fehlgeschlagen"):
+            file_line(path, "Fehler", error, logging.ERROR)
+        else:
+            file_line(path, "Übersprungen", error, logging.WARNING)  # password, broken file: a hint, not a failure
+        return
+    if ext not in SUPPORTED:
+        file_line(path, "Indexiert", f"nur Name und Ordner (.{ext or '?'} wird nicht gelesen)")
+        return
+    if note and not pages:
+        file_line(path, "Indexiert", note)
+        return
+    parts = [f"{len(pages)} {'Seite' if len(pages) == 1 else 'Seiten'}" if pages else "kein Text gefunden"]
+    if ocr_used:
+        parts.append("Text per OCR erkannt")
+    if note:
+        parts.append(note)
+    file_line(path, "Indexiert", ", ".join(parts))
 
 
 def _process_safely(doc_id: uuid.UUID, meta_only: bool) -> str | None:
@@ -287,11 +345,13 @@ def _process_safely(doc_id: uuid.UUID, meta_only: bool) -> str | None:
     try:
         return _process_one(doc_id, meta_only)
     except Exception as exc:  # noqa: BLE001
-        log.warning("document %s failed: %s", doc_id, exc)
         with session_scope() as s:
             d = s.get(Document, doc_id)
             if d is not None:
                 d.status, d.error = DOC_ERROR, f"{type(exc).__name__}: {exc}"[:1000]
+                file_line(d.rel_path, "Fehler", f"{type(exc).__name__}: {exc}", logging.ERROR)
+            else:
+                log.error("document %s failed: %s", doc_id, exc)
         return None
 
 
@@ -330,7 +390,8 @@ def process_pending(ctx: JobContext) -> dict:
         elif s.scalar(select(_missing_hash().exists())):
             jobs.enqueue(s, kind="index.hash_missing", idempotency_key=f"hash:after:{ctx.job_id}",
                          dedupe_key=jobs.ALL)
-    return {"done": len(done), "failed": len(ids) - len(done), "more": len(ids) == BATCH}
+    skipped = sum(1 for st in done.values() if st == DOC_ERROR)
+    return {"done": len(done) - skipped, "skipped": skipped, "failed": len(ids) - len(done), "more": len(ids) == BATCH}
 
 
 # --- content hashes (duplicates) ----------------------------------------------------------------------------------

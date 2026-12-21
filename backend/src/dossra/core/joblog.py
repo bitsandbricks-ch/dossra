@@ -14,6 +14,9 @@ Steps and counts go to ``job.progress``; together with the pending log lines the
 while the job runs (:data:`FLUSH_SECONDS`), so the admin page can follow a long job. Warnings a handler logs are
 counted (``job.warnings``): a job that succeeds with warnings shows as "Fertig mit Hinweisen".
 
+A handler marks a line as a success ("OK" on the page) with ``log.info(..., extra=joblog.OK)``; ``file_line``
+writes the one line per file that the index and sync jobs keep (path and result).
+
 Lines are cut at :data:`MAX_LINE` characters and capped at :data:`MAX_LINES_PER_JOB` per job over all attempts. Once
 the cap is reached, handler lines are only counted and one marker line says how many were left out; the worker's
 own events are always kept. Nothing here raises into the handler: a line that cannot be stored is dropped.
@@ -41,6 +44,8 @@ from .models import Job, JobLog
 MAX_LINE = 2000
 MAX_LINES_PER_JOB = 500
 FLUSH_SECONDS = 2.0
+
+OK = {"joblog_event": "ok"}  # extra= for log calls: the line shows as "OK"
 
 current: contextvars.ContextVar[JobLogBuffer | None] = contextvars.ContextVar("dossra_job_log", default=None)
 
@@ -81,7 +86,7 @@ class JobLogBuffer:
             if from_handler and level >= logging.WARNING:
                 self.warnings += 1
                 self.first_warning = self.first_warning or line.message
-            if event is None and self.budget <= 0:
+            if (event is None or from_handler) and self.budget <= 0:
                 self.dropped += 1
                 return
             self.budget -= 1
@@ -198,7 +203,7 @@ class CaptureHandler(logging.Handler):
             if record.exc_info and record.exc_info[1] is not None:
                 exc = record.exc_info[1]
                 msg += f" ({type(exc).__name__}: {exc})"
-            buf.add(record.levelno, msg, from_handler=True)
+            buf.add(record.levelno, msg, event=getattr(record, "joblog_event", None), from_handler=True)
         except Exception:  # noqa: BLE001 - logging must never break the job
             return
 

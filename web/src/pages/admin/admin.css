@@ -42,6 +42,8 @@
 .admin-check.fail { background: #fdf3f3; color: var(--bnb-err, #b91c1c); }
 
 .danger-button { height: 32px; padding: 0 12px; border: 1px solid #e3a7a7; border-radius: 8px; background: #fff; color: var(--bnb-err, #b91c1c); font: inherit; font-size: 13px; cursor: pointer; }
+.plain-button { height: 32px; padding: 0 14px; border: 1px solid var(--d-card-line); border-radius: 8px; background: #fff; color: var(--d-muted); font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }
+.plain-button:hover { color: var(--d-ink); border-color: #c9c9cf; }
 .danger-button:hover { background: #fef2f2; border-color: var(--bnb-err, #b91c1c); }
 
 /* ── Aufgaben (/admin/aufgaben), board "Idee 4" ─────────────────────────── */
@@ -51,11 +53,23 @@
 .segments button { padding: 5px 14px; border: 0; background: #fff; color: var(--d-muted); font: inherit; cursor: pointer; }
 .segments button + button { border-left: 1px solid var(--d-card-line); }
 .segments button[aria-pressed='true'] { background: #e8edf4; color: var(--d-planblau); font-weight: 500; }
-.tasks-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.tasks-layout.with-panel { grid-template-columns: minmax(0, 1fr) 420px; }
-@media (max-width: 1100px) { .tasks-layout.with-panel { grid-template-columns: minmax(0, 1fr); } }
+.tasks-page { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .tasks-main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.tasks-main .planliste-wrap { padding: 0; overflow: hidden; }
+.tasks-list { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tasks-list .planliste-wrap { padding: 0; }
+.tasks-list td:first-child { min-width: 170px; }
+.planliste td.stand { overflow-wrap: anywhere; }
+/* With a job open: the panel is a white column flush with the right edge, below the search bar down to the status
+   bar (board "Idee 4"). The negative margins undo the page padding. */
+.tasks-page.with-panel { grid-template-columns: minmax(0, 1fr) 420px; column-gap: 28px; margin: -28px -32px -28px 0; }
+.tasks-page.with-panel > .tasks-main { padding: 28px 0; }
+.tasks-page.with-panel > .job-panel { position: sticky; top: 64px; height: calc(100vh - 64px - 34px); box-sizing: border-box;
+  overflow-y: auto; background: #fff; border-left: 1px solid var(--d-card-line); }
+@media (max-width: 1100px) {
+  .tasks-page.with-panel { grid-template-columns: minmax(0, 1fr); margin: 0; }
+  .tasks-page.with-panel > .tasks-main { padding: 0; }
+  .tasks-page.with-panel > .job-panel { position: static; height: auto; border: 1px solid var(--d-card-line); border-radius: 12px; margin-top: 16px; }
+}
 .tasks-chips { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tasks-live { font-size: 12px; color: var(--d-faint); }
 .tasks-rule { padding: 14px 18px; font-size: 13.5px; color: #3f3f46; }
@@ -79,7 +93,7 @@
 .bar > div { height: 5px; border-radius: 3px; background: var(--d-planblau); }
 .link-button { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--d-planblau); text-decoration: underline; cursor: pointer; }
 
-.job-panel { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; }
+.job-panel { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
 .job-panel-head { display: flex; align-items: flex-start; gap: 8px; }
 .job-panel-head .title { font-weight: 600; font-size: 16px; }
 .icon-button { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--d-muted); font-size: 18px; line-height: 1; cursor: pointer; }
@@ -98,10 +112,10 @@
 .job-facts > div:nth-child(-n + 2) { border-bottom: 1px solid var(--d-line-soft); }
 .job-facts .label, .job-log-head .label { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--d-faint); }
 .job-log-head { display: flex; align-items: center; margin-bottom: 6px; }
-.job-log { background: #fafafb; border: 1px solid var(--d-line-soft); border-radius: 10px; padding: 10px 12px; max-height: 420px; overflow-y: auto; }
+.job-log { background: #fafafb; border: 1px solid var(--d-line-soft); border-radius: 10px; padding: 10px 12px; max-height: 520px; overflow-y: auto; }
 .job-log-line { display: flex; gap: 10px; padding: 3px 0; font-family: var(--bnb-font-mono); font-size: 11.5px; }
 .job-log-line .ts { color: #a1a1aa; flex: none; }
-.job-log-line .lvl { width: 44px; flex: none; color: var(--d-muted); }
+.job-log-line .lvl { width: 34px; flex: none; color: var(--d-muted); }
 .job-log-line .lvl.ok { color: #047857; }
 .job-log-line .lvl.warning { color: #8a5700; }
 .job-log-line .lvl.error { color: #b91c1c; }

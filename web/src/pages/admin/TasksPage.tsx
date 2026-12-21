@@ -37,6 +37,7 @@ export function TasksPage() {
   const view = params.get('ansicht') ?? 'jetzt';
   const selected = params.get('auftrag');
   const [message, setMessage] = useState<string | null>(null);
+  const [changed, setChanged] = useState(0); // the panel retried or cancelled a job: reload the list
 
   function set(next: Record<string, string | null>) {
     const p = new URLSearchParams(params);
@@ -47,21 +48,26 @@ export function TasksPage() {
     setParams(p, { replace: true });
   }
 
+  const panel = view !== 'zeitplan' && selected;
+  // The side panel runs the full height on the right, beside the title row too (board "Idee 4").
   return (
-    <>
-      <AdminTabs />
-      <div className="tasks-head">
-        <Segments items={VIEWS} value={view} onChange={(v) => set({ ansicht: v === 'jetzt' ? null : v, auftrag: null })} label="Ansicht" />
-        <span style={{ flex: 1 }} />
-        <StartMenu onStarted={setMessage} />
+    <div className={`tasks-page${panel ? ' with-panel' : ''}`}>
+      <div className="tasks-main">
+        <AdminTabs />
+        <div className="tasks-head">
+          <Segments items={VIEWS} value={view} onChange={(v) => set({ ansicht: v === 'jetzt' ? null : v, auftrag: null })} label="Ansicht" />
+          <span style={{ flex: 1 }} />
+          <StartMenu onStarted={setMessage} />
+        </div>
+        {message && <div role="status" className="tasks-message">{message}</div>}
+        {view === 'zeitplan' ? (
+          <ScheduleTab />
+        ) : (
+          <JobsView history={view === 'verlauf'} selected={selected} onSelect={(id) => set({ auftrag: id })} changed={changed} />
+        )}
       </div>
-      {message && <div role="status" className="tasks-message">{message}</div>}
-      {view === 'zeitplan' ? (
-        <ScheduleTab />
-      ) : (
-        <JobsView history={view === 'verlauf'} selected={selected} onSelect={(id) => set({ auftrag: id })} />
-      )}
-    </>
+      {panel && <JobPanel id={selected} onClose={() => set({ auftrag: null })} onChanged={() => setChanged((n) => n + 1)} />}
+    </div>
   );
 }
 
@@ -90,9 +96,11 @@ function StartMenu({ onStarted }: { onStarted: (m: string) => void }) {
   );
 }
 
-function JobsView({ history, selected, onSelect }: { history: boolean; selected: string | null; onSelect: (id: string | null) => void }) {
+function JobsView({ history, selected, onSelect, changed }: {
+  history: boolean; selected: string | null; onSelect: (id: string | null) => void; changed: number;
+}) {
   const [filter, setFilter] = useState('');
-  const jobs = useLoad(() => listJobs(history ? 'history' : 'now', filter || undefined), [history, filter]);
+  const jobs = useLoad(() => listJobs(history ? 'history' : 'now', filter || undefined), [history, filter, changed]);
   const { reload } = jobs;
 
   useEffect(() => {
@@ -102,8 +110,7 @@ function JobsView({ history, selected, onSelect }: { history: boolean; selected:
 
   const counts = jobs.data?.counts;
   return (
-    <div className={`tasks-layout${selected ? ' with-panel' : ''}`}>
-      <div className="tasks-main">
+    <div className="tasks-list">
         {history ? (
           <Segments items={HISTORY_FILTERS} value={filter} onChange={setFilter} label="Ergebnis" />
         ) : (
@@ -141,8 +148,6 @@ function JobsView({ history, selected, onSelect }: { history: boolean; selected:
             </table>
           </div>
         )}
-      </div>
-      {selected && <JobPanel id={selected} onClose={() => onSelect(null)} onChanged={reload} />}
     </div>
   );
 }
