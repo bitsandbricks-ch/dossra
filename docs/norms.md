@@ -47,4 +47,4 @@ use `PATCH /api/watches/{id}` (rename, new URL, link to a norm, pause), `POST /a
 - Web: `cd web && npm test`. The pages run against a fake server (`pages/norms/testing.tsx`).
 - API: `backend/tests/test_norms_api.py` runs against a real, throwaway Postgres database and is skipped without one:
   `DOSSRA_TEST_DATABASE_URL=postgresql+psycopg://dossra:dossra@localhost:5432/dossra_test uv run pytest`.
-  It empties all tables before each test, so the database name must end in `_test`.
+  It empties all tables before each test, so the database name must end in `_test` (CI, with its throwaway Postgres, is the exception).

@@ -13,7 +13,9 @@ import pytest
 
 TEST_DB = os.environ.get("DOSSRA_TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not TEST_DB, reason="DOSSRA_TEST_DATABASE_URL not set")
-if TEST_DB and not TEST_DB.rsplit("/", 1)[-1].split("?")[0].endswith("_test"):
+# The tests empty every table. Outside CI (GitHub sets CI=true; its Postgres is thrown away after the run), the
+# database name must end in _test, so a real database is never wiped by mistake.
+if TEST_DB and not os.environ.get("CI") and not TEST_DB.rsplit("/", 1)[-1].split("?")[0].endswith("_test"):
     raise RuntimeError("DOSSRA_TEST_DATABASE_URL must name a database ending in _test: the tests empty every table.")
 
 
