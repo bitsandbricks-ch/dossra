@@ -1,0 +1,62 @@
+# Web UI
+
+React + TypeScript + Mantine, built with Vite, in the same style as Vigildex. Shared look and components come from
+Mike's packages `@bitsandbricks/ui` (theme, command palette) and `@bitsandbricks/tokens` (colours, sizes). All text
+is German (Swiss spelling, du-form), following the brand guide.
+
+## Run it
+
+```sh
+cd backend && uv run dossra serve --port 8000     # the API (see README)
+cd web && npm install && npm run dev               # the UI on http://localhost:5173, /api goes to :8000
+```
+
+Production: `npm run build` writes `web/dist`. The server serves it when `DOSSRA_WEB_DIR` points there (the Docker
+image does this). Fonts (Geist, Geist Mono) are bundled, so the office network never calls Google Fonts.
+
+Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
+
+## Code map (`web/src/`)
+
+| File / folder | What it holds |
+| --- | --- |
+| `main.tsx` | loads fonts and styles, starts the app |
+| `App.tsx` | providers and routes; each section's routes live in its own folder |
+| `api.ts` | the fetch wrapper (`get`, `post`, `put`, `patch`, `del`, `ApiError`) and the calls for sign-in, search, documents, overview |
+| `auth.tsx` | who is signed in (`useAuth`, `useMe`, `isAdmin`); a 401 anywhere shows the sign-in page |
+| `theme.ts` | Planblau accent and square corners on the shared BitsAndBricks theme |
+| `styles.css` | the soft look: shell, results table, info cards, chips, buttons |
+| `format.ts` | Swiss dates and numbers, snippet and query helpers |
+| `shell/` | rail (`nav.tsx`), top bar and axis labels (`Shell.tsx`), status bar, ⌘K menu, logo |
+| `pages/search/` | the search page: results table (norm rows first, then files), filters, document viewer |
+| `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
+
+## Rules
+
+- **Colour:** Planblau (`--d-planblau`) is what you can do: buttons, links, the active section. Waldgrün
+  (`--d-waldgruen`) is where you are or what is applied: filter chips, selected rows, project numbers, the strip above
+  the top bar. Status colours only mean status. Light mode only.
+- **Look (brand guide section 7, mock board "Final: Suche (weich)"):** light grey page with the dot grid, white
+  cards (`.card`, `.schild`, `.planliste-wrap`) with 1 px light lines and 12 px corners, 8 px buttons and inputs,
+  pill chips, no heavy borders. Small uppercase labels (`.label`), numbers and paths in mono (`.mono`). Reuse the
+  classes in `styles.css` (`.planliste`, `.schild`, `.chip`, `.primary-button`, `.open-button`, `.notice`) instead of
+  new styles. The square "Planpapier" style was rejected.
+- **Never show what the NAS hides.** The server already filters; the UI shows a 404 as "gesperrt oder nicht mehr da"
+  and never guesses.
+- **Norms are register only.** Show number, edition, status, the office's own note and the viewer link. Never norm text.
+- **Every hit names its source:** document, page, and "nicht gefunden" when nothing matches.
+- **No HTML from files.** Snippets come as escaped text with `<b>` around matches; `snippetParts()` turns them into
+  React text. Never use `dangerouslySetInnerHTML`.
+- **State in the address.** The search page keeps `q`, `typ`, `projekt`, `offset`, `doc` and `seite` in the URL, so a
+  search can be bookmarked and the back button works.
+
+## Adding a page to a section
+
+1. Build the page in the section's folder, e.g. `pages/projects/ProjectDetail.tsx`.
+2. Add its route in that folder's `routes.tsx` (paths are relative: `<Route path=":id" element={<ProjectDetail />} />`
+   becomes `/projekte/:id`).
+3. Put its API calls next to it in `pages/projects/api.ts`, using `get`/`post`/... from `api.ts`, with types that match
+   the server (`/api/docs` shows them).
+4. Add a test next to it (`*.test.tsx`); `test/render.tsx` has `renderAt()` and `mockFetch()`.
+
+A new section needs a line in `shell/nav.tsx` (rail and ⌘K) and a route in `App.tsx`.

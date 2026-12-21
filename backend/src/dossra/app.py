@@ -24,9 +24,22 @@ from .modules import housekeeping, indexing, norms  # noqa: F401  isort: skip
 log = logging.getLogger("dossra")
 
 
+def _rebuild_if_needed() -> None:
+    """After an upgrade that changed the index schema, the index starts empty: rebuild it from the database (#23)."""
+    from .core import jobs
+    from .core.db import session_scope
+    from .search.index import SCHEMA_VERSION, get_index
+
+    if getattr(get_index(), "needs_rebuild", False):
+        log.info("index schema changed, rebuilding from the database")
+        with session_scope() as s:
+            jobs.enqueue(s, kind="index.rebuild", idempotency_key=f"rebuild:schema:{SCHEMA_VERSION}")
+
+
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     st = get_settings()
+    _rebuild_if_needed()
     tasks: list[asyncio.Task] = []
     workers = [Worker() for _ in range(st.embedded_workers)]
     sched = Scheduler() if st.embedded_scheduler else None
@@ -48,11 +61,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    from .api import admin, auth, projects, search, standort
+    from .api import admin, auth, files, projects, saved_searches, search, standort
     from .api import norms as norms_api
 
     app = FastAPI(title="Dossra", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
-    for r in (auth.router, search.router, projects.router, norms_api.router, admin.router, standort.router):
+    for r in (auth.router, search.router, projects.router, norms_api.router, admin.router, standort.router,
+              saved_searches.router, files.router):
         app.include_router(r)
 
     @app.get("/api/health")

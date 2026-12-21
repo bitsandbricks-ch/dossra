@@ -11,14 +11,16 @@ from __future__ import annotations
 import asyncio
 import fnmatch
 import json
-import threading
-from collections.abc import AsyncIterator
+import unicodedata
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from urllib.parse import quote
 
 import smbclient
 from pydantic import BaseModel, ConfigDict, Field
-from smbprotocol.exceptions import SMBAuthenticationError, SMBException, SMBOSError
+from smbprotocol.exceptions import LogonFailure, SMBAuthenticationError, SMBException, SMBOSError
+from smbprotocol.header import NtStatus
 
 from ..sdk import (
     AuthenticationError,
@@ -37,7 +39,25 @@ from ..sdk import (
 from .local_folder import DEFAULT_EXCLUDES
 
 PAGE_SIZE = 5000
-_session_lock = threading.Lock()
+CONNECT_TIMEOUT = 20
+# Folders the NAS account may not read, or that vanish while we walk, are skipped. Any other error stops the walk,
+# because a half listing would make the sync delete documents that still exist.
+DENIED = (NtStatus.STATUS_ACCESS_DENIED, NtStatus.STATUS_PRIVILEGE_NOT_HELD)
+MISSING = (NtStatus.STATUS_OBJECT_NAME_NOT_FOUND, NtStatus.STATUS_OBJECT_PATH_NOT_FOUND, NtStatus.STATUS_NOT_FOUND,
+           NtStatus.STATUS_DELETE_PENDING)
+SKIP_STATUSES = DENIED + MISSING
+# Samba follows symlinks, so a link to a parent folder looks like an endless tree. Real project folders are far
+# less deep than this.
+MAX_DEPTH = 32
+
+
+def _why(exc: SMBOSError) -> str:
+    """A short German reason for the admin screen."""
+    if exc.ntstatus in DENIED:
+        return "kein Zugriff für das NAS-Konto"
+    if exc.ntstatus in MISSING:
+        return "nicht gefunden"
+    return exc.strerror or "unbekannter Fehler"
 
 
 class Settings(BaseModel):
@@ -54,7 +74,7 @@ class Settings(BaseModel):
 
 class SmbShareProvider(Provider, FileSource):
     manifest = ProviderManifest(
-        id="smb.share", name="NAS-Freigabe (SMB)", version="1.0.0", capabilities=["files.source/1"],
+        id="smb.share", name="NAS-Freigabe (SMB)", version="1.1.0", capabilities=["files.source/1"],
         description="Liest eine SMB-Freigabe (z. B. Synology) mit einem schreibgeschützten Konto.",
         secrets=[SecretField(key="password", label="Passwort des NAS-Kontos")],
     )
@@ -66,16 +86,28 @@ class SmbShareProvider(Provider, FileSource):
         tail = "\\".join(p.replace("/", "\\") for p in parts)
         return f"\\\\{st.server}\\{st.share}" + (f"\\{tail}" if tail else "")
 
-    def _connect(self) -> None:
+    @contextmanager
+    def _connection(self) -> Iterator[dict]:
+        """Opens a private SMB connection for one call and closes it afterwards.
+
+        smbclient keeps a global pool keyed by server and user name and would reuse a session even when the password
+        is now wrong, or hand one source's session to another source on the same NAS. A pool per call avoids both.
+        Yields the keyword arguments every smbclient call needs."""
         st = self.ctx.settings
-        with _session_lock:
-            try:
-                smbclient.register_session(st.server, username=st.username, password=self.ctx.secret("password"),
-                                           port=st.port, encrypt=st.encrypt or None, connection_timeout=20)
-            except SMBAuthenticationError as exc:
-                raise AuthenticationError("Anmeldung am NAS fehlgeschlagen (Benutzer oder Passwort)") from exc
-            except (SMBException, OSError, ValueError) as exc:
-                raise TransientError(f"NAS nicht erreichbar: {type(exc).__name__}") from exc
+        cache: dict = {}
+        kw = {"username": st.username, "password": self.ctx.secret("password"), "port": st.port,
+              "encrypt": st.encrypt or None, "connection_timeout": CONNECT_TIMEOUT, "connection_cache": cache}
+        try:
+            smbclient.register_session(st.server, **kw)
+            yield kw
+        except (SMBAuthenticationError, LogonFailure) as exc:
+            raise AuthenticationError("Anmeldung am NAS fehlgeschlagen (Benutzer oder Passwort)") from exc
+        except SMBOSError as exc:
+            raise TransientError(f"NAS-Fehler: {_why(exc)}") from exc
+        except (SMBException, OSError, ValueError) as exc:
+            raise TransientError(f"NAS nicht erreichbar: {type(exc).__name__}") from exc
+        finally:
+            smbclient.reset_connection_cache(fail_on_error=False, connection_cache=cache)
 
     def _skip(self, name: str, rel: str) -> bool:
         pats = DEFAULT_EXCLUDES + tuple(self.ctx.settings.exclude)
@@ -85,15 +117,18 @@ class SmbShareProvider(Provider, FileSource):
         base = self.ctx.settings.open_url
         return f"{base.rstrip('/')}/{quote(rel)}" if base else None
 
+    def _scandir(self, rel_dir: str, kw: dict) -> list:
+        return sorted(smbclient.scandir(self._unc(rel_dir), **kw), key=lambda e: e.name)
+
     async def test_connection(self) -> HealthStatus:
         now = datetime.now(UTC)
 
         def probe() -> str | None:
-            self._connect()
-            try:
-                next(iter(smbclient.scandir(self._unc())), None)
-            except SMBOSError as exc:
-                return f"Freigabe nicht lesbar: {exc.strerror}"
+            with self._connection() as kw:
+                try:
+                    self._scandir("", kw)
+                except SMBOSError as exc:
+                    return f"Freigabe nicht lesbar: {_why(exc)}"
             return None
 
         try:
@@ -102,32 +137,38 @@ class SmbShareProvider(Provider, FileSource):
             return HealthStatus(ok=False, detail=str(exc), checked_at=now)
         return HealthStatus(ok=problem is None, detail=problem or "Freigabe lesbar", checked_at=now)
 
-    def _walk(self, since: datetime | None):
-        self._connect()
-        stack = [""]
-        while stack:
-            rel_dir = stack.pop()
-            try:
-                entries = sorted(smbclient.scandir(self._unc(rel_dir)), key=lambda e: e.name)
-            except SMBOSError:
-                continue  # the NAS account cannot read it: then Dossra does not either
-            for e in entries:
-                rel = f"{rel_dir}/{e.name}" if rel_dir else e.name
-                if e.name in (".", "..") or self._skip(e.name, rel):
-                    continue
+    def _walk(self, since: datetime | None) -> Iterator[FileRecord]:
+        """All files below base_path, depth first, in a stable order. ``ref`` is the path exactly as the NAS has it;
+        ``path`` is the same in Unicode NFC, because Macs write umlauts decomposed and search expects them composed."""
+        with self._connection() as kw:
+            stack = [""]
+            while stack:
+                rel_dir = stack.pop()
                 try:
-                    if e.is_symlink():
+                    entries = self._scandir(rel_dir, kw)
+                except SMBOSError as exc:
+                    if rel_dir == "":
+                        raise ConfigurationError(f"Ordner auf der Freigabe nicht lesbar: {_why(exc)}") from exc
+                    if exc.ntstatus not in SKIP_STATUSES:
+                        raise
+                    continue  # the NAS account cannot read it (or it was just deleted): then Dossra does not either
+                subdirs = []
+                for e in entries:
+                    rel = f"{rel_dir}/{e.name}" if rel_dir else e.name
+                    if e.name in (".", "..") or self._skip(e.name, rel) or e.is_symlink():
                         continue
                     if e.is_dir():
-                        stack.append(rel)
+                        if rel.count("/") < MAX_DEPTH:
+                            subdirs.append(rel)
                     elif e.is_file():
-                        st = e.stat()
-                        mtime = datetime.fromtimestamp(st.st_mtime, UTC)
+                        # Size and date come with the folder listing; e.stat() would cost one more request per file.
+                        info = e.smb_info
+                        mtime = info.last_write_time
+                        mtime = mtime.replace(tzinfo=UTC) if mtime.tzinfo is None else mtime.astimezone(UTC)
                         if since is None or mtime >= since:
-                            yield FileRecord(ref=rel, path=rel, size=st.st_size, modified_at=mtime,
-                                             open_url=self._open_url(rel))
-                except (SMBOSError, OSError):
-                    continue
+                            yield FileRecord(ref=rel, path=unicodedata.normalize("NFC", rel), size=info.end_of_file,
+                                             modified_at=mtime, open_url=self._open_url(rel))
+                stack.extend(reversed(subdirs))  # so folders are walked in name order
 
     async def list_files(self, cursor: str | None = None, since: datetime | None = None) -> Page[FileRecord]:
         skip = int(json.loads(cursor)["n"]) if cursor else 0
@@ -151,16 +192,18 @@ class SmbShareProvider(Provider, FileSource):
             yield refs[i:i + 1000]
 
     async def read_file(self, ref: str, max_bytes: int) -> bytes:
-        if ".." in ref.split("/"):
+        if not ref or ".." in ref.split("/") or "\\" in ref:
             raise NotFound("invalid path")
 
         def read() -> bytes:
-            self._connect()
-            try:
-                with smbclient.open_file(self._unc(ref), mode="rb", share_access="rwd") as fh:
-                    data = fh.read(max_bytes + 1)
-            except SMBOSError as exc:
-                raise NotFound(ref) from exc
+            with self._connection() as kw:
+                try:
+                    with smbclient.open_file(self._unc(ref), mode="rb", share_access="rwd", **kw) as fh:
+                        data = fh.read(max_bytes + 1)
+                except SMBOSError as exc:
+                    if exc.ntstatus not in SKIP_STATUSES:
+                        raise
+                    raise NotFound(ref) from exc
             if len(data) > max_bytes:
                 raise InvalidData("Datei zu gross")
             return data
