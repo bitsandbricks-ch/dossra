@@ -27,7 +27,7 @@ export function JobPanel({ id, onClose, onChanged }: { id: string; onClose: () =
   }, [reload, active]);
 
   return (
-    <aside className="card job-panel" aria-label="Auftrag">
+    <aside className="job-panel" aria-label="Auftrag">
       <ErrorBox message={job.error} />
       {!job.data && !job.error && <Loading />}
       {job.data && <PanelBody job={job.data} onClose={onClose} onChanged={() => (reload(), onChanged())} />}
@@ -83,7 +83,7 @@ function PanelBody({ job: j, onClose, onChanged }: { job: JobDetail; onClose: ()
           <button type="button" className="open-button" onClick={async () => (await retryJob(j.id), onChanged())}>Erneut versuchen</button>
         )}
         <span style={{ flex: 1 }} />
-        <a className="open-button" href={jobLogUrl(j.id)} download>Protokoll herunterladen</a>
+        <a className="plain-button" href={jobLogUrl(j.id)} download>Protokoll herunterladen</a>
       </div>
     </>
   );
@@ -114,13 +114,14 @@ function Steps({ job }: { job: JobDetail }) {
 }
 
 function LogLine({ line }: { line: JobLogLine }) {
-  const level = line.event === 'succeeded' ? 'OK' : LEVEL_TEXT[line.level];
+  const ok = line.event === 'succeeded' || line.event === 'ok';
+  const level = ok ? 'OK' : LEVEL_TEXT[line.level];
   const d = new Date(line.ts);
   const time = d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   return (
     <div className="job-log-line">
       <span className="ts">{time}</span>
-      <span className={`lvl ${line.event === 'succeeded' ? 'ok' : line.level}`}>{level}</span>
+      <span className={`lvl ${ok ? 'ok' : line.level}`}>{level}</span>
       <span className="msg">{line.message}</span>
     </div>
   );
