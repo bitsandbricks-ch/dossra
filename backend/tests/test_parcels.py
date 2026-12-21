@@ -1,0 +1,154 @@
+"""Grundstücke without a database: reading what was typed, ranges, parcel geometry, the ÖREB summary and the online
+lookup against recorded geo.admin.ch answers (this container cannot reach geo.admin.ch)."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from dossra.modules import parcels as pc
+from dossra.modules import parcels_online as online
+
+
+@pytest.mark.parametrize(("text", "kind"), [
+    ("CH607465170666", "egrid"),
+    ("ch 6074 6517 0666", "egrid"),
+    ("EGID 190 123 456", "egid"),
+    ("190123456", "egid"),
+    ("2'687'450, 1'220'310", "coord"),
+    ("2687450 1220310", "coord"),
+    ("47.1364, 8.6178", "coord"),
+    ("Lindenstrasse 12 Oberägeri", "text"),
+    ("Oberägeri 1234", "text"),
+])
+def test_parse_query_kinds(text, kind):
+    assert pc.parse_query(text).kind == kind
+
+
+def test_parse_query_values():
+    q = pc.parse_query("EGID 190 123 456")
+    assert q.egid == 190123456
+    q = pc.parse_query("2'687'450, 1'220'310")
+    assert (q.e, q.n) == (2687450.0, 1220310.0)
+    q = pc.parse_query("Oberägeri 1234")
+    assert (q.place, q.number) == ("Oberägeri", "1234")
+    q = pc.parse_query("Parzelle 877")
+    assert (q.place, q.number) == (None, "877")
+
+
+def test_wgs84_to_lv95_matches_swisstopo_example():
+    # swisstopo's reference point (old observatory Bern area): 46.95108, 7.43864 -> about 2'600'000 / 1'200'000.
+    e, n = pc.wgs84_to_lv95(46.95108, 7.43864)
+    assert abs(e - 2600000) < 5 and abs(n - 1200000) < 5
+    lat, lon = pc.lv95_to_wgs84(e, n)
+    assert abs(lat - 46.95108) < 0.0001 and abs(lon - 7.43864) < 0.0001
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("800-2000", (800, 2000)), ("800-", (800, None)), ("-2000", (None, 2000)), ("1962", (1962, 1962)),
+    ("1'000–2'000", (1000, 2000)), ("", (None, None)), (None, (None, None)),
+])
+def test_parse_range(value, expected):
+    assert pc.parse_range(value) == expected
+
+
+SQUARE = {"type": "Polygon", "coordinates": [[[0, 0], [40, 0], [40, 30], [0, 30], [0, 0]],
+                                             [[10, 10], [20, 10], [20, 20], [10, 20], [10, 10]]]}
+
+
+def test_area_subtracts_holes():
+    assert online.area(SQUARE) == 40 * 30 - 10 * 10
+    assert online.area({"type": "MultiPolygon", "coordinates": [SQUARE["coordinates"][:1]]}) == 1200
+    assert online.area(None) is None
+
+
+def test_inside():
+    assert online.inside(5, 5, SQUARE)
+    assert not online.inside(50, 5, SQUARE)
+
+
+OEREB = {"GetExtractByIdResponse": {"extract": {"RealEstate": {
+    "EGRID": "CH607465170666", "LandRegistryArea": 1240,
+    "RestrictionOnLandownership": [
+        {"Theme": {"Code": "ch.Nutzungsplanung.Grundnutzung"}, "TypeCode": "W3", "AreaShare": 1240,
+         "SubTheme": {"Text": "Grundnutzung"}, "LegendText": [{"Language": "de", "Text": "Wohnzone 3"}]},
+        {"Theme": {"Code": "ch.Laermempfindlichkeitsstufen"}, "TypeCode": "ES2",
+         "LegendText": [{"Language": "de", "Text": "ES II"}]},
+        {"Theme": {"Code": "ch.Gewaesserraum", "Text": "Gewässerraum"},
+         "LegendText": [{"Language": "de", "Text": "Gewässerraum"}]},
+    ]}}}}
+
+
+def _transport(routes: dict[str, dict], calls: list[str]):
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(f"{request.url.path}?{request.url.query.decode()}")
+        for key, body in routes.items():
+            if key in str(request.url):
+                return httpx.Response(200, json=body)
+        return httpx.Response(200, json={"results": []})
+    return httpx.MockTransport(handle)
+
+
+PARCEL_GEOM = {"type": "Polygon", "coordinates": [[[2687400, 1220300], [2687440, 1220300], [2687440, 1220331],
+                                                   [2687400, 1220331], [2687400, 1220300]]]}
+ROUTES = {
+    "SearchServer": {"results": [{"attrs": {"label": "Lindenstrasse 12 <b>6315 Oberägeri</b>", "y": 2687420.0,
+                                            "x": 1220315.0}}]},
+    "layers=all%3Ach.kantone.cadastralwebmap-farbe": {"results": [{
+        "properties": {"egris_egrid": "CH607465170666", "number": "1234", "ak": "ZG", "bfsnr": 1706},
+        "geometry": PARCEL_GEOM}]},
+    "layers=all%3Ach.bfs.gebaeude_wohnungs_register": {"results": [
+        {"properties": {"egid": 190123456, "strname": ["Lindenstrasse"], "deinr": "12", "ggdename": "Oberägeri",
+                        "gdekt": "ZG", "gbauj": 1962, "ganzwhg": 6, "gkode": 2687420, "gkodn": 1220315}},
+        # On the neighbouring parcel: inside the bounding box query, outside the outline.
+        {"properties": {"egid": 190999999, "strname": ["Lindenstrasse"], "deinr": "14", "gkode": 2687460,
+                        "gkodn": 1220315}}]},
+    "layers=all%3Ach.are.bauzonen": {"results": [{"properties": {"ch_bez_d": "Wohnzonen"}}]},
+    "layers=all%3Ach.swisstopo-vd.stand-oerebkataster": {"results": [{
+        "properties": {"oereb_webservice": "https://oereb.example.ch/", "kanton": "ZG"}}]},
+    "oereb.example.ch/extract/json": OEREB,
+}
+
+
+def test_lookup_puts_together_parcel_buildings_and_oereb():
+    calls: list[str] = []
+    with httpx.Client(transport=_transport(ROUTES, calls)) as c:
+        data = online.lookup(pc.parse_query("Lindenstrasse 12 Oberägeri"), client=c)
+    assert data["egrid"] == "CH607465170666" and data["number"] == "1234" and data["canton"] == "ZG"
+    assert data["municipality"] == "Oberägeri" and data["address"] == "Lindenstrasse 12"
+    assert data["area_m2"] == 1240  # official ÖREB area wins over the outline (40 x 31 = 1240 too)
+    assert (data["zone"], data["zone_text"], data["noise_level"]) == ("W3", "Wohnzone 3", "ES II")
+    assert data["oereb_note"] == "Gewässerraum"
+    assert [b["egid"] for b in data["buildings"]] == [190123456]
+    assert data["buildings"][0]["year"] == 1962 and data["buildings"][0]["dwellings"] == 6
+    # Only what was typed and points derived from it leave the office.
+    assert all("owner" not in x.lower() and "eigent" not in x.lower() for x in calls)
+    assert not any(k.lower().startswith(("owner", "eigent")) for k in data)
+
+
+def test_lookup_finds_nothing():
+    with httpx.Client(transport=_transport({}, [])) as c:
+        assert online.lookup(pc.parse_query("Nirgendwo 99"), client=c) is None
+
+
+def test_lookup_by_egid_uses_find():
+    calls: list[str] = []
+    routes = {**ROUTES, "MapServer/find": {"results": [{"attributes": {"egid": 190123456, "gkode": 2687420,
+                                                                        "gkodn": 1220315}}]}}
+    with httpx.Client(transport=_transport(routes, calls)) as c:
+        data = online.lookup(pc.parse_query("EGID 190123456"), client=c)
+    assert data["egrid"] == "CH607465170666"
+    assert any("find" in x and "searchField=egid" in x for x in calls)
+
+
+def test_lookup_network_error_is_german():
+    def boom(request):
+        raise httpx.ConnectError("no route")
+    with httpx.Client(transport=httpx.MockTransport(boom)) as c, pytest.raises(online.LookupError_, match="nicht erreichbar"):
+        online.lookup(pc.parse_query("Lindenstrasse 12"), client=c)
+
+
+def test_grundbuch_links_have_no_owner_data():
+    links = pc.grundbuch_links()
+    assert "ZG" in links and links["ZG"]["url"].startswith("https://")
+    assert all(set(v) <= {"label", "url", "note"} for v in links.values())

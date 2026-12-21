@@ -34,10 +34,25 @@ export function FilterBar({ filters, options, onChange, counts }: {
   const typeLabels = TYPE_FILTERS.filter((f) => filters.typ.includes(f.key)).map((f) => f.label);
   const sourceNames = sources.filter((x) => filters.quelle.includes(x.id)).map((x) => x.name);
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
-  const any = filters.projekt || filters.typ.length || filters.quelle.length || filters.jahr || filters.normen || filters.art;
+  const any = filters.projekt || filters.typ.length || filters.quelle.length || filters.jahr || filters.normen || filters.art
+    || filters.ordner;
+  // "Nur in: 2205_MFH_Lindenhof › 03_Bauprojekt": the last two folders are enough to know where you are.
+  const folderLabel = filters.ordner ? filters.ordner.split('/').filter(Boolean).slice(-2).join(' › ') : null;
 
   return (
     <div className="filter-bar" role="group" aria-label="Filter">
+      {filters.ordner && (
+        <>
+          <button type="button" className="filter-pill on" title={`Nur im Ordner ${filters.ordner}. Klick entfernt den Filter.`}
+            onClick={() => onChange({ ordner: null, unterordner: true })}>
+            Nur in: {folderLabel} <span aria-hidden>×</span>
+          </button>
+          <button type="button" className="filter-pill" aria-pressed={filters.unterordner}
+            onClick={() => onChange({ unterordner: !filters.unterordner })}>
+            mit Unterordnern {filters.unterordner ? '✓' : ''}
+          </button>
+        </>
+      )}
       <ArtMenu value={filters.art} legacyNorms={filters.normen} counts={counts ?? null} data={options?.kinds ?? []}
         onApply={(art) => onChange({ art, normen: null })} />
 
@@ -93,7 +108,7 @@ export function FilterBar({ filters, options, onChange, counts }: {
 
       {any ? (
         <button type="button" className="filter-reset"
-          onClick={() => onChange({ projekt: null, typ: [], quelle: [], jahr: null, normen: null, art: null })}>
+          onClick={() => onChange({ projekt: null, typ: [], quelle: [], jahr: null, normen: null, art: null, ordner: null, unterordner: true })}>
           Filter zurücksetzen
         </button>
       ) : null}

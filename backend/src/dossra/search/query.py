@@ -48,6 +48,8 @@ FIELDS = {
     "jahr": "year", "year": "year",
     "quelle": "source",
 }
+# Grundstück values of a project (modules/site.py): zone:W3 finds the files of projects on a W3 parcel.
+SITE_FIELDS = {"zone", "es", "empfindlichkeitsstufe", "egrid", "parzelle", "baugrundklasse"}
 # Fields searched by a plain word, with their weight: a word in the title or file name counts more than in the text.
 STEMMED_DEFAULT = (("title", 3.0), ("name", 3.0), ("path", 1.5), ("content", 1.0))
 SPELLING_WEIGHT = 0.8  # same word, other spelling (exact folded field)
@@ -286,12 +288,14 @@ def auto_distance(word: str) -> int:
 
 class Builder:
     def __init__(self, index: tantivy.Index, stem: tantivy.TextAnalyzer, exact: tantivy.TextAnalyzer,
-                 project_resolver=None) -> None:
+                 project_resolver=None, site_resolver=None) -> None:
         self.index = index
         self.schema = index.schema
         self.stem = stem
         self.exact = exact
         self.project_resolver = project_resolver or (lambda v: [v.lower()])
+        # (field, value) -> project numbers whose Grundstück value matches. Without one, site fields match nothing.
+        self.site_resolver = site_resolver or (lambda f, v: [])
 
     def build(self, node: Node) -> tantivy.Query:
         if isinstance(node, Term):
@@ -342,6 +346,9 @@ class Builder:
 
     def term(self, t: Term) -> tantivy.Query:
         wildcard = not t.phrase and ("*" in t.text or "?" in t.text)
+        if t.field and t.field.lower() in SITE_FIELDS:
+            values = self.site_resolver(t.field.lower(), t.text)
+            return tantivy.Query.term_set_query(self.schema, "project", values or ["__none__"])
         if t.field:
             fld = FIELDS.get(t.field)
             if fld is None:  # unknown "VKF:Fluchtweg" -> both words as text

@@ -10,10 +10,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..core import audit
+from ..core import audit, module_registry
 from ..core.access import norm_prefix
 from ..core.auth import Principal
 from ..core.models import Alert, Norm, Project, ProjectFolder, ProjectMember, ProjectNorm, Source, User
+from ..modules import project_types
 from ..modules import projects as proj
 from ..modules.indexing import request_refresh
 from ..modules.norms import replacement_alerts
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 class ProjectIn(BaseModel):
     number: str = Field(min_length=1, max_length=40)
     name: str = Field(min_length=1, max_length=300)
+    type: str | None = None  # None = the default type of the office's preset
     phase: str | None = None
     status: str = Field("aktiv", pattern="^(aktiv|abgeschlossen|archiviert)$")
     address: str | None = None
@@ -38,6 +40,7 @@ class ProjectIn(BaseModel):
 
 class ProjectPatch(BaseModel):
     name: str | None = None
+    type: str | None = None
     phase: str | None = None
     status: str | None = Field(None, pattern="^(aktiv|abgeschlossen|archiviert)$")
     address: str | None = None
@@ -65,7 +68,8 @@ class NormLink(BaseModel):
 
 
 def _summary(x: Project) -> dict:
-    return {"id": str(x.id), "number": x.number, "name": x.name, "phase": x.phase, "status": x.status,
+    return {"id": str(x.id), "number": x.number, "name": x.name, "type": x.type,
+            "type_label": project_types.label(x.type), "phase": x.phase, "status": x.status,
             "municipality": x.municipality, "canton": x.canton, "tags": x.tags, "visibility": x.visibility}
 
 
@@ -83,12 +87,31 @@ def _editable(s: Session, p: Principal, pid: uuid.UUID) -> Project:
     return x
 
 
+def _check_type(s: Session, type_id: str) -> None:
+    """A new type must be known and its module must allow new work (active, trial, grace)."""
+    t = project_types.BY_ID.get(type_id)
+    if t is None:
+        raise HTTPException(422, f"Unbekannter Projekttyp: {type_id}")
+    if not project_types.selectable(s, type_id):
+        name = module_registry.BY_ID[t.module].name if t.module else t.label
+        raise HTTPException(402, f"Der Projekttyp {t.label} braucht {name}. Das ist nicht lizenziert oder "
+                                 "abgelaufen (System › Module und Lizenz).")
+
+
+@router.get("/types")
+def list_types(s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    """Project types with their licence state, and the default for a new project (Idee 22)."""
+    return project_types.options(s)
+
+
 @router.get("")
-def list_projects(status: str | None = None, q: str | None = None, s: Session = DB,
+def list_projects(status: str | None = None, q: str | None = None, typ: str | None = None, s: Session = DB,
                   p: Principal = Depends(principal)) -> list[dict]:
     query = proj.visible_query(p)
     if status:
         query = query.where(Project.status == status)
+    if typ:
+        query = query.where(Project.type.in_([t for t in typ.split(",") if t]))
     if q:
         like = f"%{q.lower()}%"
         query = query.where(func.lower(Project.number + " " + Project.name + " " + func.coalesce(Project.municipality, ""))
@@ -98,7 +121,10 @@ def list_projects(status: str | None = None, q: str | None = None, s: Session = 
 
 @router.post("", status_code=201)
 def create_project(body: ProjectIn, s: Session = DB, p: Principal = Depends(admin)) -> dict:
-    x = Project(**body.model_dump())
+    data = body.model_dump()
+    data["type"] = data["type"] or project_types.options(s)["default"]
+    _check_type(s, data["type"])
+    x = Project(**data)
     s.add(x)
     try:
         s.flush()
@@ -133,7 +159,8 @@ def get_project(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principa
               for a in s.scalars(select(Alert).where(Alert.project_id == x.id, Alert.resolved_at.is_(None)))]
     return {**_summary(x), "address": x.address, "egrid": x.egrid, "description": x.description,
             "folders": folders, "hidden_folders": hidden, "members": members, "norms": norms, "alerts": alerts,
-            "my_role": proj.role_in(s, p, x.id), "can_edit": proj.can_edit(s, p, x.id)}
+            "my_role": proj.role_in(s, p, x.id), "can_edit": proj.can_edit(s, p, x.id),
+            "type_info": project_types.info(s, x.type)}
 
 
 @router.patch("/{pid}")
@@ -142,6 +169,11 @@ def patch_project(pid: uuid.UUID, body: ProjectPatch, s: Session = DB, p: Princi
     changes = body.model_dump(exclude_unset=True)
     if "visibility" in changes and not p.is_admin:
         raise HTTPException(403, "Nur Administratoren ändern die Sichtbarkeit.")
+    if changes.get("type") is None:
+        changes.pop("type", None)
+    elif changes["type"] != x.type:
+        # Changing the type only hides tabs; their data stays and comes back with the type.
+        _check_type(s, changes["type"])
     for k, v in changes.items():
         setattr(x, k, v)
     audit.record(s, p.id, "project.update", str(x.id), fields=",".join(changes))

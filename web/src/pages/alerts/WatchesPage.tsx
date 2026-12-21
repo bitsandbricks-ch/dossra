@@ -1,6 +1,7 @@
 /**
- * /meldungen/seiten: public pages Dossra checks weekly for changes (VKF fire rules, SIA news, cantonal building law).
- * A changed page raises an alert. Everyone can see the list; admins add, pause, link and delete pages.
+ * /meldungen/seiten: laws and public pages Dossra checks weekly for changes (Fedlex, EUR-Lex, the VKF feed, cantonal
+ * building law). A new version or a changed page raises an alert. Free Grundlagen entries are added automatically
+ * ("automatisch"); those can be paused, not deleted. Everyone can see the list; admins add, pause, link and delete.
  */
 import { useConfirm } from '@bitsandbricks/ui';
 import { Modal, Select, Switch, TextInput } from '@mantine/core';
@@ -11,7 +12,7 @@ import { isAdmin, useMe } from '../../auth';
 import { formatAgo, formatDate } from '../../format';
 import { listNorms, normLabel } from '../norms/api';
 import { PageHead } from '../norms/NormStatus';
-import { addWatch, checkWatchesNow, deleteWatch, listWatches, updateWatch, type Watch } from './api';
+import { addWatch, checkWatchesNow, deleteWatch, listWatches, updateWatch, versionText, WATCH_SOURCES, type Watch } from './api';
 import { AlertsTabs } from './AlertsTabs';
 
 export function WatchesPage() {
@@ -83,8 +84,9 @@ export function WatchesPage() {
       </PageHead>
       <AlertsTabs />
       <div style={{ fontSize: 14, color: 'var(--d-muted)' }}>
-        Dossra ruft diese öffentlichen Seiten einmal pro Woche ab und meldet, wenn sich der Inhalt geändert hat. Ob die Änderung
-        für ein Projekt wichtig ist, prüft ihr selbst.
+        Dossra prüft diese Gesetze und öffentlichen Seiten einmal pro Woche und meldet eine neue Fassung oder einen geänderten
+        Inhalt. Grundlagen mit freiem Volltext (Fedlex, EUR-Lex, VKF) kommen automatisch dazu. Ob die Änderung für ein Projekt
+        wichtig ist, prüft ihr selbst.
       </div>
 
       {message && (
@@ -126,6 +128,9 @@ export function WatchesPage() {
                         {w.url}
                       </a>
                     </div>
+                    <div className="path" style={{ marginTop: 2 }}>
+                      {[WATCH_SOURCES[w.source] ?? w.source, w.auto ? 'automatisch' : null, versionText(w)].filter(Boolean).join(' · ')}
+                    </div>
                     {w.status?.startsWith('Fehler') && <div className="warn-note" style={{ marginTop: 6, fontSize: 12, padding: '4px 8px' }}>{w.status}</div>}
                   </td>
                   <td className="cell-mono">{w.norm_id && <Link to={`/normen/${w.norm_id}`}>{normLabels[w.norm_id] ?? 'Norm'}</Link>}</td>
@@ -142,9 +147,13 @@ export function WatchesPage() {
                   </td>
                   {admin && (
                     <td style={{ textAlign: 'right' }}>
-                      <button type="button" className="soft-button danger" onClick={() => void remove(w)}>
-                        Löschen
-                      </button>
+                      {w.auto ? (
+                        <span className="path" title="Automatisch aus den Grundlagen. Zum Abschalten pausieren.">aus Grundlagen</span>
+                      ) : (
+                        <button type="button" className="soft-button danger" onClick={() => void remove(w)}>
+                          Löschen
+                        </button>
+                      )}
                     </td>
                   )}
                 </tr>

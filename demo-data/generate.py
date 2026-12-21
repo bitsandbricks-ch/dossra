@@ -1028,6 +1028,65 @@ def build_edge_cases() -> None:
 # ---------------------------------------------------------------- seed, register, manifest
 
 
+# ---------------------------------------------------------------- Grundstücke (parcel register, Idee 16)
+
+DEMO_STREETS = ["Seestrasse", "Hauptstrasse", "Dorfstrasse", "Bahnhofstrasse", "Kirchweg", "Schulweg", "Mattenweg",
+                "Gartenstrasse", "Sonnenrain", "Bergstrasse", "Feldweg", "Rosenweg", "Bachstrasse", "Lindenstrasse"]
+DEMO_PLACES = [("Oberägeri", "ZG", 1706, 47.1364, 8.6178), ("Unterägeri", "ZG", 1709, 47.1373, 8.5858),
+               ("Ingenbohl", "SZ", 1367, 46.9962, 8.6074), ("Schwyz", "SZ", 1372, 47.0207, 8.6541),
+               ("Steinen", "SZ", 1373, 47.0497, 8.6116), ("Arth", "SZ", 1362, 47.0557, 8.5327),
+               ("Gersau", "SZ", 1311, 46.9934, 8.5249), ("Muotathal", "SZ", 1371, 46.975, 8.78)]
+DEMO_ZONES = [("W2", "Wohnzone 2 · AZ 0.45"), ("W3", "Wohnzone 3 · AZ 0.60"), ("WG3", "Wohn- und Gewerbezone 3 · AZ 0.70"),
+              ("K", "Kernzone"), ("OeB", "Zone für öffentliche Bauten")]
+
+
+def lv95(lat: float, lon: float) -> tuple[float, float]:
+    p, lam = (lat * 3600 - 169028.66) / 10000, (lon * 3600 - 26782.5) / 10000
+    e = 2600072.37 + 211455.93 * lam - 10938.51 * lam * p - 0.36 * lam * p**2 - 44.54 * lam**3
+    n = 1200147.07 + 308807.95 * p + 3745.25 * lam**2 + 76.63 * p**2 - 194.56 * lam**2 * p + 119.79 * p**3
+    return round(e, 1), round(n, 1)
+
+
+def demo_parcels(projects: list[dict]) -> list[dict]:
+    """Invented parcels in real municipalities: numbers, E-GRIDs (CH9...), EGIDs (9...) and figures are made up.
+    One parcel per project (the project gets its E-GRID), plus neighbours to filter. Never owner data."""
+    r = random.Random(16)
+    out: list[dict] = []
+    places = {name: (kt, bfs, lat, lon) for name, kt, bfs, lat, lon in DEMO_PLACES}
+
+    def parcel(place: str, address: str, zone: tuple[str, str], year: int, lat: float | None = None,
+               lon: float | None = None) -> dict:
+        kt, bfs, plat, plon = places[place]
+        i = len(out) + 1
+        e, n = lv95(lat if lat is not None else plat + r.uniform(-0.004, 0.004),
+                    lon if lon is not None else plon + r.uniform(-0.006, 0.006))
+        buildings = [{"egid": 900000000 + i * 10, "address": address, "year": year, "dwellings": r.choice([1, 1, 2, 4, 6, 8, 12]),
+                      "category": "Gebäude mit Wohnnutzung", "heating": r.choice(["Wärmepumpe", "Heizöl", "Gas", "Holz", "Fernwärme"])}]
+        if r.random() < 0.25:
+            buildings.append({"egid": 900000000 + i * 10 + 1, "address": address, "year": year + r.randint(5, 40),
+                              "dwellings": 0, "category": "Nebengebäude", "heating": None})
+        item = {"egrid": f"CH9{bfs:04d}{i:07d}", "canton": kt, "municipality": place, "bfs_nr": bfs,
+                "number": str(r.randint(300, 4800)), "address": address, "area_m2": r.choice(range(420, 2600, 7)),
+                "zone": zone[0], "zone_text": zone[1], "noise_level": "ES III" if zone[0] in ("WG3", "K") else "ES II",
+                "oereb_note": r.choice(["keine weitere Einschränkung", "keine weitere Einschränkung", "Gewässerraum",
+                                        "Gefahrenzone gering (blau)", "Ortsbildschutz (ISOS)"]),
+                "e": e, "n": n, "source": "Demodaten (erfunden)", "buildings": buildings}
+        out.append(item)
+        return item
+
+    for p in C.PROJECTS:
+        if p["municipality"] not in places:
+            continue
+        it = parcel(p["municipality"], p["address"], r.choice(DEMO_ZONES[:3]), r.randint(1950, 2015), p["lat"], p["lon"])
+        for proj in projects:
+            if proj["number"] == p["number"]:
+                proj["egrid"] = it["egrid"]
+    for place in places:
+        for _ in range(r.randint(4, 8)):
+            parcel(place, f"{r.choice(DEMO_STREETS)} {r.randint(1, 60)}", r.choice(DEMO_ZONES), r.randint(1890, 2023))
+    return out
+
+
 def write_seed() -> None:
     projects = []
     for p in C.PROJECTS:
@@ -1051,6 +1110,7 @@ def write_seed() -> None:
     seed = {
         "_comment": C.DEMO_NOTICE + " Folder paths are relative to the Dossra-Demo share root.",
         "projects": projects,
+        "parcels": demo_parcels(projects),
         "users": users,
         "access_rules": [
             {"path": "_Office/Personal", "groups": ["buero-leitung"]},
@@ -1066,25 +1126,26 @@ def write_seed() -> None:
 
 def write_register() -> None:
     """norm-register.csv for `dossra seed-norms`: register rows for every Grundlagen pack (no norm text). Laws link
-    to their free full text; the office's own rule and a contract point to files in the demo share."""
+    to their free full text; the office's own rule and a contract point to files in the demo share. The fictional
+    TEST norms and the office rule have "Volltext im Index" on: their text comes from the demo share."""
     fed = "https://www.fedlex.admin.ch/eli/cc/"
     with (OUT / "norm-register.csv").open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["code", "edition", "title", "publisher", "status", "viewer_url", "topics", "keywords", "pack",
-                    "full_text_url", "file_path", "deadline"])
+                    "full_text_url", "file_path", "deadline", "text_indexed"])
         for code, ed, title, pub, topics in C.REGISTER:
             url = "https://www.bsvonline.ch/" if pub == "VKF" else ""
-            w.writerow([code, ed, title, pub, "ungeprüft", url, ";".join(topics), "", "bau_ch", url, "", ""])
+            w.writerow([code, ed, title, pub, "ungeprüft", url, ";".join(topics), "", "bau_ch", url, "", "", ""])
         for n in C.TEST_NORMS:
             w.writerow([n["code"], n["edition"], n["title"], "Dossra Demo (fiktiv)", "gültig",
                         f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['edition']}.pdf",
                         ";".join(n["topics"]), ";".join(n["keywords"]), "bau_ch", "",
-                        f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['edition']}.pdf", ""])
+                        f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['edition']}.pdf", "", "ja"])
             if n["previous"]:
                 w.writerow([n["code"], n["previous"], n["title"], "Dossra Demo (fiktiv)", "ersetzt",
                             f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['previous']}.pdf",
                             ";".join(n["topics"]), ";".join(n["keywords"]), "bau_ch", "",
-                            f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['previous']}.pdf", ""])
+                            f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['previous']}.pdf", "", ""])
         laws = [
             ("SR 235.1", "01.09.2023", "Bundesgesetz über den Datenschutz (DSG)", "Fedlex", "recht_ch", fed + "2022/491/de"),
             ("SR 220", "1911", "Obligationenrecht (OR)", "Fedlex", "recht_ch", fed + "27/317_321_377/de"),
@@ -1094,15 +1155,15 @@ def write_register() -> None:
              "https://eur-lex.europa.eu/eli/reg/2016/679/oj"),
         ]
         for code, ed, title, pub, pack, url in laws:
-            w.writerow([code, ed, title, pub, "ungeprüft", "", "", "", pack, url, "", ""])
+            w.writerow([code, ed, title, pub, "ungeprüft", "", "", "", pack, url, "", "", ""])
         # The office's own rule and one contract with a deadline (files from build_office and the projects).
         w.writerow(["MA-03", "Version 2", "Checkliste Baueingabe Kanton Schwyz (intern)", "Büro", "gültig", "",
-                    "Baueingabe", "Checkliste", "eigene", "", "_Office/Vorlagen/Checkliste_Baueingabe_Kanton_SZ.docx", ""])
+                    "Baueingabe", "Checkliste", "eigene", "", "_Office/Vorlagen/Checkliste_Baueingabe_Kanton_SZ.docx", "", "ja"])
         contract = next(iter(sorted(SHARE.glob("Projekte/*/05_Ausschreibung/Werkvertrag *.docx"))), None)
         if contract is not None:
             number = contract.relative_to(SHARE).parts[1].split("_")[0]
             w.writerow([f"V-{number}-01", "Rügefrist", contract.stem, "Büro", "gültig", "", "Werkvertrag", "Rügefrist",
-                        "vertraege", "", contract.relative_to(SHARE).as_posix(), "2027-03-29"])
+                        "vertraege", "", contract.relative_to(SHARE).as_posix(), "2027-03-29", ""])
 
 
 def write_readme() -> None:

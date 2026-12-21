@@ -29,7 +29,7 @@ from ..extract import AUDIO_EXT, IMAGE_EXT, TEXT_EXT, VIDEO_EXT
 KEY = "features"
 
 CONTENT = ("text", "ocr", "photos", "videos", "plans", "music")
-AREAS = ("projects", "norms", "questions", "duplicates", "notes", "feed")
+AREAS = ("projects", "norms", "parcels", "questions", "duplicates", "notes", "feed")
 
 # File endings per content switch. OCR has none of its own: it decides whether scans (PDF pages without text, images)
 # are run through Tesseract.
@@ -52,12 +52,12 @@ def _on(*keys: str, of: tuple[str, ...]) -> dict[str, bool]:
 PRESETS: dict[str, dict[str, Any]] = {
     "architektur": {
         "content": _on("text", "ocr", "photos", "videos", "plans", of=CONTENT),
-        "areas": _on("projects", "norms", "questions", "duplicates", "notes", "feed", of=AREAS),
+        "areas": _on("projects", "norms", "parcels", "questions", "duplicates", "notes", "feed", of=AREAS),
         "labels": {},
     },
     "ingenieur": {
         "content": _on("text", "ocr", "photos", "plans", of=CONTENT),
-        "areas": _on("projects", "norms", "questions", "duplicates", "notes", "feed", of=AREAS),
+        "areas": _on("projects", "norms", "parcels", "questions", "duplicates", "notes", "feed", of=AREAS),
         "labels": {},
     },
     "it": {
@@ -72,7 +72,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     },
     "immobilien": {
         "content": _on("text", "ocr", "photos", "plans", of=CONTENT),
-        "areas": _on("projects", "norms", "questions", "duplicates", "notes", "feed", of=AREAS),
+        "areas": _on("projects", "norms", "parcels", "questions", "duplicates", "notes", "feed", of=AREAS),
         "labels": {"project": "Liegenschaft", "projects": "Liegenschaften", "new_project": "Neue Liegenschaft"},
     },
     "handwerk": {

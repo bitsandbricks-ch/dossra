@@ -19,6 +19,18 @@ Dossra ist eine Recherchehilfe, keine Prüfung, ob etwas einer Norm entspricht.
 | `projekt:2503 Protokoll` | nur im Projekt 2503 |
 | `typ:pdf`, `-typ:jpg` | nur PDF, keine Fotos |
 
+## Fragen
+
+Du kannst auch eine Frage stellen: `Welcher Abbrand gilt nach TEST 901?` Dossra sucht dann mit den wichtigen Wörtern
+daraus (Abbrand, TEST 901). Hat dein Büro KI-Antworten eingeschaltet, steht über den Treffern eine Antwort:
+
+- Endet die Frage mit einem Fragezeichen, kommt die Antwort von selbst. Sonst klickst du auf «Mit KI beantworten».
+- Jeder Satz nennt seine Quelle mit Seite und Ausgabe oder Datum. Ein Klick zeigt rechts die Stelle, auf die er sich
+  stützt. Steht nichts dazu in den Dateien, steht dort «Nicht gefunden».
+- Die KI bekommt nur deine Frage und einzelne Textstellen aus Dateien, die du öffnen darfst. «Ansehen» zeigt sie dir.
+- SIA-Normen und andere bezahlte Normen liest die KI nicht.
+- Die KI kann eine Stelle falsch verstehen. Massgebend ist das Original.
+
 ## Wörter
 
 Mehrere Wörter müssen alle vorkommen. Gross- und Kleinschreibung spielt keine Rolle.
@@ -57,6 +69,22 @@ Klein geschrieben sind «und», «oder», «nicht» normale Wörter. Mit Klammer
 - `Wort~` erlaubt Tippfehler: einen Buchstaben bei kurzen Wörtern, zwei ab 8 Buchstaben. `Wort~1` oder `Wort~2`
   legt es fest.
 
+## Reihenfolge der Treffer
+
+Jeder Treffer bekommt eine Relevanz von 0 bis 1000 (Maus auf den Balken: «Relevanz 742 von 1000»):
+
+| Wo das Wort steht | Punkte | dazu je Stelle, bis 10 Stellen |
+| --- | --- | --- |
+| im Text der Datei | 500 | bis 150 |
+| im Dateinamen | 200 | bis 50 |
+| im Ordnerpfad | 80 | bis 20 |
+
+- Ein Treffer im Text steht immer vor einem Treffer nur im Namen, und der vor einem Treffer nur im Ordner.
+- Je öfter das Wort vorkommt, desto weiter oben (bis 10 Stellen zählen).
+- Bei mehreren Wörtern zählt der Durchschnitt. Gleich viele Punkte: die Suchmaschine entscheidet (BM25).
+- «Sortieren: Neueste» ordnet stattdessen nach Datum. Normen bekommen ihre Punkte gleich, aus ihrem
+  Registereintrag (nie aus Normtext).
+
 ## Felder
 
 Mit einem Feld suchst du nur an einer Stelle. Nach dem Doppelpunkt kommt kein Leerschlag.
@@ -70,6 +98,7 @@ Mit einem Feld suchst du nur an einer Stelle. Nach dem Doppelpunkt kommt kein Le
 | `inhalt:` | nur im Text, nicht im Namen | `inhalt:Fassade` |
 | `typ:` | Dateityp | `typ:pdf`, `typ:xlsx`, `typ:ifc` |
 | `jahr:` | Jahr der letzten Änderung | `jahr:2023`, `jahr:2020-2023` |
+| `zone:`, `es:`, `egrid:`, `parzelle:`, `baugrundklasse:` | Dateien von Projekten, deren Grundstück passt (Reiter «Grundstück») | `zone:W3`, `es:II Lärm` |
 
 Felder lassen sich kombinieren und verneinen: `projekt:2503 ordner:Protokolle -typ:pdf`.
 Mit Klammern gilt ein Feld für mehrere Wörter: `titel:(Protokoll ODER Notiz)`.
@@ -96,6 +125,24 @@ Englische Namen gehen auch: `project:`, `title:`, `file:`, `folder:`, `text:`, `
 - Eingescannte Dokumente sind erst nach der Texterkennung (OCR) durchsuchbar. Das kann nach dem Einlesen etwas
   dauern.
 - Dateien, die du auf dem NAS nicht öffnen darfst, findest du auch in Dossra nicht.
+
+## Ausschlüsse: Dateien von der Suche ausnehmen
+
+Unter **System › Ausschlüsse** legen Admins Regeln fest, die für alle im Büro gelten. Eine Regel nennt
+
+- **was**: einen Ordner (mit allen Unterordnern, z. B. `99_Archiv/Wettbewerbe`), einen Dateinamen mit Platzhaltern
+  (`*_alt.*`, `Kopie von *`), Dateiendungen (`bak tmp`) oder eine einzelne Datei;
+- **wo**: eine Quelle oder alle;
+- **wann**: *immer* (die Dateien erscheinen nie in der Suche) oder *nur bei bestimmten Wörtern*: z. B. alte
+  Wettbewerbe nur ausblenden, wenn jemand nach «Offerte» sucht. Auch andere Wortformen zählen («Offerten»).
+
+Unter den Treffern steht, wie viele Dateien eine Regel ausgeblendet hat, mit **Trotzdem zeigen**. Admins können eine
+Datei auch direkt per Rechtsklick auf einen Treffer ausnehmen («Von der Suche ausnehmen …»); die Suchwörter sind dann
+schon eingetragen.
+
+Regeln blenden nur aus: die Dateien bleiben auf dem NAS und im Index, eine Regel wirkt sofort, und Ausschalten bringt
+die Dateien zurück. Was die NAS-Rechte verbergen, bleibt verborgen. Normen und der Ordner-Browser (Dateien) sind nicht
+betroffen. Für eine einzelne Suche reicht die Suchsprache: `Offerte -ordner:Archiv`.
 
 ---
 
@@ -133,6 +180,15 @@ the schema in `index.py` (and raise `SCHEMA_VERSION`).
 files and norms alike. Up to `MAX_PAGE_HITS` pages are collected and grouped into documents, best page first.
 Snippets come from Tantivy's highlighter on `content`; when it marks nothing (phrase, wildcard, compound or spelling
 hits) `_fallback_snippet` finds the first match itself and marks whole words in either spelling.
+
+**Exclusion rules** (`modules/exclusions.py`, stored in `app_setting` "search_exclusions"). Applied at query time:
+`Searcher.search(exclude=rules)` picks the switched-on rules that apply (always, or a rule word whose German stem is
+among the search words' stems) and adds each as a MustNot clause; files only, never norms. A rule becomes a regex on
+the raw `relpath` field (`path_key(rel_path)`: folded, lowercase, `/`), or a term set on `ext` for file types, plus
+the `source` term when the rule has a source. `matches()` runs the same regex in Python for the counts and examples
+on the System page. `hidden` counts the files the rules took out (visible ones only, after all other filters);
+`/api/search?ausschluss=aus` ignores the rules. The `relpath` field came with `SCHEMA_VERSION` 3: an older index is
+rebuilt on start.
 
 **Known limits.** Compound and leading-wildcard queries scan the term dictionary; fine for an office archive
 (the demo share answers in a few ms), watch it on very large shares. Document counts are exact up to
