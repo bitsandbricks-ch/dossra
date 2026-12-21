@@ -102,6 +102,21 @@ describe('folder browser (board "Idee 7")', () => {
       `/?q=Holz&quelle=s1&ordner=${encodeURIComponent(FOLDER.path)}`);
   });
 
+  it('shows the search as a pill, and a click on it shows the folder without the search', async () => {
+    mockFetch({
+      '/api/folders/s1': FOLDER,
+      '/api/search': { query: 'Holz', documents: 0, pages: 0, took_ms: 3, hits: [], norms: [] },
+    });
+    page(`/dateien/ordner/s1?pfad=${encodeURIComponent(FOLDER.path)}&datei=f1&q=Holz&nur=treffer`);
+    expect(await screen.findByText('Hier passt nichts zur Suche.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Suche «Holz» löschen' }));
+    expect(screen.getByTestId('where').textContent).toBe(`/dateien/ordner/s1?pfad=${encodeURIComponent(FOLDER.path)}&datei=f1`);
+    expect(screen.getByText('Raumprogramm.docx').closest('tr')).not.toHaveClass('faded');
+    expect(screen.queryByRole('button', { name: /Suche «/ })).not.toBeInTheDocument();
+    // The tree no longer carries the search either.
+    expect(screen.getByRole('link', { name: /1701_Schule/ })).toHaveAttribute('href', '/dateien/ordner/s1?pfad=Projekte%2F1701_Schule');
+  });
+
   it('says "nicht gefunden" for a folder the NAS hides, like for one that does not exist', async () => {
     mockFetch({ '/api/folders/s1': new Response(JSON.stringify({ detail: 'Ordner nicht gefunden.' }), { status: 404 }) });
     page('/dateien/ordner/s1?pfad=_Office');

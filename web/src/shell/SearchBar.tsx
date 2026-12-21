@@ -1,13 +1,15 @@
 /**
- * The search bar on every page (layout "Variante B"): a 44 px field with the filter pills under it, in the content
- * column below the header. Enter opens the search page with the query; the pills filter it.
+ * The search bar (layout "Variante B"): a 44 px field with the filter pills under it, in the content column below the
+ * header. Which pages show it: searchBarFor() in nav.tsx. Enter opens the search page with the query; the pills
+ * filter it.
  *
  * On the search page ("/") the field and the pills show and change the address (q, art, typ, projekt, quelle, jahr),
- * and the results follow the field as you type. On any other page they start empty, typing opens suggestions
- * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page.
+ * and the results follow the field as you type. In a folder (/dateien/ordner/…) the field searches that folder and
+ * stays there: it changes `q` of the folder page, which marks the matches. On any other page typing opens suggestions
+ * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page. There the field starts empty.
  *
- * ⌘K (Ctrl+K) or "/" puts the cursor in the field from anywhere. On System and Meldungen only the field shows: the
- * filter pills would only be in the way there.
+ * ⌘K (Ctrl+K) or "/" puts the cursor in the field; on a page without the bar they open the search page. In folders and
+ * on Grundlagen only the field shows: the filter pills would only be in the way there.
  */
 import { Popover } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
@@ -16,7 +18,6 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
-import { useArtCounts } from '../pages/search/counts';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
 import { useOptionalUser } from '../auth';
 import { searchPathFor } from './nav';
@@ -25,23 +26,26 @@ import {
 } from './TypeAhead';
 
 /** Pages that show the search field without the filter pills. */
-const FIELD_ONLY = ['/admin', '/meldungen', '/einrichtung', '/grundlagen', '/normen'];
+const FIELD_ONLY = ['/grundlagen'];
 
 export function SearchBar() {
   const { pathname } = useLocation();
   const mode = useOptionalUser()?.mode;
   const searchPath = searchPathFor(mode);
   const onSearchPage = pathname === searchPath;
+  const inFolder = pathname.startsWith('/dateien/ordner/');
+  const live = onSearchPage || inFolder; // the page follows the field as you type
   // At home (privat mode) the pills show on the search page only; elsewhere they would crowd the Start page.
-  const fieldOnly = (mode === 'privat' && !onSearchPage) || FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const fieldOnly = inFolder || (mode === 'privat' && !onSearchPage) || FIELD_ONLY.includes(pathname);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const q = onSearchPage ? params.get('q') ?? '' : '';
+  const q = live ? params.get('q') ?? '' : '';
   const filters = readFilters(onSearchPage ? params : new URLSearchParams());
   const [draft, setDraft] = useState(q);
   const [options, setOptions] = useState<SearchOptions | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const counts = useArtCounts();
+  // With results on the page, the tabs above them choose the kind (ResultTabs.tsx); before that, and elsewhere, the Art pill.
+  const withTabs = onSearchPage && q.trim() !== '';
   // Karten (default) or Liste, on the search page only; kept in the address as ansicht=liste.
   const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
 
@@ -50,9 +54,9 @@ export function SearchBar() {
   const [panelOpen, setPanelOpen] = useState(false);
   const [active, setActive] = useState(-1);
   // Other pages: suggestions under the field while typing. The search page shows the results themselves instead.
-  const ahead = useTypeAhead(draft, panelOpen && !onSearchPage);
+  const ahead = useTypeAhead(draft, panelOpen && !live);
   const choices = ahead ? choicesFor(draft, ahead.result) : [];
-  const showPanel = panelOpen && !onSearchPage && ahead !== null && draft.trim().length >= MIN_CHARS;
+  const showPanel = panelOpen && !live && ahead !== null && draft.trim().length >= MIN_CHARS;
 
   useEffect(() => {
     if (q !== pushed.current) setDraft(q); // back button, links, another page
@@ -61,10 +65,10 @@ export function SearchBar() {
   useEffect(() => setPanelOpen(false), [pathname]);
   useEffect(() => setActive(-1), [ahead?.for]);
 
-  // The search page follows the field as you type (Mike: "Search on type not only on enter"). The first search
+  // The search page and the folder follow the field as you type (Mike: "Search on type not only on enter"). The first search
   // gets its own history entry; refining it replaces that entry, so Back does not step through every letter.
   useEffect(() => {
-    if (!onSearchPage) return;
+    if (!live) return;
     const text = draft.trim();
     // A lone * (all files, newest first, board "Stern") is one character but a whole search.
     if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS && text !== '*')) return;
@@ -74,7 +78,7 @@ export function SearchBar() {
     }, TYPE_DELAY_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, onSearchPage]);
+  }, [draft, live]);
   useEffect(() => {
     searchOptions().then(setOptions, () => setOptions(null));
   }, []);
@@ -87,22 +91,17 @@ export function SearchBar() {
   useHotkeys([['mod+K', focus]], []);
   useHotkeys([['/', focus]]);
 
-  /** Go to the search page with these changes to the address (null removes a value). */
+  /** Go to the search page, or stay in the folder, with these changes to the address (null removes a value). */
   function go(changes: Record<string, string | null>, replace = false) {
-    const next = new URLSearchParams(onSearchPage ? params : undefined);
-    // In the folder browser a search stays in that folder ("Nur in", Idee 7); the chip on the search page removes it.
-    const inFolder = /^\/dateien\/ordner\/([^/]+)/.exec(pathname);
-    if (inFolder) {
-      next.set('quelle', decodeURIComponent(inFolder[1]));
-      if (params.get('pfad')) next.set('ordner', params.get('pfad')!);
-    }
+    const next = new URLSearchParams(live ? params : undefined);
     for (const [k, v] of Object.entries(changes)) {
       if (v === null || v === '') next.delete(k);
       else next.set(k, v);
     }
     next.delete('offset');
     next.delete('anzahl'); // a new search or filter starts at the first results
-    if (onSearchPage) setParams(next, { replace });
+    if (inFolder && !next.get('q')) next.delete('nur');
+    if (live) setParams(next, { replace });
     else navigate(`${searchPath}?${next.toString()}`);
   }
 
@@ -165,8 +164,8 @@ export function SearchBar() {
             role="combobox" aria-expanded={showPanel} aria-controls={showPanel ? 'ta-list' : undefined}
             aria-autocomplete="list"
             aria-activedescendant={showPanel && choices[active] ? choiceId(choices[active]) : undefined}
-            placeholder={mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse, Stichwort oder Frage'}
-            aria-label={mode === 'privat' ? 'Suche' : 'Suche im Büroarchiv'} autoComplete="off"
+            placeholder={inFolder ? 'In diesem Ordner und seinen Unterordnern suchen' : mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse, Stichwort oder Frage'}
+            aria-label={inFolder ? 'Suche in diesem Ordner' : mode === 'privat' ? 'Suche' : 'Suche im Büroarchiv'} autoComplete="off"
             spellCheck={false} autoFocus={onSearchPage && !q} />
           <SyntaxHelp />
           <kbd className="searchbar-kbd" aria-hidden>⌘K</kbd>
@@ -196,11 +195,21 @@ export function SearchBar() {
         )}
       </form>
       {!fieldOnly && (
-        <FilterBar filters={filters} options={options} counts={onSearchPage ? counts : null}
+        <FilterBar withArt={!withTabs} filters={filters} options={options}
           onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
       )}
     </div>
   );
+}
+
+/** ⌘K and "/" on pages without the search bar: open the search page, whose empty field takes the cursor. */
+export function SearchShortcut() {
+  const navigate = useNavigate();
+  const searchPath = searchPathFor(useOptionalUser()?.mode);
+  const open = () => navigate(searchPath);
+  useHotkeys([['mod+K', open]], []);
+  useHotkeys([['/', open]]);
+  return null;
 }
 
 /** "Suchsprache": the query language in short, as in docs/search.md. */

@@ -55,8 +55,9 @@ export function mixRows(norms: NormCard[], hits: SearchHit[], projects: ProjectH
   const { rows, hidden } = mixByScore(norms, hits);
   if (!projects.length) return { rows, hidden };
   const at = rows.findIndex((r) => 'hit' in r && r.index === PROJECTS_AFTER - 1);
+  const shown = hits.length || norms.length ? projects.slice(0, MAX_PROJECT_CARDS) : projects; // the tab Projekte: all
   const cut = at === -1 ? rows.length : at + 1;
-  return { rows: [...rows.slice(0, cut), ...projects.slice(0, MAX_PROJECT_CARDS).map((project) => ({ project })), ...rows.slice(cut)], hidden };
+  return { rows: [...rows.slice(0, cut), ...shown.map((project) => ({ project })), ...rows.slice(cut)], hidden };
 }
 
 

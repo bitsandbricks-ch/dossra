@@ -1,4 +1,4 @@
-"""KI-Antworten in search: ask one question (modules/ai_answers.py)."""
+"""KI-Antworten in search: ask a question or a follow-up question (modules/ai_answers.py)."""
 
 from __future__ import annotations
 
@@ -18,8 +18,21 @@ from .deps import DB, principal
 router = APIRouter(prefix="/api/ai", tags=["ai"])
 
 
+class TurnIn(BaseModel):
+    frage: str = Field(max_length=500)
+    antwort: str = Field(max_length=2000)
+
+
+class CitedPage(BaseModel):
+    """A source of an earlier answer: its ``id`` and ``ref``."""
+
+    id: uuid.UUID
+    ref: int
+
+
 class Question(BaseModel):
-    """The question and the search page's filters (same meaning as in GET /api/search)."""
+    """The question and the search page's filters (same meaning as in GET /api/search). A follow-up question also has
+    the talk so far (`verlauf`, oldest first) and the pages its answers cited (`belege`)."""
 
     q: str = Field(min_length=2, max_length=500)
     projekt: uuid.UUID | None = None
@@ -29,6 +42,8 @@ class Question(BaseModel):
     ordner: str | None = Field(None, max_length=2000)
     unterordner: bool = True
     normen: str | None = Field(None, pattern="^(aus|nur)$")
+    verlauf: list[TurnIn] = Field([], max_length=5)
+    belege: list[CitedPage] = Field([], max_length=40)
 
 
 @router.post("/answer")
@@ -47,7 +62,9 @@ def ask(body: Question, s: Session = DB, p: Principal = Depends(principal)) -> d
     in_folder = bool(body.ordner and body.ordner.strip("/"))
     try:
         return ai_answers.answer(
-            s, p, searcher, body.q, with_files=body.normen != "nur", with_norms=body.normen != "aus" and not in_folder,
+            s, p, searcher, body.q, talk=[ai_answers.Turn(t.frage, t.antwort) for t in body.verlauf],
+            cited={(str(x.id), x.ref) for x in body.belege}, with_files=body.normen != "nur",
+            with_norms=body.normen != "aus" and not in_folder,
             project_numbers=numbers, ext=body.typ or None, sources=[str(x) for x in body.quelle], year=body.jahr,
             folder=body.ordner, subfolders=body.unterordner)
     except ai_answers.AiError as exc:
