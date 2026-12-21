@@ -118,7 +118,7 @@ PROJECTS = [
         "partners": [], "services": ["Architektur", "Bauleitung"],
         "construction": "Holzbau auf Betonsockel, Bergklima, Schneelast beachten",
         "terms": ["Schneelast", "Zweitwohnung", "Ortsbild", "Betonsockel", "Strickbau"],
-        "tags": ["Wohnen", "Neubau", "Holzbau", "Ferien"], "norms": ["SIA 261", "SIA 265", "SIA 380/1"],
+        "tags": ["Wohnen", "Neubau", "Holzbau", "Ferien"], "norms": ["SIA 261", "SIA 265", "SIA 380/1", "TEST 901:2026"],
         "units": 1, "volume_chf": 1_450_000,
     },
     {
@@ -130,7 +130,7 @@ PROJECTS = [
         "partners": [], "services": ["Architektur", "Projektleitung", "Bauleitung"],
         "construction": "4 Geschosse, 8 Wohnungen, Verputzfassade, Treppenhaus in Holzbau, UG in Beton",
         "terms": ["Tiefgarage", "Treppenhaus", "Verputzfassade", "Bodenplatte", "Wohnungsübergabe"],
-        "tags": ["Wohnen", "Neubau"], "norms": ["SIA 262", "SIA 265", "SIA 181", "SIA 358", "VKF-BSR 16-15"],
+        "tags": ["Wohnen", "Neubau"], "norms": ["SIA 262", "SIA 265", "SIA 181", "SIA 358", "VKF-BSR 16-15", "TEST 901:2019"],
         "units": 8, "volume_chf": 4_700_000,
     },
 ]
