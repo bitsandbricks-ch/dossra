@@ -95,7 +95,7 @@ def search_in_file(doc_id: uuid.UUID, q: str = Query("", max_length=500), s: Ses
 @router.get("/{doc_id}/preview")
 def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
     """The file as the viewer shows it: the PDF itself, an Office file converted to PDF, an image, the IFC model
-    (drawn in 3D by the browser), or a DXF drawing as SVG."""
+    (drawn in 3D by the browser), a DXF drawing as SVG, or a video (with range requests, so the player can seek)."""
     d = _visible(s, p, doc_id)
     kind = files.preview_kind(d)
     if kind == "text":
@@ -119,6 +119,10 @@ def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
                 raise HTTPException(422, str(exc)) from exc
         return FileResponse(cached, media_type="image/svg+xml", headers={
             **_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name.rsplit(".", 1)[0] + ".svg")})
+    if kind == "video":
+        cached = files.cached_video(d) or files.cache_video(d, _read(s, d, files.DOWNLOAD_MAX_MB))
+        return FileResponse(cached, media_type=files.VIDEO_MIME[d.ext.lower()], headers={
+            **_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name)})
     data = _read(s, d, get_settings().extract_max_mb)
     if kind == "model":
         return Response(data, media_type="application/octet-stream",

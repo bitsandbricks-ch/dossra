@@ -51,5 +51,8 @@ def test_preview_kind(monkeypatch):
     assert files.preview_kind(_doc("dxf")) == "drawing"  # SVG made on the server
     assert files.preview_kind(_doc("dwg")) == "text"  # closed format: name and details only
     assert files.preview_kind(_doc("tif")) == "text"  # browsers cannot show TIFF
+    assert files.preview_kind(_doc("mp4")) == "video"
+    assert files.preview_kind(_doc("MOV")) == "video"
+    assert files.preview_kind(_doc("avi")) == "text"  # browsers cannot play AVI: details only
     monkeypatch.setattr(files, "soffice", lambda: None)
     assert files.preview_kind(_doc("docx")) == "text"  # no LibreOffice: show the extracted text

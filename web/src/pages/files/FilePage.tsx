@@ -14,6 +14,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { formatBytes, formatDate, snippetParts } from '../../format';
 import { downloadUrl, fileDetails, previewUrl, searchInFile, type FileDetails, type FileSearchResult } from './api';
+import { detectOs, openAction } from './openOnNas';
 import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewer';
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
 import { TextPages } from './TextPages';
@@ -38,7 +39,7 @@ export function FilePage() {
   const [copied, setCopied] = useState(false);
   const [element, setElement] = useState<IfcElementInfo | null>(null);
   const [showText, setShowText] = useState(false); // IFC: the text Dossra read instead of the 3D view
-  const [zoom, setZoom] = useState(1); // DXF drawing
+  const [zoom, setZoom] = useState(1); // DXF drawing and images (1 = fit for images)
   const viewer = useRef<PdfViewerHandle>(null);
   const model = useRef<IfcViewerHandle>(null);
 
@@ -122,9 +123,9 @@ export function FilePage() {
   const copyPath = async () => {
     if (!file) return;
     try {
-      await navigator.clipboard.writeText(file.open_url ?? file.path);
+      await navigator.clipboard.writeText(openAction(detectOs(), file.open_url, file.path).copy);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setTimeout(() => setCopied(false), 2500);
     } catch {
       setCopied(false);
     }
@@ -141,6 +142,9 @@ export function FilePage() {
   }
   if (!file) return <div className="notice">Datei wird geladen …</div>;
 
+  const action = openAction(detectOs(), file.open_url, file.path);
+  // Images and videos are looked at, not searched: no search card, the player gets the room.
+  const isMedia = kind === 'image' || kind === 'video';
   const crumbs = [file.project ? `${file.project.number} ${file.project.name}` : file.source?.name, ...file.folder.split('/').slice(-1)]
     .filter(Boolean).join(' › ');
   const counter = usePdfFind
@@ -156,55 +160,61 @@ export function FilePage() {
         {crumbs && <div className="crumbs">{crumbs} ›</div>}
         <h1 title={file.name}>{file.name}</h1>
         <div className="grow" />
-        <button type="button" className="btn-outline" onClick={copyPath}>{copied ? 'Kopiert' : 'Pfad kopieren'}</button>
-        {file.open_url && <a className="btn-solid" href={file.open_url}>Im Finder öffnen</a>}
+        {action.label && !action.href ? (
+          <button type="button" className="btn-solid" onClick={copyPath}>{copied ? action.copied : action.label}</button>
+        ) : (
+          <button type="button" className="btn-outline" onClick={copyPath}>{copied ? action.copied : 'Pfad kopieren'}</button>
+        )}
+        {action.href && <a className="btn-solid" href={action.href}>{action.label}</a>}
       </header>
 
       <div className="file-cols">
-        <aside className="file-search" aria-label="In der Datei suchen">
-          <div className="file-label">In der Datei suchen</div>
-          <form role="search" onSubmit={submit}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-4-4" />
-            </svg>
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Wort in der Datei" aria-label="Wort in der Datei" />
-          </form>
-          {result && (
-            <div className="find-count">
-              <span aria-live="polite">{counter}</span>
-              <span className="arrows">
-                <button type="button" aria-label="Vorherige Stelle" onClick={() => step(-1)} disabled={!hits.length && !usePdfFind}>↑</button>
-                <button type="button" aria-label="Nächste Stelle" onClick={() => step(1)} disabled={!hits.length && !usePdfFind}>↓</button>
-              </span>
-            </div>
-          )}
-          {result && hits.length === 0 && <div className="empty">In dieser Datei nicht gefunden.</div>}
-          {hits.length > 0 && (
-            <div className="hit-list">
-              {hits.map((h, i) => (
-                <button key={h.no} type="button" className={h.no === currentHitPage ? 'on' : undefined} onClick={() => openHit(i)}
-                  aria-current={h.no === currentHitPage ? 'true' : undefined}>
-                  <span className="pg">{/^\d+$/.test(h.label) ? `S. ${h.label}` : h.label}</span>
-                  <span className="tx">
-                    {snippetParts(h.snippet).map((p, j) => (p.hit ? <b key={j}>{p.text}</b> : <span key={j}>{p.text}</span>))}
-                    {h.count > 1 && <span style={{ color: 'var(--d-faint)' }}> ({h.count}×)</span>}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-          {outline.length > 0 && (
-            <>
-              <div className="file-label" style={{ marginTop: 8 }}>Inhalt</div>
-              <div className="toc">
-                {outline.map((o, i) => (
-                  <button key={i} type="button" onClick={() => viewer.current?.goToOutline(o)}>{o.title}</button>
+        {!isMedia && (
+          <aside className="file-search" aria-label="In der Datei suchen">
+            <div className="file-label">In der Datei suchen</div>
+            <form role="search" onSubmit={submit}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-4-4" />
+              </svg>
+              <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Wort in der Datei" aria-label="Wort in der Datei" />
+            </form>
+            {result && (
+              <div className="find-count">
+                <span aria-live="polite">{counter}</span>
+                <span className="arrows">
+                  <button type="button" aria-label="Vorherige Stelle" onClick={() => step(-1)} disabled={!hits.length && !usePdfFind}>↑</button>
+                  <button type="button" aria-label="Nächste Stelle" onClick={() => step(1)} disabled={!hits.length && !usePdfFind}>↓</button>
+                </span>
+              </div>
+            )}
+            {result && hits.length === 0 && <div className="empty">In dieser Datei nicht gefunden.</div>}
+            {hits.length > 0 && (
+              <div className="hit-list">
+                {hits.map((h, i) => (
+                  <button key={h.no} type="button" className={h.no === currentHitPage ? 'on' : undefined} onClick={() => openHit(i)}
+                    aria-current={h.no === currentHitPage ? 'true' : undefined}>
+                    <span className="pg">{/^\d+$/.test(h.label) ? `S. ${h.label}` : h.label}</span>
+                    <span className="tx">
+                      {snippetParts(h.snippet).map((p, j) => (p.hit ? <b key={j}>{p.text}</b> : <span key={j}>{p.text}</span>))}
+                      {h.count > 1 && <span style={{ color: 'var(--d-faint)' }}> ({h.count}×)</span>}
+                    </span>
+                  </button>
                 ))}
               </div>
-            </>
-          )}
-        </aside>
+            )}
+            {outline.length > 0 && (
+              <>
+                <div className="file-label" style={{ marginTop: 8 }}>Inhalt</div>
+                <div className="toc">
+                  {outline.map((o, i) => (
+                    <button key={i} type="button" onClick={() => viewer.current?.goToOutline(o)}>{o.title}</button>
+                  ))}
+                </div>
+              </>
+            )}
+          </aside>
+        )}
 
         <section className="file-view" aria-label="Vorschau">
           <div className="view-bar">
@@ -232,6 +242,16 @@ export function FilePage() {
                 {!showText && <button type="button" className="bar-link" onClick={() => model.current?.fit()}>Alles zeigen</button>}
               </>
             )}
+            {kind === 'image' && (
+              <>
+                <span className="zoom">
+                  <button type="button" aria-label="Verkleinern" onClick={() => setZoom((z) => Math.max(1, z / 1.5))}>−</button>
+                  {zoom === 1 ? 'Eingepasst' : `${Math.round(zoom * 100)} %`}
+                  <button type="button" aria-label="Vergrössern" onClick={() => setZoom((z) => Math.min(8, z * 1.5))}>+</button>
+                </span>
+                {zoom !== 1 && <button type="button" className="bar-link" onClick={() => setZoom(1)}>Einpassen</button>}
+              </>
+            )}
             {kind === 'drawing' && (
               <span className="zoom">
                 <button type="button" aria-label="Verkleinern" onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button>
@@ -248,8 +268,15 @@ export function FilePage() {
               onOutline={setOutline} onScale={setScale} />
           )}
           {kind === 'image' && (
-            <div className="image-stage">
-              <img src={previewUrl(file.id)} alt={file.title || file.name} />
+            <div className={`photo-stage${zoom === 1 ? ' fit' : ''}`}>
+              <img src={previewUrl(file.id)} alt={file.title || file.name} style={zoom === 1 ? undefined : { width: `${zoom * 100}%` }}
+                title={zoom === 1 ? 'Klick: vergrössern' : 'Klick: einpassen'} onClick={() => setZoom((z) => (z === 1 ? 2 : 1))} />
+            </div>
+          )}
+          {kind === 'video' && (
+            <div className="photo-stage fit">
+              {/* Office videos have no subtitles, so no <track>. */}
+              <video src={previewUrl(file.id)} controls preload="metadata" playsInline aria-label={file.title || file.name} />
             </div>
           )}
           {is3d && (
@@ -270,7 +297,7 @@ export function FilePage() {
         <aside className="file-info" aria-label="Dateidetails">
           <div className="info-block">
             <div className="info-grid">
-              <div><div className="file-label">Typ</div><div className="v mono">{file.ext.toUpperCase() || '–'}{file.page_count && kind !== 'model' && kind !== 'drawing' ? ` · ${file.page_count} ${file.page_count === 1 ? 'Seite' : 'Seiten'}` : ''}</div></div>
+              <div><div className="file-label">Typ</div><div className="v mono">{file.ext.toUpperCase() || '–'}{file.page_count && (kind === 'pdf' || kind === 'text') ? ` · ${file.page_count} ${file.page_count === 1 ? 'Seite' : 'Seiten'}` : ''}</div></div>
               <div><div className="file-label">Grösse</div><div className="v mono">{formatBytes(file.size)}</div></div>
               <div><div className="file-label">Geändert</div><div className="v mono">{formatDate(file.modified)}</div></div>
               <div><div className="file-label">Gelesen</div><div className="v mono">{formatDate(file.indexed_at) || '–'}</div></div>
@@ -341,6 +368,7 @@ function viewLabel(f: FileDetails, showText: boolean): string {
   if (f.preview.kind === 'model') return showText ? 'Gelesene Angaben' : 'IFC-Modell';
   if (f.preview.kind === 'drawing') return 'DXF-Plan';
   if (f.preview.kind === 'image') return 'Bild';
+  if (f.preview.kind === 'video') return 'Video';
   return 'Gelesener Text';
 }
 

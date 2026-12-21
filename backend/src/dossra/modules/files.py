@@ -34,6 +34,8 @@ OFFICE_EXTS = {"doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "ppt", "pptx",
 IMAGE_EXTS = {"jpg", "jpeg", "png", "gif", "webp", "svg"}
 MODEL_EXTS = {"ifc"}
 DRAWING_EXTS = {"dxf"}
+# Videos the browser plays itself (H.264/HEVC in mp4/mov, VP9/AV1 in webm). mkv and avi only show their details.
+VIDEO_MIME = {"mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/mp4", "webm": "video/webm"}
 CONVERT_TIMEOUT_S = 120
 # Downloads are read into memory by the connector; large plan sets above this are refused with a clear message.
 DOWNLOAD_MAX_MB = 500
@@ -61,9 +63,11 @@ def soffice() -> str | None:
 
 
 def preview_kind(d: Document) -> str:
-    """How the page shows the file: 'pdf' (pdf.js), 'model' (IFC in 3D), 'drawing' (DXF as SVG), 'image', or 'text'
-    (the extracted pages)."""
+    """How the page shows the file: 'pdf' (pdf.js), 'model' (IFC in 3D), 'drawing' (DXF as SVG), 'image', 'video'
+    (player), or 'text' (the extracted pages)."""
     ext = d.ext.lower()
+    if ext in VIDEO_MIME:
+        return "video"
     if ext in MODEL_EXTS:
         return "model"
     if ext in DRAWING_EXTS:
@@ -95,6 +99,23 @@ def cached_pdf(d: Document) -> Path | None:
 def cached_svg(d: Document) -> Path | None:
     p = _cache_path(d, "svg")
     return p if p.exists() else None
+
+
+def cached_video(d: Document) -> Path | None:
+    p = _cache_path(d, d.ext.lower())
+    return p if p.exists() else None
+
+
+def cache_video(d: Document, data: bytes) -> Path:
+    """Keep a copy of a video in the preview folder, so the player can jump around in it (HTTP range requests) without
+    reading the whole file from the NAS again for every jump. Replaced when the file changes."""
+    target = _cache_path(d, d.ext.lower())
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".part")
+    tmp.write_bytes(data)
+    tmp.replace(target)
+    _drop_old(d, target)
+    return target
 
 
 def _drop_old(d: Document, keep: Path) -> None:
