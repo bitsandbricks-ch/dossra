@@ -6,8 +6,9 @@ import type { AiState } from './api';
 import AdminRoutes from './routes';
 
 const STATE: AiState = {
-  enabled: false, provider: 'infomaniak', product_id: '', models: { infomaniak: 'modell-a', proton: 'lumo-lite' },
-  has_key: { infomaniak: false, proton: false }, needs_product: { infomaniak: true, proton: false },
+  enabled: false, provider: 'infomaniak', product_id: '', models: { infomaniak: 'modell-a', proton: 'lumo-lite', openai: 'gpt-6.2-sol', anthropic: 'claude-sonnet-5-6' },
+  has_key: { infomaniak: false, proton: false, openai: false, anthropic: false }, needs_product: { infomaniak: true, proton: false, openai: false, anthropic: false },
+  suggested: { infomaniak: [], proton: [], openai: ['gpt-6.2-sol', 'gpt-6-luna'], anthropic: ['claude-sonnet-5-6'] },
   reads: { files: true, laws: true, vkf: false }, outbound: true,
 };
 
@@ -29,7 +30,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('System › KI-Antworten', () => {
   it('saves key and product number, checks them and forgets the key', async () => {
-    const sent = show(() => ({ ...STATE, product_id: '4711', has_key: { infomaniak: true, proton: false } }));
+    const sent = show(() => ({ ...STATE, product_id: '4711', has_key: { infomaniak: true, proton: false, openai: false, anthropic: false } }));
     const key = await screen.findByLabelText('API-Schlüssel');
     await userEvent.type(key, 'geheim');
     await userEvent.type(screen.getByLabelText('Produktnummer'), '4711');
@@ -50,5 +51,18 @@ describe('System › KI-Antworten', () => {
     show(() => new Response(JSON.stringify({ detail: 'Für Infomaniak fehlt der API-Schlüssel.' }), { status: 422 }));
     await userEvent.click(await screen.findByRole('switch', { name: 'KI-Antworten' }));
     expect(await screen.findByText('Für Infomaniak fehlt der API-Schlüssel.')).toBeInTheDocument();
+  });
+
+  it('marks ChatGPT and Claude as test providers and suggests models', async () => {
+    const sent = show((body) => ({ ...STATE, ...body }));
+    expect(await screen.findAllByText('Zum Testen')).toHaveLength(2);
+    expect(screen.queryByText(/gehen in die USA/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /OpenAI/ }));
+    expect(await screen.findByText(/gehen in die USA/)).toBeInTheDocument();
+    expect(sent).toEqual([{ provider: 'openai' }]);
+    const model = screen.getByLabelText('Modell', { selector: 'input' });
+    await userEvent.clear(model);
+    expect(await screen.findByText(/schnell und günstig/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Produktnummer')).not.toBeInTheDocument();
   });
 });

@@ -55,6 +55,8 @@ export interface Answer {
   /** Sentences left out because their quote or number was not in the source. */
   dropped: number;
   provider: string;
+  /** Where the provider's data centre is: "Schweiz". */
+  place: string;
   sent: { label: string; text: string }[];
   /** There were more matching pages than the AI got. */
   more: boolean;

@@ -446,6 +446,6 @@ def answer(s: Session, p: Principal, searcher: Searcher, question: str, **filter
         # Nothing found: the closest passage, so the person can look there.
         "nearest": [] if result.claims else [source(x, i, []) for i, x in enumerate(passages[:1], start=1)],
         "unread": unread_norms(s, [question, *cited], st["reads"]),
-        "provider": ai_provider.PROVIDERS[provider].name,
+        "provider": ai_provider.PROVIDERS[provider].name, "place": ai_provider.PROVIDERS[provider].place,
         "sent": [{"label": x.label, "text": x.text} for x in passages], "more": candidates > len(passages),
     }
