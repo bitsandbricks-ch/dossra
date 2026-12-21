@@ -18,6 +18,12 @@ export function formatDate(iso: string | null | undefined): string {
   return `${dd}.${mm}.${d.getFullYear()}`;
 }
 
+/** 42 -> "42 ms", 1250 -> "1,3 s". */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  return `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
+}
+
 /** 1536 -> "1,5 KB". */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -86,4 +92,25 @@ export interface QueryToken {
 /** "holz UND brandschutz" -> [{holz}, {UND, op}, {brandschutz}], keeping the spaces. */
 export function queryTokens(q: string): QueryToken[] {
   return q.split(/(\s+)/).filter(Boolean).map((t) => ({ text: t, op: OPERATORS.has(t) || /^[a-z]+:/.test(t) }));
+}
+
+/** The plain words of a query, for marking them in page text: no operators, fields, quotes or wildcards. */
+export function queryWords(q: string): string[] {
+  const words = q
+    .replace(/[a-z]+:\S+/g, ' ')
+    .replace(/["()~*^]/g, ' ')
+    .split(/\s+/)
+    .map((w) => w.replace(/^-/, ''))
+    .filter((w) => w.length >= 2 && !OPERATORS.has(w));
+  return Array.from(new Set(words.map((w) => w.toLowerCase())));
+}
+
+/** Splits text into parts, marking each word that starts with one of `words` (so "holz" marks "Holzbau"). */
+export function markWords(text: string, words: string[]): SnippetPart[] {
+  if (!text) return [];
+  if (words.length === 0) return [{ text, hit: false }];
+  const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp(`((?:${escaped.join('|')})[\\p{L}\\p{N}]*)`, 'giu');
+  // split() with a capturing group puts the matches at the odd positions.
+  return text.split(re).map((t, i) => ({ text: t, hit: i % 2 === 1 })).filter((p) => p.text !== '');
 }
