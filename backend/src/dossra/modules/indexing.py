@@ -42,6 +42,7 @@ from ..extract import SUPPORTED, ExtractError, extract
 from ..providers.runtime import instance
 from ..providers.sdk import NotFound, ProviderError
 from ..search.index import IndexDoc, get_index
+from .licence import indexing_allowed
 
 log = logging.getLogger("dossra.indexing")
 
@@ -102,6 +103,9 @@ def push_documents(s: Session, doc_ids: Iterable[uuid.UUID]) -> int:
 @jobs.handler("sources.sync_all")
 def sync_all(ctx: JobContext) -> dict:
     with session_scope() as s:
+        if not indexing_allowed(s):
+            log.warning("no valid licence: indexing paused, sources not synced (docs/licensing.md)")
+            return {"skipped": "licence"}
         ids = list(s.scalars(select(Source.id).where(Source.enabled)))
         for sid in ids:
             jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(sid)},
@@ -125,6 +129,9 @@ async def _list_all(provider) -> dict[str, object]:
 def sync_source(ctx: JobContext) -> dict:
     sid = uuid.UUID(ctx.payload["source_id"])
     with session_scope() as s:
+        if not indexing_allowed(s):
+            log.warning("no valid licence: indexing paused, source %s not synced", sid)
+            return {"skipped": "licence"}
         src = s.get(Source, sid)
         if src is None:
             raise PermanentJobError("Quelle gelöscht")
@@ -243,6 +250,9 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
 def process_pending(ctx: JobContext) -> dict:
     done = failed = 0
     with session_scope() as s:
+        if not indexing_allowed(s):
+            log.warning("no valid licence: indexing paused, pending files wait")
+            return {"skipped": "licence"}
         meta_ids = set(s.scalars(select(Document.id).where(Document.status == "meta")))
     ids = _claim_pending(BATCH)
     for doc_id in ids:

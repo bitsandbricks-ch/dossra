@@ -19,6 +19,8 @@ services:
       - "${DOSSRA_PORT:-8000}:8000"
     environment:
       DOSSRA_DATABASE_URL: postgresql+psycopg://dossra:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/dossra
+      # production needs a licence key to index (docs/licensing.md); lab = test install, everything on.
+      DOSSRA_ENV: ${DOSSRA_ENV:-production}
       DOSSRA_OFFICE_NAME: ${DOSSRA_OFFICE_NAME:-Mein Büro}
       DOSSRA_ADMIN_EMAIL: ${DOSSRA_ADMIN_EMAIL:-admin@dossra.local}
       DOSSRA_ADMIN_PASSWORD: ${DOSSRA_ADMIN_PASSWORD:-}

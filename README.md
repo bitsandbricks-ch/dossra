@@ -30,7 +30,7 @@ Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Postgres 19, and for OCR `t
 cd backend
 uv sync
 createdb dossra   # or: CREATE USER dossra PASSWORD 'dossra'; CREATE DATABASE dossra OWNER dossra;
-export DOSSRA_DATA_DIR=/tmp/dossra DOSSRA_ADMIN_EMAIL=admin@example.ch DOSSRA_ADMIN_PASSWORD=change-me-now
+export DOSSRA_ENV=development DOSSRA_DATA_DIR=/tmp/dossra DOSSRA_ADMIN_EMAIL=admin@example.ch DOSSRA_ADMIN_PASSWORD=change-me-now
 uv run dossra bootstrap          # tables, schedules, first admin, norm register
 uv run dossra serve --port 8000  # API on :8000, docs at /api/docs
 ```
@@ -50,13 +50,15 @@ Web UI: `cd web && npm install && npm run dev` (http://localhost:5173, talks to 
 ## Settings
 
 All settings are environment variables with the prefix `DOSSRA_` (see `backend/src/dossra/core/config.py`).
-The important ones: `DATABASE_URL`, `DATA_DIR` (index and secret key), `SECRET_KEY` (base64, 32 bytes; else a key
+The important ones: `ENV` (`production` needs a licence key to index, `lab`, `development`; see
+[docs/licensing.md](docs/licensing.md)), `DATABASE_URL`, `DATA_DIR` (index and secret key), `SECRET_KEY` (base64, 32 bytes; else a key
 file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABLED` (norm watch, address lookup),
 `EMBEDDED_WORKERS`, `EMBEDDED_SCHEDULER`, `WEB_DIR`.
 
 ## Docs
 
 - [docs/install.md](docs/install.md): install on a Synology NAS, update, back up, CI
+- [docs/licensing.md](docs/licensing.md): licence keys: what they gate, states, issuing keys
 - [docs/architecture.md](docs/architecture.md): how the parts fit, where code lives, rules that must hold
 - [docs/adding-a-connector.md](docs/adding-a-connector.md): write a new file source (Google Drive, SharePoint, ...)
 - [docs/norms.md](docs/norms.md): the norm register and the SIA licence rule

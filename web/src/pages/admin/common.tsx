@@ -10,6 +10,7 @@ const TABS = [
   { to: '/admin/personen', label: 'Personen' },
   { to: '/admin/auftraege', label: 'Aufträge' },
   { to: '/admin/zeitplaene', label: 'Zeitpläne' },
+  { to: '/admin/lizenz', label: 'Lizenz' },
 ];
 
 export function AdminTabs() {

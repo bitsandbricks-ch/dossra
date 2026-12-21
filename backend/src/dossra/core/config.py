@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -11,6 +12,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="DOSSRA_", env_file=".env", extra="ignore")
 
+    # production: needs a licence key to index (docs/licensing.md). lab: a test install, everything on, with a banner.
+    # development: tests and a developer's machine; development licence keys are accepted only here.
+    env: Literal["production", "lab", "development"] = "production"
     database_url: str = "postgresql+psycopg://dossra:dossra@localhost:5432/dossra"
     # Where the Tantivy index, OCR text cache and other local state live (a volume in Docker).
     data_dir: Path = Path("/var/lib/dossra")

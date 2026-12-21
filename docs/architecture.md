@@ -15,6 +15,7 @@ functions, which use SQLAlchemy sessions directly.
 | `api/` | HTTP routers, one file per area; `deps.py` has the session and sign-in dependencies |
 | `app.py` | builds the FastAPI app; starts the embedded workers and scheduler |
 | `cli.py` | the `dossra` command |
+| `core/licence.py`, `modules/licence.py` | licence keys: format, states, installing, the indexing gate ([licensing.md](licensing.md)) |
 
 ## How a file becomes searchable
 
@@ -61,3 +62,8 @@ other spellings (ae/ä, ss/ß) and compounds; quoted words are exact. Guide for 
 
 Connector passwords are sealed with AES-256-GCM (`core/crypto.py`), with the source id as associated data. They are
 never returned by the API and never logged.
+
+## Licence
+
+Indexing needs a valid licence key in production; search never does. Keys are signed offline and checked against the
+public keys in `data/licence_trust.json`. Details, states and how to issue keys: [licensing.md](licensing.md).

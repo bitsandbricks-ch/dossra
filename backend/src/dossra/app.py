@@ -61,12 +61,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    from .api import admin, auth, files, projects, saved_searches, search, standort
+    from .api import admin, auth, files, licence, projects, saved_searches, search, standort
     from .api import norms as norms_api
 
     app = FastAPI(title="Dossra", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
     for r in (auth.router, search.router, projects.router, norms_api.router, admin.router, standort.router,
-              saved_searches.router, files.router):
+              saved_searches.router, files.router, licence.router):
         app.include_router(r)
 
     @app.get("/api/health")

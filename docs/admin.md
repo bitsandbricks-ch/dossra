@@ -12,6 +12,7 @@ The System section is for admins only. `App.tsx` shows it to admins, and every `
 | Personen | `/admin/personen` | People, role (Admin / Mitglied), NAS groups, password, active |
 | Aufträge | `/admin/auftraege` | Job queue with status filter, errors, cancel; refreshes every 10 s |
 | Zeitpläne | `/admin/zeitplaene` | Built-in schedules: on/off, every N minutes or cron (UTC), run now |
+| Lizenz | `/admin/lizenz` | Licence key: state, licensee, dates, limits; paste a new key. Without a valid key indexing pauses ([licensing.md](licensing.md)) |
 
 ## Adding a source on the fly
 

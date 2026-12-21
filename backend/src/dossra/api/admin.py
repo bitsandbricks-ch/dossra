@@ -27,6 +27,7 @@ from ..modules.indexing import request_refresh
 from ..providers.runtime import instance, registry
 from ..providers.sdk import ProviderContext
 from .deps import DB, admin
+from .licence import require_indexing
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -249,6 +250,7 @@ def test_source(sid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) 
 def sync_source(sid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) -> dict:
     if s.get(Source, sid) is None:
         raise HTTPException(404, "Quelle nicht gefunden.")
+    require_indexing(s)
     jid = jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(sid)}, actor_id=str(p.id),
                        idempotency_key=f"sync:{sid}:now:{datetime.now(UTC).strftime('%Y%m%dT%H%M')}")
     return {"job_id": str(jid) if jid else None, "queued": jid is not None}

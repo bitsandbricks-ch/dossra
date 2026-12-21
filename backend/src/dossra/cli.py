@@ -1,4 +1,4 @@
-"""``dossra`` command line: migrate, bootstrap, serve, worker, scheduler, seed, seed-norms, add-source."""
+"""``dossra`` command line: migrate, bootstrap, serve, worker, scheduler, seed, seed-norms, add-source, licence."""
 
 from __future__ import annotations
 
@@ -126,6 +126,21 @@ def cmd_add_source(a: argparse.Namespace) -> None:
         print(src.id)
 
 
+def cmd_licence(a: argparse.Namespace) -> None:
+    """Show the licence state, or install a key from a file (same as System › Lizenz in the web UI)."""
+    from .core.db import session_scope
+    from .core.licence import LicenceError
+    from .modules import licence
+    with session_scope() as s:
+        if a.install:
+            try:
+                licence.install(s, Path(a.install).read_text(encoding="utf-8"), actor_id=None)
+            except LicenceError as exc:
+                sys.exit(f"Nicht installiert: {exc}")
+            print("Lizenzschlüssel installiert.")
+        print(json.dumps(licence.status(s).as_dict(full=True, usage=licence.usage(s)), indent=2, ensure_ascii=False))
+
+
 def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     ap = argparse.ArgumentParser(prog="dossra")
@@ -147,6 +162,9 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("seed-norms")
     p.add_argument("file")
     p.set_defaults(fn=cmd_seed_norms)
+    p = sub.add_parser("licence", help="show the licence state or install a key")
+    p.add_argument("--install", metavar="FILE", help="licence key file to install")
+    p.set_defaults(fn=cmd_licence)
     p = sub.add_parser("add-source")
     p.add_argument("name")
     p.add_argument("--provider", default="smb.share")

@@ -30,6 +30,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `shell/` | rail (`nav.tsx`), top bar and axis labels (`Shell.tsx`), status bar, ⌘K menu, logo |
 | `pages/search/` | the search page: results table (norm rows first, then files), filters, document viewer |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
+| `pages/licence/` | System › Lizenz (`/admin/lizenz`, a tab of the System pages) and the licence banner in the shell ([licensing.md](licensing.md)) |
 
 ## Rules
 

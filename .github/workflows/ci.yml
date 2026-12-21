@@ -124,6 +124,8 @@ jobs:
           echo
           curl -fsS -b cookies.txt http://localhost:8000/api/auth/me
           echo
+          # No licence key installed: production pauses indexing, search keeps working.
+          curl -fsS -b cookies.txt http://localhost:8000/api/licence | grep -q '"state":"missing"'
           # Restart: bootstrap must be idempotent and data must survive.
           docker compose restart dossra
           for _ in $(seq 1 60); do curl -fsS http://localhost:8000/api/health && exit 0; sleep 2; done
