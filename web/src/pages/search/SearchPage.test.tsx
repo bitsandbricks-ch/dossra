@@ -78,6 +78,7 @@ describe('search page', () => {
     const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
     page('/?q=holz&typ=word,pdf');
     await screen.findByText('Brandschutzkonzept Kindergarten');
+    await screen.findByRole('button', { name: 'Jahr' }); // filter choices loaded: nothing changes under the click
     const search = calls.find((c) => c.url.pathname === '/api/search')!;
     expect(search.url.searchParams.getAll('typ')).toEqual(['pdf', 'doc', 'docx', 'rtf', 'odt']);
     await userEvent.click(screen.getByRole('button', { name: 'Typ: PDF, Word' }));
@@ -95,6 +96,7 @@ describe('search page', () => {
     const calls = mockFetch({ '/api/search': result(), '/api/search/options': OPTIONS });
     page('/?q=holz');
     await screen.findByText('Brandschutzkonzept Kindergarten');
+    await screen.findByRole('button', { name: 'Jahr' }); // filter choices loaded: nothing changes under the click
     await userEvent.click(await screen.findByRole('button', { name: pill }));
     await userEvent.click(await screen.findByRole('menuitem', { name: item }));
     expect(screen.getByTestId('where')).toHaveTextContent(`${key}=${value}`);
@@ -116,6 +118,7 @@ describe('search page', () => {
     page('/?q=Geländer&normen=aus');
     expect(await screen.findByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument();
     expect(screen.queryByText('SIA 358')).not.toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Jahr' });
     await userEvent.click(screen.getByRole('button', { name: 'Normen: Ohne Normen' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Nur Normen' }));
     expect(await screen.findByText('SIA 358')).toBeInTheDocument();
@@ -158,6 +161,14 @@ describe('search page', () => {
     await userEvent.click(screen.getByRole('button', { name: '2 weitere Normen im Register' }));
     expect(screen.getByTestId('where')).toHaveTextContent('normen=nur');
     expect(await screen.findByRole('row', { name: 'TEST 904, Ausgabe 2010' })).toBeInTheDocument();
+  });
+
+  it('marks a file found only by its name', async () => {
+    mockFetch({ '/api/search': result({ hits: [{ ...HIT, snippet: '', text_searched: false, text_note: 'Wird noch gelesen' }] }) });
+    page('/?q=Brandschutzkonzept');
+    const row = (await screen.findByText('Brandschutzkonzept Kindergarten')).closest('tr')!;
+    expect(within(row).getByText('Nur Name durchsucht')).toBeInTheDocument();
+    expect(within(row).getByText('Wird noch gelesen')).toBeInTheDocument();
   });
 
   it('opens a document on its best page with the search words marked', async () => {

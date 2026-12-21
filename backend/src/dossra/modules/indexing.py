@@ -80,8 +80,9 @@ def _index_docs(doc: Document, pages: list[DocumentPage], meta: SourceMeta) -> l
             for p in pages]
 
 
-def push_documents(s: Session, doc_ids: Iterable[uuid.UUID]) -> int:
-    """Write documents to the index from their stored pages."""
+def push_documents(s: Session, doc_ids: Iterable[uuid.UUID], names_only: bool = False) -> int:
+    """Write documents to the index from their stored pages. `names_only` writes just name, folder and file data
+    (no text), for files that have not been read yet: they are findable by name right after a sync."""
     ids = list(doc_ids)
     if not ids:
         return 0
@@ -91,8 +92,8 @@ def push_documents(s: Session, doc_ids: Iterable[uuid.UUID]) -> int:
     for d in docs:
         if d.source_id not in metas:
             metas[d.source_id] = SourceMeta(s, s.get(Source, d.source_id))
-        pages = list(s.scalars(select(DocumentPage).where(DocumentPage.document_id == d.id)
-                               .order_by(DocumentPage.page_no)))
+        pages = [] if names_only else list(s.scalars(select(DocumentPage).where(DocumentPage.document_id == d.id)
+                                                     .order_by(DocumentPage.page_no)))
         batch[str(d.id)] = _index_docs(d, pages, metas[d.source_id])
     get_index().replace_many(batch)
     return len(batch)
@@ -149,6 +150,7 @@ def sync_source(ctx: JobContext) -> dict:
             s.get(Source, sid).last_status = f"Fehler: {exc}"[:500]
         raise
     new = changed = removed = regrouped = 0
+    added: list[Document] = []
     with session_scope() as s:
         src = s.get(Source, sid)
         meta = SourceMeta(s, src)
@@ -158,8 +160,10 @@ def sync_source(ctx: JobContext) -> dict:
             d = existing.get(ref)
             status = DOC_PENDING
             if d is None:
-                s.add(Document(source_id=sid, ref=ref, rel_path=f.path, name=f.name, ext=f.ext, size=f.size,
-                               mtime=f.modified_at, open_url=f.open_url, status=status, groups=groups))
+                d = Document(source_id=sid, ref=ref, rel_path=f.path, name=f.name, ext=f.ext, size=f.size,
+                             mtime=f.modified_at, open_url=f.open_url, status=status, groups=groups)
+                s.add(d)
+                added.append(d)
                 new += 1
             elif d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1 or d.status == DOC_ERROR:
                 d.size, d.mtime, d.rel_path, d.name, d.ext = f.size, f.modified_at, f.path, f.name, f.ext
@@ -179,6 +183,11 @@ def sync_source(ctx: JobContext) -> dict:
                                          Document.indexed_at.is_(None) | (Document.indexed_at < datetime.now(UTC)
                                                                           - timedelta(hours=1)))
                   .values(status=DOC_PENDING))
+        # New files are findable by name and folder at once; their text follows when they are read.
+        s.flush()
+        new_ids = [d.id for d in added]
+        for i in range(0, len(new_ids), 500):
+            push_documents(s, new_ids[i:i + 500], names_only=True)
         src.last_sync_at = datetime.now(UTC)
         src.last_status = f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht"
         jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}")

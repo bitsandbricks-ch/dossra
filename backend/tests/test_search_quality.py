@@ -139,8 +139,7 @@ def test_wildcards(searcher):
     assert set(ids(searcher, "Brüst*")) == {"bruestung"}
     assert set(ids(searcher, "Bruest*")) == {"bruestung"}
     assert "gelaender" in ids(searcher, "Gel?nderh*")
-    r = searcher.search("*", groups=ALL)
-    assert r.error and r.hits == []  # too broad, but a message, not a crash
+    # "*" alone lists everything visible (Mike 2026-12-21): see test_star_alone_lists_every_visible_file.
 
 
 def test_fuzzy(searcher):
@@ -271,6 +270,37 @@ def test_project_scope(searcher):
     assert ids(searcher, "Fassade", project_numbers=[]) == []
     assert "protokoll" not in ids(searcher, "Fassade", hidden_projects=["2503"])
     assert set(ids(searcher, "Fassade", ext=["JPG"])) == {"foto"}
+
+
+def test_star_alone_lists_every_visible_file(searcher):
+    r = searcher.search("*", groups=["projekte"], limit=50)
+    assert r.error is None
+    got = {h.doc_id for h in r.hits}
+    assert {"gelaender", "foto", "alle"} <= got
+    assert not got & {"lohn", "niemand"}  # permissions still apply
+    assert set(ids(searcher, "*", year="2019")) == {"haeuser", "beton"}
+    years = [h.mtime.year for h in r.hits]
+    assert years == sorted(years, reverse=True)  # newest first
+    assert "beton" not in ids(searcher, "* NICHT Offerte", year="2019")
+
+
+def test_files_without_text_come_after_files_with_text(tmp_path):
+    index = SearchIndex(tmp_path)
+    index.replace_many({
+        # Found by its name only: not read yet, too big or failed (page 0, no text).
+        "offerte": [_doc("offerte", "Holzbau_Offerte.pdf", "Projekte/_Diverses", "", page=0, label="")],
+        "bericht": [_doc("bericht", "Bericht.pdf", "Projekte/_Diverses", "Holzbau mit Brettsperrholz")],
+    })
+    hits = Searcher(index).search("Holzbau", groups=ALL).hits
+    assert [(h.doc_id, h.has_text) for h in hits] == [("bericht", True), ("offerte", False)]
+
+
+def test_star_alone_shows_no_norms(tmp_path):
+    index = SearchIndex(tmp_path)
+    index.replace_many({"n1": [IndexDoc(key="norm:n1", kind="norm", doc_id="n1", title="TEST 901 Holzbau", name="TEST 901",
+                                        path="2026", content="Holzbau", groups=["*"], mtime=datetime(2026, 1, 1, tzinfo=UTC),
+                                        ext="norm")]})
+    assert Searcher(index).search("*", groups=["projekte"]).norms == []
 
 
 def test_year_and_source_filters(searcher):
