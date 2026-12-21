@@ -9,7 +9,9 @@
  */
 import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { isAdmin, useOptionalUser } from '../../auth';
 import { documentFileUrl, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
+import { folderHref, folderOf } from '../files/folders';
 import { ContextMenu, type MenuEntry } from './ContextMenu';
 
 export type Row = { norm: NormCard } | { hit: SearchHit; index: number } | { project: ProjectHitCard };
@@ -31,6 +33,33 @@ export function nasPath(hit: Pick<SearchHit, 'open_url' | 'source' | 'path'>): s
   return hit.open_url ?? `${hit.source ? `${hit.source}/` : ''}${hit.path}`;
 }
 
+const OPERATORS = new Set(['AND', 'OR', 'NOT', 'UND', 'ODER', 'NICHT']);
+
+/** The plain words of a search, for a new exclusion rule: no operators, fields, excluded words or wildcards. */
+export function searchWords(query: string): string[] {
+  const words: string[] = [];
+  let skip = false;
+  for (const token of query.split(/\s+/)) {
+    if (token === 'NOT' || token === 'NICHT') {
+      skip = true; // the next word is one the search leaves out
+      continue;
+    }
+    const was = skip;
+    skip = false;
+    if (!token || was || OPERATORS.has(token) || token.startsWith('-') || token.includes(':')) continue;
+    const w = token.replace(/^[+(«„"]+|[)»“"~*?]+$/g, '');
+    if (w.length > 1 && /^[\p{L}\p{N}.-]+$/u.test(w)) words.push(w);
+  }
+  return [...new Set(words)];
+}
+
+/** System › Ausschlüsse with the dialog open for this file, the search words filled in (board "Idee 21"). */
+export function excludeHref(hit: Pick<SearchHit, 'path'>, query: string): string {
+  const params = new URLSearchParams({ neu: 'datei', muster: hit.path });
+  searchWords(query).forEach((w) => params.append('wort', w));
+  return `/admin/ausschluesse?${params}`;
+}
+
 export interface NavOptions {
   rows: Row[];
   selectedId: string | null;
@@ -43,6 +72,7 @@ export interface NavOptions {
 
 export function useResultNav({ rows, selectedId, onSelect, query, onClosePreview, onLoadMore, onProject }: NavOptions) {
   const navigate = useNavigate();
+  const admin = isAdmin(useOptionalUser());
   const [active, setActive] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ row: Row; x: number; y: number } | null>(null);
   const [said, setSaid] = useState('');
@@ -89,6 +119,10 @@ export function useResultNav({ rows, selectedId, onSelect, query, onClosePreview
       { label: 'Öffnen', icon: '↗', keys: 'Enter', onSelect: () => navigate(href) },
       { label: 'In neuem Tab öffnen', icon: '⧉', keys: 'Ctrl+Enter', onSelect: () => openNew(href) },
       { label: 'Vorschau rechts', icon: '◧', keys: 'Leertaste', onSelect: () => onSelect(h) },
+      ...(h.source_id ? [{
+        label: 'Im Ordner anzeigen', icon: '▭',
+        onSelect: () => navigate(folderHref(h.source_id!, folderOf(h.path), { datei: h.id, q: query })),
+      }] : []),
       'divider',
       { label: 'Herunterladen', icon: '↓', onSelect: () => openNew(documentFileUrl(h.id)) },
       { label: 'NAS-Pfad kopieren', icon: '⎘', keys: 'Ctrl+Shift+C', onSelect: () => copy(nasPath(h), 'NAS-Pfad kopiert') },
@@ -100,6 +134,9 @@ export function useResultNav({ rows, selectedId, onSelect, query, onClosePreview
     if (h.project && onProject) {
       const id = h.project.id;
       entries.push('divider', { label: `Nur in Projekt ${h.project.number} suchen`, icon: '⌕', onSelect: () => onProject(id) });
+    }
+    if (admin) {
+      entries.push('divider', { label: 'Von der Suche ausnehmen …', icon: '⊘', onSelect: () => navigate(excludeHref(h, query)) });
     }
     return entries;
   }

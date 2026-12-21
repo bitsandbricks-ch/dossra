@@ -51,3 +51,48 @@ export const STATE_LABELS: Record<string, string> = {
 export function day(iso: string): string {
   return new Date(iso).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
+
+/** One content pack on a module card (Normenregister-Abo, Kantone, ...). */
+export interface AddOnInfo {
+  id: string;
+  /** With the licensed scope, e.g. "Kantone SZ, ZG, LU, ZH". */
+  label: string;
+  /** Right-hand text: "inbegriffen", "pro Kanton", "Zusatz", ... */
+  note: string;
+  licensed: boolean;
+  until: string | null;
+  scope: string[];
+}
+
+/** active, trial, grace, expired, not_licensed (docs/licensing.md, "Modules"). */
+export type ModuleState = 'active' | 'trial' | 'grace' | 'expired' | 'not_licensed';
+
+export interface ModuleInfo {
+  id: string;
+  name: string;
+  tagline: string;
+  includes: string[];
+  state: ModuleState;
+  /** German chip text: "Aktiv", "Test, noch 21 Tage", "Nicht lizenziert", ... */
+  label: string;
+  /** Whether new work may start in the module. Reading and search always work. */
+  writable: boolean;
+  readable: boolean;
+  /** Last day of use (YYYY-MM-DD). */
+  until: string | null;
+  days_left: number | null;
+  add_ons: AddOnInfo[];
+}
+
+export interface ModulesInfo {
+  basis: { id: string; name: string; tagline: string; includes: string[] };
+  modules: ModuleInfo[];
+}
+
+export const getModules = () => get<ModulesInfo>('/api/modules');
+
+/** "2027-12-31" or an ISO time -> "31.12.2027" (calendar days, no time zone shift). */
+export function calendarDay(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : day(value);
+}
