@@ -50,10 +50,10 @@ beforeEach(() => {
     'GET /api/grundstuecke/a': () => detail(ROWS[0]),
     'GET /api/grundstuecke/b': () => detail(ROWS[1]),
   };
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://dossra.test');
     calls.push(url);
-    const handler = routes[`GET ${url.pathname}`];
+    const handler = routes[`${init?.method ?? 'GET'} ${url.pathname}`];
     if (!handler) return new Response(JSON.stringify({ detail: 'Nicht gefunden.' }), { status: 404 });
     return new Response(JSON.stringify(handler(url)), { status: 200 });
   }));
@@ -105,6 +105,21 @@ describe('Grundstücke', () => {
     await userEvent.click(await screen.findByText('Ingenbohl 3155'));
     expect(await screen.findByText('Ingenbohl 3155 · Gersauerstrasse 22')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Alle Daten' })).toHaveAttribute('href', '/grundstuecke/b');
+    expect(screen.getByTestId('where').textContent).toContain('sel=b');
+  });
+
+  it('lists the parcels of a place and stores one when it is opened', async () => {
+    const free = { ...ROWS[1], id: null, zone: null };
+    routes['GET /api/grundstuecke'] = () => ({
+      total: 2, items: [ROWS[0], free], query: { kind: 'text', text: 'Brunnen' }, online: { found: false, note: null },
+      place: { name: 'Brunnen', canton: 'SZ', of: 'Ingenbohl', size_m: 800, others: ['Brunnen VS'], truncated: false },
+    });
+    routes['POST /api/grundstuecke/holen'] = () => detail(ROWS[1]);
+    show('/grundstuecke?q=Brunnen');
+    expect(await screen.findByText(/rund um das Zentrum von Brunnen \(Ingenbohl SZ\)/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Brunnen VS' })).toHaveAttribute('href', '/grundstuecke?q=Brunnen%20VS');
+    await userEvent.click(screen.getByText('Ingenbohl 3155'));
+    expect(await screen.findByText('Ingenbohl 3155 · Gersauerstrasse 22')).toBeInTheDocument();
     expect(screen.getByTestId('where').textContent).toContain('sel=b');
   });
 

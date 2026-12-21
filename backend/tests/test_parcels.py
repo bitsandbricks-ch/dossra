@@ -278,3 +278,62 @@ def test_municipality_is_todays():
     routes.pop("layers=all%3Ach.bfs.gebaeude_wohnungs_register")
     with httpx.Client(transport=_transport(routes, [])) as c:
         assert online.parcel_at(c, 2687420, 1220315)["municipality"] == "Naters"
+
+
+def _place(origin: str, label: str, e: float, n: float) -> dict:
+    return {"attrs": {"origin": origin, "label": label, "y": e, "x": n}}
+
+
+# Labels as geo.admin.ch sends them (recorded 2026-12-21).
+PLACES = {"results": [
+    _place("gg25", "<b>Ingenbohl (SZ)</b>", 2687977, 1206316),
+    _place("gazetteer", "<i>Quartierteil</i> <b>Ingenbohl</b> (SZ) - Ingenbohl", 2689463, 1206114),
+    _place("gg25", "<b>Buchs (ZH)</b>", 2675557, 1256914), _place("gg25", "<b>Buchs (SG)</b>", 2754503, 1226269),
+    _place("gazetteer", "<i>Ort</i> <b>Buchs SG</b> (SG) - Buchs (SG)", 2754500, 1225541),
+    _place("gazetteer", "<i>Ausfahrt</i> <b>Buchs</b> (AG) - Buchs (AG)", 2649180, 1248929),
+    _place("gazetteer", "<i>Ort</i> <b>Brunnen</b> (VS) - Ergisch", 2621555, 1126372),
+    _place("gazetteer", "<i>Ort</i> <b>Brunnen</b> (SZ) - Ingenbohl", 2689060, 1206133),
+    _place("gazetteer", "<i>Quartierteil</i> <b>Lindenstrasse</b> (LU) - Luzern", 2664341, 1212369)]}
+
+
+def _hits_of_places() -> list[dict]:
+    from dossra.geo import geoadmin
+
+    with httpx.Client(transport=_transport({"SearchServer": PLACES}, [])) as c:
+        return geoadmin.search_places(c, "x")
+
+
+def test_find_place():
+    hits = _hits_of_places()
+    place, others = online.find_place(hits, "ingenbohl", [])
+    assert (place["name"], place["e"], others) == ("Ingenbohl", 2689463.0, [])  # the village, not the middle of the area
+    place, others = online.find_place(hits, "Buchs", [])
+    assert (place["canton"], [x["canton"] for x in others]) == ("ZH", ["SG"])  # no motorway exit
+    assert online.find_place(hits, "Buchs SG", [])[0]["e"] == 2754500.0
+    assert online.find_place(hits, "Buchs", ["SG"])[0]["canton"] == "SG"
+    assert online.find_place(hits, "Lindenstrasse", []) == (None, [])
+
+
+def test_parcels_of_place_picks_the_village_with_a_postcode_and_keeps_the_answer():
+    online._places.clear()
+    calls: list[str] = []
+    around = {"type": "Polygon", "coordinates": [[[2688000, 1205000], [2690000, 1205000], [2690000, 1207000],
+                                                  [2688000, 1207000], [2688000, 1205000]]]}
+    routes = {"SearchServer": PLACES,
+              "MapServer/find": {"results": [{"properties": {"plz": 6440, "langtext": "Brunnen"}, "geometry": around}]},
+              "layers=all%3Ach.kantone.cadastralwebmap-farbe": {"results": [
+                  {"properties": {"egris_egrid": "CH414023227702", "number": "877", "ak": "SZ", "identnd": "SZ1"},
+                   "geometry": PARCEL_GEOM}]}}
+    with httpx.Client(transport=_transport(routes, calls)) as c:
+        r = online.parcels_of_place("Brunnen", client=c)
+        assert (r["canton"], r["of"], r["others"], len(r["items"])) == ("SZ", "Ingenbohl", ["Brunnen VS"], 1)
+        assert "2688660.00%2C1205733.00%2C2689460.00%2C1206533.00" in calls[2]  # 800 m around the centre
+        before = len(calls)
+        assert online.parcels_of_place(" brunnen ", client=c) is r and len(calls) == before
+    online._places.clear()
+
+
+def test_point_in_lies_inside():
+    # A U: its centroid lies in the gap.
+    u = {"type": "Polygon", "coordinates": [[[0, 0], [30, 0], [30, 30], [20, 30], [20, 10], [10, 10], [10, 30], [0, 30], [0, 0]]]}
+    assert online.inside(*online.point_in(u), u)

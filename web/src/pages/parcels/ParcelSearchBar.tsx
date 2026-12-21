@@ -206,7 +206,9 @@ function SearchHelp() {
       <Popover.Dropdown>
         <dl className="syntax">
           <dt><span className="op">Lindenstrasse 12 Oberägeri</span></dt>
-          <dd>Adresse, auch nur Strasse oder Gemeinde.</dd>
+          <dd>Adresse, auch nur die Strasse.</dd>
+          <dt><span className="op">Brunnen</span> <span className="op">Buchs SG</span></dt>
+          <dd>Ort oder Gemeinde: alle Parzellen rund um das Zentrum.</dd>
           <dt><span className="op">Oberägeri 1234</span></dt>
           <dd>Parzelle: Gemeinde und Nummer. Nur die Nummer sucht in der ganzen Schweiz, "877 SZ" in einem Kanton.</dd>
           <dt><span className="op">CH607465170666</span></dt>

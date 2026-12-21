@@ -10,8 +10,9 @@
 
 A search for one specific thing (an E-GRID, an EGID, a coordinate, an address or "Gemeinde 1234") that is not in the
 register yet is looked up online once and added (modules/parcels_online.py). A parcel number that fits several
-municipalities ("877") returns them as ``online.candidates`` to choose from; only the chosen one is stored. Never owner
-data.
+municipalities ("877") returns them as ``online.candidates`` to choose from; only the chosen one is stored. The name of a
+village or municipality lists the parcels around its centre (``place``); their ``id`` is null until one is opened
+(POST /holen). Never owner data.
 """
 
 from __future__ import annotations
@@ -93,6 +94,16 @@ def search_number(s: Session, query: pc.Query, f: pc.Filters, stored: set[str]) 
                   "candidates": [h for h in found if h["egrid"] not in stored]}
 
 
+def of_place(s: Session, query: pc.Query, f: pc.Filters) -> tuple[dict | None, str | None]:
+    """The parcels around a village or municipality that was typed ("Brunnen"), or a German note why not."""
+    if query.kind != "text" or len(query.text) < 3 or any(c.isdigit() for c in query.text) or not _online_allowed(s):
+        return None, None
+    try:
+        return online.parcels_of_place(query.text, [k.upper() for k in f.kanton]), None
+    except online.LookupError_ as exc:
+        return None, str(exc)
+
+
 @router.get("")
 def search(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters),
            limit: int = Query(50, ge=1, le=pc.PAGE_MAX), offset: int = Query(0, ge=0),
@@ -101,6 +112,17 @@ def search(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters)
     out = pc.search(s, p, query, f, limit, offset)
     out["query"] = {"kind": query.kind, "text": query.text}
     out["online"] = None
+    place, note = of_place(s, query, f)
+    if place or note:
+        rows = pc.place_rows(s, p, query, f, place["items"]) if place else []
+        start = max(0, offset - out["total"])
+        out["items"] += rows[start:start + limit - len(out["items"])]
+        out["total"] += len(rows)
+        out["online"] = {"found": False, "note": note}
+        if place:
+            out["place"] = {"name": place["name"], "canton": place["canton"], "of": place["of"], "size_m": online.PLACE_M,
+                            "others": place["others"], "truncated": place["truncated"]}
+        return out
     x = None
     if offset == 0 and query.number:
         if not pc.is_stored(query, out["items"]):
@@ -121,7 +143,10 @@ def options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
 @router.get("/export.xlsx")
 def export(q: str = Query("", max_length=200), f: pc.Filters = Depends(_filters), s: Session = DB,
            p: Principal = Depends(principal)) -> Response:
-    data = pc.export_xlsx(s, p, pc.parse_query(q), f)
+    query = pc.parse_query(q)
+    place, _ = of_place(s, query, f)
+    rows = pc.place_rows(s, p, query, f, place["items"]) if place else []
+    data = pc.export_xlsx(s, p, query, f, rows, online.SOURCE)
     name = f"Grundstuecke {date.today().isoformat()}.xlsx"
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

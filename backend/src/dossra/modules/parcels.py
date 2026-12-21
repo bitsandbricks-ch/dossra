@@ -402,6 +402,35 @@ def add_register(s: Session, p: Principal, items: list[dict]) -> list[dict]:
     return items
 
 
+def _number_key(number: str) -> tuple[int, str]:
+    digits = re.sub(r"\D", "", number)
+    return int(digits or 0), number
+
+
+def place_rows(s: Session, p: Principal, query: Query, f: Filters, items: list[dict]) -> list[dict]:
+    """Parcels of a place (parcels_online.parcels_of_place) as list rows, with the same filters as the register, without
+    those the register search already lists. ``id`` is None until someone opens the parcel, which stores it. The zone is
+    only known for stored parcels."""
+    listed = set(s.scalars(search_query(p, query, f).with_only_columns(Parcel.egrid)))
+    rows = add_register(s, p, [{k: v for k, v in x.items() if k != "outline"} for x in items if x["egrid"] not in listed])
+
+    def between(value: int | None, limits: tuple[int | None, int | None]) -> bool:
+        lo, hi = limits
+        if lo is None and hi is None:
+            return True
+        return value is not None and (lo is None or value >= lo) and (hi is None or value <= hi)
+
+    rows = [x for x in rows
+            if (not f.kanton or x["canton"] in [k.upper() for k in f.kanton])
+            and (not f.gemeinde or any(same_place(x["municipality"], g) for g in f.gemeinde))
+            and (not f.zone or x["zone"] in f.zone)
+            and between(x["area_m2"], f.flaeche) and between(x["year"], f.baujahr)
+            and (f.projekt is None or (f.projekt == "mit") == (x["project"] is not None))]
+    for x in rows:
+        x["lat"], x["lon"] = lv95_to_wgs84(x["e"], x["n"])
+    return sorted(rows, key=lambda x: (x["municipality"] or "", _number_key(x["number"])))
+
+
 def needs_refresh(x: Parcel) -> bool:
     return x.fetched_at is None or datetime.now(UTC) - x.fetched_at > REFRESH_AFTER
 
@@ -418,7 +447,9 @@ EXPORT_COLUMNS = ["Parzelle", "Gemeinde", "Kanton", "E-GRID", "Adresse", "Zone",
                   "Unser Projekt", "Quelle", "Stand"]
 
 
-def export_xlsx(s: Session, p: Principal, query: Query, f: Filters) -> bytes:
+def export_xlsx(s: Session, p: Principal, query: Query, f: Filters, extra: list[dict] | None = None,
+                extra_source: str = "") -> bytes:
+    """The register rows that match, then ``extra`` (place_rows)."""
     from openpyxl import Workbook
     from openpyxl.styles import Font
 
@@ -442,6 +473,10 @@ def export_xlsx(s: Session, p: Principal, query: Query, f: Filters) -> bytes:
         ws.append([x.number, x.municipality, x.canton, x.egrid, x.address, x.zone, x.area_m2, year,
                    ", ".join(egids.get(x.id, [])), f"{pr.number} {pr.name}" if pr else None, x.source,
                    x.fetched_at.date().isoformat() if x.fetched_at else None])
+    for x in extra or []:
+        ws.append([x["number"], x["municipality"], x["canton"], x["egrid"], x["address"], x["zone"], x["area_m2"], x["year"],
+                   None, f"{x['project']['number']} {x['project']['name']}" if x["project"] else None, extra_source,
+                   datetime.now(UTC).date().isoformat()])
     for col, width in zip("ABCDEFGHIJKL", (10, 16, 7, 17, 28, 8, 10, 9, 22, 28, 40, 11), strict=True):
         ws.column_dimensions[col].width = width
     ws.freeze_panes = "A2"
@@ -450,7 +485,8 @@ def export_xlsx(s: Session, p: Principal, query: Query, f: Filters) -> bytes:
                  "Merkmale) über geo.admin.ch, Bauzonen und ÖREB-Kataster der Kantone. Quelle je Zeile in Spalte 'Quelle'.",
                  "Keine Eigentümerdaten: Eigentümer erfragt man beim Grundbuchamt des Kantons.",
                  "Recherchehilfe, keine verbindliche Auskunft. Verbindlich sind Grundbuch und ÖREB-Auszug.",
-                 f"Exportiert am {datetime.now(UTC).astimezone().strftime('%d.%m.%Y %H:%M')}, {len(rows)} Grundstücke."):
+                 f"Exportiert am {datetime.now(UTC).astimezone().strftime('%d.%m.%Y %H:%M')}, "
+                 f"{len(rows) + len(extra or [])} Grundstücke."):
         info.append([line])
     info.column_dimensions["A"].width = 120
     buf = io.BytesIO()

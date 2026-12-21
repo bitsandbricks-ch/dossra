@@ -15,6 +15,8 @@ owner data is asked for. Off when DOSSRA_OUTBOUND_ENABLED=false.
 from __future__ import annotations
 
 import logging
+import time
+from collections import OrderedDict
 from typing import Any
 
 import httpx
@@ -22,7 +24,7 @@ import httpx
 from ..geo import geoadmin, oereb
 from ..geo.geoadmin import GeoError
 from ..search.index import fold
-from .parcels import Query, lv95_to_wgs84, same_place
+from .parcels import Query, lv95_to_wgs84, same_place, split_canton
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +32,7 @@ L_PARCEL = "ch.kantone.cadastralwebmap-farbe"
 L_GWR = "ch.bfs.gebaeude_wohnungs_register"
 L_ZONES = "ch.are.bauzonen"
 L_PLACES = "ch.swisstopo.swissboundaries3d-gemeinde-flaeche.fill"
+L_POSTCODES = "ch.swisstopo-vd.ortschaftenverzeichnis_plz"
 SOURCE = "geo.admin.ch (Kantone: amtliche Vermessung; BFS: GWR)"
 
 
@@ -133,6 +136,20 @@ def inside(e: float, n: float, geometry: dict | None) -> bool:
     return False
 
 
+def point_in(geometry: dict) -> tuple[float, float]:
+    """A point inside the outline: the middle of its widest stretch at half height (a centroid can lie outside)."""
+    ring = max(_rings(geometry), key=lambda r: abs(sum(x1 * y2 - x2 * y1 for (x1, y1, *_), (x2, y2, *_)
+                                                       in zip(r, r[1:], strict=False))))
+    ys = [pt[1] for pt in ring]
+    y = (min(ys) + max(ys)) / 2
+    cuts = sorted(x1 + (x2 - x1) * (y - y1) / (y2 - y1) for (x1, y1, *_), (x2, y2, *_) in zip(ring, ring[1:], strict=False)
+                  if (y1 > y) != (y2 > y))
+    if len(cuts) < 2:
+        return ring[0][0], ring[0][1]
+    left, right = max(zip(cuts[::2], cuts[1::2], strict=False), key=lambda c: c[1] - c[0])
+    return (left + right) / 2, y
+
+
 def _bbox(geometry: dict) -> tuple[float, float, float, float]:
     pts = [pt for ring in _rings(geometry) for pt in ring]
     return min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)
@@ -222,16 +239,20 @@ def parcels_in(box: tuple[float, float, float, float], client: httpx.Client | No
         if client is None:
             c.close()
     buildings: dict[str, dict[int, dict]] = {}  # E-GRID -> EGID -> building (one row per entrance in the GWR)
-    places: dict[int, str] = {}  # BFS number -> municipality
     for f in gwr:
         a = f.attributes
         if not a.get("egid"):
             continue
         b = _building(a)
-        if b["_bfs"] and b["_place"]:
-            places[b["_bfs"]] = b["_place"]
         if a.get("egrid"):
             buildings.setdefault(a["egrid"], {}).setdefault(b["egid"], b)
+    # The survey only has the canton's own district key (identnd), whose format differs per canton. The buildings tell
+    # which municipality a district belongs to, also for its parcels without a building.
+    places: dict[str, str] = {}
+    for f in parcels:
+        for b in buildings.get(f.attributes.get("egris_egrid"), {}).values():
+            if b["_place"]:
+                places.setdefault(f.attributes.get("identnd"), b["_place"])
     out: dict[str, dict] = {}
     for f in parcels:
         a, egrid = f.attributes, f.attributes.get("egris_egrid")
@@ -239,18 +260,87 @@ def parcels_in(box: tuple[float, float, float, float], client: httpx.Client | No
             continue
         own = list(buildings.get(egrid, {}).values())
         number = str(a.get("number") or "")
-        # "SZ0200001372" ends with the municipality's BFS number.
-        place = places.get(_int(str(a.get("identnd") or "")[-4:]) or 0)
+        place = next((b["_place"] for b in own if b["_place"]), None) or places.get(a.get("identnd"))
+        e, n = point_in(f.geometry)
         years = [b["year"] for b in own if b["year"]]
         out[egrid] = {
             "egrid": egrid, "number": number, "canton": a.get("ak") or "",
-            "label": f"{place} {number}" if place else f"Parzelle {number}",
+            "municipality": place, "label": f"{place} {number}" if place else f"Parzelle {number}", "e": e, "n": n,
             "address": next((b["address"] for b in own if b["address"]), None), "area_m2": area(f.geometry),
             "year": min(years) if years else None, "buildings": len(own),
             "dwellings": sum(b["dwellings"] or 0 for b in own) or None,
             "outline": [[lv95_to_wgs84(x, y) for x, y, *_ in ring] for ring in _rings(f.geometry)],
         }
     return {"items": list(out.values()), "truncated": more_parcels or more_buildings}
+
+
+# --- all parcels of a place -------------------------------------------------------------------------------------------
+
+PLACE_M = 800  # side of the square around the centre: about 500 parcels in a village, which is all of them there
+PLACE_KEEP_S = 15 * 60  # filters and "Weitere laden" reuse the answer
+PLACE_KEEP = 20
+_places: OrderedDict[tuple, tuple[float, dict | None]] = OrderedDict()
+
+
+def find_place(hits: list[dict], text: str, cantons: list[str]) -> tuple[dict | None, list[dict]]:
+    """The place that is meant, and others of the same name (one per canton). A municipality wins over a hamlet;
+    its centre is the settlement of that name, because the middle of its area is often forest."""
+    canton = split_canton(text)[1]
+    cantons = [canton] if canton else cantons
+    hits = [h for h in hits if not cantons or h["canton"] in cantons]
+    named = [h for h in hits if same_place(h["name"], text)]
+    found = []
+    for h in named:
+        if h["of"] is None:
+            core = next((x for x in hits if x["of"] and x["canton"] == h["canton"] and same_place(x["of"], h["name"])
+                         and fold(x["name"]).lower().startswith(fold(split_canton(h["name"])[0] or "").lower())), h)
+            found.append({**h, "e": core["e"], "n": core["n"]})
+    found += [h for h in named if h["of"] and h["kind"] != "Quartierteil"]
+    first_per_canton: dict[str, dict] = {}
+    for h in found:
+        first_per_canton.setdefault(h["canton"], h)
+    ranked = list(first_per_canton.values())
+    return (ranked[0], ranked[1:]) if ranked else (None, [])
+
+
+def parcels_of_place(text: str, cantons: list[str] | None = None, client: httpx.Client | None = None) -> dict | None:
+    """The parcels around the centre of a municipality or village, or None when ``text`` is not the name of one.
+
+    geo.admin.ch blocks clients that export a layer with many requests, and its paging repeats and skips parcels. So
+    this reads one square (at most ten requests) and never walks through a whole municipality. Nothing is stored in the
+    register; the answer is kept in memory for a few minutes."""
+    key = (" ".join(fold(text).lower().split()), tuple(sorted(cantons or [])))
+    kept = _places.get(key)
+    if kept and time.monotonic() - kept[0] < PLACE_KEEP_S:
+        return kept[1]
+    c = client or geoadmin.client()
+    try:
+        hits = geoadmin.search_places(c, text)
+        place, others = find_place(hits, text, cantons or [])
+        if place and place["of"] and others:
+            # Several hamlets of that name: the one with its own postcode is the village people mean (6440 Brunnen).
+            for f in geoadmin.find(c, L_POSTCODES, "langtext", text, geometry=True):
+                if own := next((h for h in [place, *others] if inside(h["e"], h["n"], f.geometry)), None):
+                    others = [h for h in [place, *others] if h is not own]
+                    place = own
+                    break
+        result = None
+        if place:
+            h = PLACE_M / 2
+            box = (place["e"] - h, place["n"] - h, place["e"] + h, place["n"] + h)
+            found = parcels_in(box, c)
+            result = {"name": place["name"], "canton": place["canton"], "of": place["of"],
+                      "others": [f"{split_canton(x['name'])[0]} {x['canton']}" for x in others], **found}
+    except GeoError as exc:
+        raise LookupError_(f"Öffentliche Register nicht erreichbar ({exc}).") from exc
+    finally:
+        if client is None:
+            c.close()
+    _places[key] = (time.monotonic(), result)
+    _places.move_to_end(key)
+    while len(_places) > PLACE_KEEP:
+        _places.popitem(last=False)
+    return result
 
 
 # --- step 3: zone, noise level and official area from the canton's ÖREB cadastre ---------------------------------------
