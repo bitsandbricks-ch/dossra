@@ -317,3 +317,137 @@ def test_indexing_pauses_without_licence_and_search_keeps_working(office):
         mod.install(s, live_key(), actor_id=None)
     assert indexing.sync_all(ctx) == {"sources": 1}
     assert admin.post(f"/api/admin/sources/{office['source']}/sync").status_code == 200
+
+
+# --- licence version 2: modules and content (ADR-0001) ----------------------------------------------------------
+
+from dossra.core import module_registry  # noqa: E402
+from dossra.core.module_registry import module_states  # noqa: E402
+
+
+def v2(**over) -> dict:
+    return payload(format=licence.FORMAT) | over
+
+
+def states(lic: LicencePayload | None, now: datetime = NOW, **kw) -> dict[str, module_registry.ModuleStatus]:
+    return {m.manifest.id: m for m in module_states(lic, now, **kw)}
+
+
+def test_v1_key_still_works_and_means_basis_only():
+    v = verify(key(), TRUST, allow_dev=False)
+    assert v.payload.format == "dossra-licence/1" and v.payload.modules == {}
+    assert {m.state for m in states(v.payload).values()} == {"not_licensed"}
+    assert evaluate(v.payload, NOW, env="production").indexing  # Basis as before
+
+
+def test_v1_key_cannot_carry_modules():
+    with pytest.raises(ValueError, match="dossra-licence/2"):
+        key(modules={"architektur": {}})
+
+
+def test_v2_roundtrip_with_modules_content_and_download():
+    text = licence.encode(v2(modules={"architektur": {}, "ingenieur": {"until": "2027-03-21", "trial": True}},
+                             content={"kantone": {"scope": ["SZ", "ZG", "LU", "ZH"]}, "normen": {}},
+                             download={"token": "t" * 32}), ISSUER)
+    v = verify(text, TRUST, allow_dev=False)
+    assert v.payload.modules["ingenieur"].trial and v.payload.content["kantone"].scope == ["SZ", "ZG", "LU", "ZH"]
+    assert "token" not in json.dumps(evaluate(v.payload, NOW, env="production").as_dict(full=True))
+
+
+@pytest.mark.parametrize("bad", [
+    {"modules": {"Architektur!": {}}},
+    {"modules": {"architektur": {"until": "2099-01-01"}}},  # after the licence ends
+    {"content": {"kantone": {"until": "2099-01-01"}}},
+    {"modules": {"architektur": {"seats": 3}}},  # unknown field
+    {"download": {"token": "short"}},
+])
+def test_v2_refuses_bad_claims(bad):
+    with pytest.raises(ValueError):
+        LicencePayload.model_validate(v2(**bad))
+
+
+def test_module_states_from_the_mock():
+    lic = LicencePayload.model_validate(v2(
+        modules={"architektur": {}, "ingenieur": {"until": "2027-03-21", "trial": True}},
+        content={"kantone": {"scope": ["SZ", "ZG", "LU", "ZH"]}, "normen": {}}))
+    st = states(lic)
+    assert (st["architektur"].state, st["architektur"].label, st["architektur"].writable) == ("active", "Aktiv", True)
+    assert (st["ingenieur"].state, st["ingenieur"].label) == ("trial", "Test, noch 21 Tage")
+    assert (st["tech"].state, st["tech"].label, st["tech"].writable) == ("not_licensed", "Nicht lizenziert", False)
+    add_ons = {a["id"]: a for a in st["architektur"].as_dict()["add_ons"]}
+    assert add_ons["kantone"]["label"] == "Kantone SZ, ZG, LU, ZH" and add_ons["kantone"]["licensed"]
+    assert add_ons["normen"]["licensed"] and not add_ons["grundstuecke_plus"]["licensed"]
+    assert not st["ingenieur"].as_dict()["add_ons"][0]["licensed"]
+
+
+def test_projekte_stays_in_basis():
+    assert "Projekte" in module_registry.BASIS.includes
+    assert all("Projekte" not in m.includes for m in module_registry.MODULES)
+    assert [m.id for m in module_registry.MODULES] == ["architektur", "ingenieur", "tech", "treuhand", "immobilien",
+                                                       "privat"]
+
+
+def test_ended_module_gets_grace_then_turns_read_only():
+    lic = LicencePayload.model_validate(v2(modules={"architektur": {"until": "2027-02-27"},
+                                                    "ingenieur": {"until": "2027-02-27", "trial": True}}))
+    st = states(lic)  # NOW is 2027-03-01: two days after the end
+    assert st["architektur"].state == "grace" and st["architektur"].writable and st["architektur"].days_left == 29
+    assert st["ingenieur"].state == "expired" and not st["ingenieur"].writable  # trials have no grace
+    later = states(lic, NOW + timedelta(days=40))
+    assert later["architektur"].state == "expired" and later["architektur"].label == "Abgelaufen, nur lesen"
+    assert later["architektur"].as_dict()["readable"]  # data stays readable
+
+
+def test_whole_licence_expiry_ends_modules():
+    lic = p(format=licence.FORMAT, modules={"architektur": {}},
+            not_before=(NOW - timedelta(days=500)).isoformat(), expires_at=(NOW - timedelta(days=60)).isoformat())
+    assert states(lic)["architektur"].state == "expired"
+
+
+def test_lab_without_key_runs_every_module():
+    assert {m.state for m in states(None, everything_on=True).values()} == {"active"}
+    assert {m.state for m in states(None).values()} == {"not_licensed"}
+
+
+def test_issuing_tool_writes_v2_claims(tmp_path):
+    env = {**os.environ, "DOSSRA_LICENCE_PASSPHRASE": "a long test passphrase"}
+    run = lambda *a: subprocess.run([sys.executable, str(TOOL), *a], env=env, capture_output=True, text=True,  # noqa: E731
+                                    check=True).stdout
+    keyfile = tmp_path / "issuer.key"
+    out = run("keygen", "--out", str(keyfile), "--dev")
+    trust = tmp_path / "trust.json"
+    trust.write_text(json.dumps({"keys": [json.loads(out[out.index("{"):])]}))
+    lic = tmp_path / "muster.licence"
+    run("issue", "--key", str(keyfile), "--licensee", "Muster Architektur AG", "--start", "2027-01-01T00:00:00+00:00",
+        "--module", "architektur", "--trial", "ingenieur", "--content", "kantone:SZ,ZG", "--content", "normen",
+        "--out", str(lic))
+    shown = json.loads(run("inspect", str(lic), "--trust", str(trust)))
+    assert shown["format"] == "dossra-licence/2"
+    assert shown["modules"] == {"architektur": {"until": None, "trial": False},
+                                "ingenieur": {"until": "2027-01-30", "trial": True}}
+    assert shown["content"]["kantone"]["scope"] == ["SZ", "ZG"]
+
+
+@db
+def test_modules_api_and_gate(office):
+    from dossra.api.licence import require_module
+    from dossra.core.db import session_scope
+    from dossra.modules import licence as mod
+
+    member = client(office, "ben")
+    body = member.get("/api/modules").json()
+    assert body["basis"]["name"] == "Dossra Basis" and len(body["modules"]) == 6
+    assert {m["state"] for m in body["modules"]} == {"not_licensed"}
+    with session_scope() as s:
+        assert not mod.module_allowed(s, "architektur")
+        with pytest.raises(Exception, match="402") as exc:
+            require_module(s, "architektur")
+        assert "Daten bleiben lesbar" in exc.value.detail
+    with session_scope() as s:
+        mod.install(s, live_key(format=licence.FORMAT, modules={"architektur": {}}), actor_id=None)
+    with session_scope() as s:
+        assert mod.module_allowed(s, "architektur") and not mod.module_allowed(s, "tech")
+        assert not mod.module_allowed(s, "unknown")
+    got = {m["id"]: m for m in member.get("/api/modules").json()["modules"]}
+    assert got["architektur"]["label"] == "Aktiv" and got["tech"]["label"] == "Nicht lizenziert"
+    assert member.get("/api/search", params={"q": "Brandschutz"}).status_code == 200

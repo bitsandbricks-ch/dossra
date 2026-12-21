@@ -6,7 +6,7 @@
 
 /* Title row: "System" left, tabs right; the open tab is a small white card (board "Idee 4"). */
 .admin-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-left: 8px; }
-.admin-title h1 { margin: 0; font-size: 22px; font-weight: 600; flex: 1; }
+.admin-title h1 { margin: 0; font-size: 22px; font-weight: 600; flex: 1; white-space: nowrap; }
 .admin-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .admin-tabs a { padding: 6px 14px; border-radius: 8px; border: 1px solid transparent; text-decoration: none; color: var(--d-muted); font-size: 14px; }
 .admin-tabs a:hover { color: var(--d-ink); }
@@ -199,6 +199,54 @@
 .dup-more { padding: 12px 16px; border-top: 1px solid var(--d-line-soft); display: flex; justify-content: center; }
 .dup-note { padding: 10px 16px; border-top: 1px solid var(--d-line-soft); font-size: 12.5px; color: var(--d-faint); }
 
+/* ── Module und Lizenz (/admin/lizenz), board "Idee 20" ─────────────────── */
+.mod-page { display: flex; flex-direction: column; gap: 14px; }
+.mod-basis { padding: 14px 18px; display: flex; gap: 18px; align-items: center; }
+.mod-basis > svg { flex: none; }
+.mod-basis-text { flex: 1; min-width: 0; }
+.mod-basis-head { display: flex; gap: 8px; align-items: center; }
+.mod-basis-head b { font-weight: 600; font-size: 16px; }
+.mod-basis-licence { text-align: right; font-size: 13px; color: var(--d-muted); }
+.mod-muted { font-size: 13px; color: var(--d-muted); }
+.mod-chip { font-size: 12px; padding: 1px 9px; border-radius: 999px; font-weight: 500; white-space: nowrap; }
+.mod-chip.tone-green { background: #e7efe9; color: #234a31; }
+.mod-chip.tone-blue { background: #e8edf4; color: var(--d-planblau); }
+.mod-chip.tone-grey { background: #f3f3f5; color: var(--d-faint); }
+.mod-chip.tone-amber { background: #fdf6e7; color: #8a5700; }
+.mod-chip.tone-red { background: #fbeaea; color: #b91c1c; }
+.mod-layout { display: flex; gap: 14px; align-items: flex-start; }
+.mod-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.mod-side { width: 330px; flex: 0 0 330px; display: flex; flex-direction: column; gap: 12px; }
+.mod-card { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.mod-card.on { border: 1.5px solid var(--d-waldgruen); }
+.mod-card-head { display: flex; align-items: center; gap: 8px; }
+.mod-card-head h2 { margin: 0; font-weight: 600; font-size: 15.5px; flex: 1; }
+.mod-label { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--d-faint); }
+.mod-includes { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; flex-wrap: wrap; }
+.mod-includes li { font-size: 12px; padding: 1px 9px; border-radius: 999px; background: #f3f3f5; color: #3f3f46; font-weight: 500; white-space: nowrap; }
+.mod-addons { list-style: none; margin: 0; padding: 0; }
+.mod-addons li { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.mod-box { width: 14px; height: 14px; box-sizing: border-box; border-radius: 4px; border: 1.5px solid #a1a1aa; flex: none; }
+.mod-box.on { border-color: var(--d-planblau); background: var(--d-planblau); }
+.mod-addon-label { flex: 1; }
+.mod-addon-note { font-size: 12px; color: var(--d-faint); }
+.mod-card-foot { display: flex; justify-content: flex-end; }
+.primary-button.small { height: 32px; padding: 0 12px; font-size: 13px; }
+.mod-how, .mod-key { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.mod-how h2, .mod-key h2 { margin: 0 0 2px; font-weight: 600; font-size: 15px; }
+.mod-how > div { font-size: 13.5px; color: #3f3f46; }
+.mod-key { font-size: 13.5px; }
+.mod-key .licence-facts { font-size: 13px; margin-top: 4px; }
+.mod-dialog { display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+@media (max-width: 1280px) { .mod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) {
+  .mod-layout { flex-direction: column; }
+  .mod-side { width: auto; flex: none; align-self: stretch; }
+  .mod-basis { flex-wrap: wrap; }
+  .mod-basis-licence { text-align: left; }
+}
+@media (max-width: 640px) { .mod-grid { grid-template-columns: minmax(0, 1fr); } }
+
 /* ── Übersicht: "Was liegt auf meinem NAS?" (/admin), board "Idee 13" ───── */
 .admin-title > .filter-pill { white-space: nowrap; }
 .ov-page { display: flex; flex-direction: column; gap: 14px; }
@@ -340,3 +388,30 @@ a.ov-kind:hover .ov-bar { background: var(--d-planblau-hover); }
   .setup-side { width: auto; flex: none; }
 }
 .setup-actions .plain-button { height: 38px; padding: 0 16px; font-size: 14px; cursor: pointer; font-family: inherit; }
+
+/* Grösste Ordner und Dateien: full-width tree under the overview grid. */
+.ov-tree { padding: 14px 0 6px; }
+.ov-tree-head { display: flex; align-items: baseline; gap: 8px; padding: 0 18px 6px; }
+.ov-tree-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ov-tree-table th { padding: 6px 18px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--d-muted); font-weight: 600; text-align: right; border-bottom: 1px solid var(--d-card-line); }
+.ov-tree-table th:first-child { text-align: left; }
+.ov-tree-table td { padding: 6px 18px; border-bottom: 1px solid var(--d-line-soft); text-align: right; white-space: nowrap; }
+.ov-tree-table tr:last-child td { border-bottom: 0; }
+.ov-tree-table td:first-child { text-align: left; width: 55%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ov-tree-table td.mono { font-family: var(--bnb-font-mono); font-size: 12px; }
+.ov-tree-table .ov-tree-faint { color: var(--d-muted); }
+.ov-tree-table th.ov-tree-barcol, .ov-tree-table td.ov-tree-barcol { width: 26%; text-align: left; }
+.ov-tree-folder:hover, .ov-tree-file:hover { background: #fafafb; }
+.ov-tree-toggle { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; color: var(--d-ink); cursor: pointer; max-width: 100%; }
+.ov-tree-toggle svg { color: var(--d-muted); flex: none; }
+.ov-tree-toggle:hover .ov-tree-name { color: var(--d-planblau); }
+.ov-tree-caret { display: inline-block; width: 14px; font-size: 11px; color: var(--d-muted); flex: none; }
+.ov-tree-name { overflow: hidden; text-overflow: ellipsis; }
+.ov-tree-file .ext { margin: 0 8px 0 0; }
+.ov-tree-file a { color: var(--d-ink); text-decoration: none; }
+.ov-tree-file a:hover { color: var(--d-planblau); text-decoration: underline; }
+.ov-tree-more td { color: var(--d-faint); font-size: 13px; }
+.ov-tree-share { display: flex; align-items: center; gap: 10px; }
+.ov-tree-share .ov-track { flex: 1; height: 10px; }
+.ov-tree-share .ov-bar { height: 10px; }
+.ov-tree-share .mono { font-family: var(--bnb-font-mono); font-size: 12px; color: var(--d-muted); width: 52px; text-align: right; }
