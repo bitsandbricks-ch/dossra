@@ -1,6 +1,6 @@
 /** Planliste: the results as a ruled plan list. Number, document, project and phase, where in the file, date. */
 import { documentFileUrl, type SearchHit } from '../../api';
-import { formatDate, snippetParts } from '../../format';
+import { formatDate, snippetParts, trimToHit } from '../../format';
 import { Parts } from './Parts';
 
 /** "S. 7", "S. 3 · OCR", or "OCR" for a file without page labels. */
@@ -50,7 +50,7 @@ export function ResultsTable({ hits, offset, selectedId, onSelect }: {
               </div>
               {h.snippet && (
                 <div className="snippet">
-                  <Parts parts={snippetParts(h.snippet)} />
+                  <Parts parts={trimToHit(snippetParts(h.snippet))} />
                 </div>
               )}
               <div className="path">

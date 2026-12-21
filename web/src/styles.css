@@ -100,7 +100,7 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .planliste tbody tr.selected { background: var(--d-waldgruen-tint); box-shadow: inset 3px 0 0 var(--d-waldgruen); }
 .planliste .doc-name { font-weight: 600; }
 .ext { font-family: var(--bnb-font-mono); font-size: 11px; font-weight: 400; color: var(--d-faint); border: 1px solid var(--d-card-line); border-radius: 4px; padding: 0 5px; margin-left: 4px; background: #fafafb; text-transform: uppercase; }
-.snippet { margin-top: 3px; color: #3f3f46; }
+.snippet { margin-top: 3px; color: #3f3f46; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .path { margin-top: 3px; font-family: var(--bnb-font-mono); font-size: 11px; color: var(--d-faint); word-break: break-all; }
 .pnr { font-family: var(--bnb-font-mono); font-size: 12px; color: var(--d-waldgruen); }
 .cell-mono { font-family: var(--bnb-font-mono); font-size: 12px; white-space: nowrap; }
@@ -124,10 +124,10 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 
 /* Document viewer: page list and the page text as a sheet of paper. */
 .pages { display: flex; flex-wrap: wrap; gap: 4px; }
-.page-button { min-width: 30px; height: 26px; padding: 0 6px; border: 1px solid var(--d-card-line); border-radius: 6px; background: #fff; font-family: var(--bnb-font-mono); font-size: 12px; cursor: pointer; color: var(--d-ink); }
+.page-button { min-width: 30px; height: 28px; padding: 0 8px; border: 1px solid var(--d-card-line); border-radius: 8px; background: #fff; font-family: var(--bnb-font-mono); font-size: 12px; cursor: pointer; color: var(--d-ink); }
 .page-button.hit { border-color: var(--d-chip-line); background: var(--d-chip); color: var(--d-chip-text); }
 .page-button.current { background: var(--d-planblau); border-color: var(--d-planblau); color: #fff; }
-.page-text { white-space: pre-wrap; font-size: 13px; line-height: 1.55; max-height: 60vh; overflow: auto; background: #fff; border: 1px solid var(--d-line-soft); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08), 0 8px 24px -12px rgba(24, 24, 27, 0.2); }
+.page-text { white-space: pre-wrap; font-size: 13px; line-height: 1.55; max-height: 420px; overflow: auto; background: #fff; border: 1px solid var(--d-line-soft); border-radius: 8px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08), 0 8px 24px -12px rgba(24, 24, 27, 0.2); }
 
 /* ── Sign-in ───────────────────────────────────────────────────────────── */
 .login { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box;
