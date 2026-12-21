@@ -136,6 +136,20 @@ def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
     return Response(data, media_type=mime, headers={**_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name)})
 
 
+@router.get("/{doc_id}/thumb")
+def thumb(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
+    """The small picture on the result card: the first page or the image. 404 when there is none."""
+    d = _visible(s, p, doc_id)
+    picture = files.cached_thumb(d)
+    kind = files.thumb_kind(d)
+    if picture is None and kind is not None and d.size <= files.THUMB_MAX_MB * 1024 * 1024:
+        pdf = files.cached_pdf(d) if d.ext.lower() in files.OFFICE_EXTS else None
+        picture = files.make_thumb(d, kind, pdf.read_bytes() if pdf else _read(s, d, files.THUMB_MAX_MB))
+    if picture is None or picture.stat().st_size == 0:
+        raise HTTPException(404, "Kein Bild für diese Datei.")
+    return FileResponse(picture, media_type="image/webp", headers=_SAFE_HEADERS)
+
+
 @router.get("/{doc_id}/download")
 def download(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
     """The original file as a download. Written to the audit trail."""
