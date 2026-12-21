@@ -18,7 +18,6 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
-import { useArtCounts } from '../pages/search/counts';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
 import { lastSearch } from '../pages/search/lastSearch';
 import { useOptionalUser } from '../auth';
@@ -47,7 +46,8 @@ export function SearchBar() {
   const [draft, setDraft] = useState(q);
   const [options, setOptions] = useState<SearchOptions | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const counts = useArtCounts();
+  // With results on the page, the tabs above them choose the kind (ResultTabs.tsx); before that, and elsewhere, the Art pill.
+  const withTabs = onSearchPage && q.trim() !== '';
   // Karten (default) or Liste, on the search page only; kept in the address as ansicht=liste.
   const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
 
@@ -197,7 +197,7 @@ export function SearchBar() {
         )}
       </form>
       {!fieldOnly && (
-        <FilterBar filters={filters} options={options} counts={onSearchPage ? counts : null}
+        <FilterBar withArt={!withTabs} filters={filters} options={options}
           onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
       )}
     </div>
