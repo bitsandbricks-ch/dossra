@@ -20,7 +20,7 @@ FROM python:3.13-slim
 # OCR tools: Tesseract with German, French, Italian and English, Ghostscript and helpers for OCRmyPDF.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        tesseract-ocr tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-eng \
+        tesseract-ocr tesseract-ocr-osd tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-eng \
         ghostscript unpaper pngquant tini \
     && rm -rf /var/lib/apt/lists/*
 
