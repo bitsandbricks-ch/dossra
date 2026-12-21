@@ -435,17 +435,38 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
 
+  const [missing, setMissing] = useState(false);
+  const [params] = useSearchParams();
+
   useEffect(() => {
     let live = true;
+    setError(null);
+    setMissing(false);
     getGrundlage(id).then(
-      (r) => live && (setD(r), setError(null)),
-      (e: Error) => live && setError(e.message),
+      (r) => live && setD(r),
+      (e: Error) => {
+        if (!live) return;
+        if (e instanceof ApiError && (e.status === 404 || e.status === 422)) setMissing(true);
+        else setError(e.message);
+      },
     );
     return () => {
       live = false;
     };
   }, [id, reload]);
 
+  if (missing) {
+    // An old link (?eintrag=...) to an entry that was deleted or imported anew under another id.
+    const rest = new URLSearchParams(params);
+    rest.delete('eintrag');
+    return (
+      <section className="gl-panel" role="status">
+        <b className="gl-panel-title">Nicht gefunden</b>
+        <div className="gl-empty">Diesen Eintrag gibt es nicht mehr im Register. Er wurde gelöscht oder neu importiert.</div>
+        <Link className="gl-soft" to={`/grundlagen${rest.toString() ? `?${rest}` : ''}`}>Zur Liste</Link>
+      </section>
+    );
+  }
   if (error) return <section className="gl-panel" role="alert">{error}</section>;
   if (!d || d.id !== id) return <section className="gl-panel" aria-busy="true" />;
 
@@ -497,10 +518,10 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
         {d.licence_note && <><span>Lizenz</span><span className="gl-licence">{d.licence_note}</span></>}
       </div>
       <div className="label gl-cited-head">
-        In deinen Dateien zitiert{d.cited.count > d.cited.files.length ? ` (${formatNumber(d.cited.count)})` : ''}
+        In deinen Dateien zitiert{(d.cited?.count ?? 0) > (d.cited?.files ?? []).length ? ` (${formatNumber(d.cited.count)})` : ''}
       </div>
-      {d.cited.files.length === 0 && <div className="gl-empty">Nicht gefunden: keine deiner Dateien nennt {d.code}.</div>}
-      {d.cited.files.map((f) => (
+      {(d.cited?.files ?? []).length === 0 && <div className="gl-empty">Nicht gefunden: keine deiner Dateien nennt {d.code}.</div>}
+      {(d.cited?.files ?? []).map((f) => (
         <Link key={f.id} className="gl-file" to={citeHref(f.id, d.code, f.page)}>
           <span className="gl-ext">{f.ext.toUpperCase().slice(0, 4)}</span>
           <span className="gl-file-name">{f.name}</span>

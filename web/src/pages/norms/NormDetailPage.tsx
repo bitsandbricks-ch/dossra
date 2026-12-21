@@ -88,7 +88,7 @@ export function NormDetailPage() {
     }
   }
 
-  const replacedBy = norm.replaced_by_id ? norm.editions.find((e) => e.id === norm.replaced_by_id) : undefined;
+  const replacedBy = norm.replaced_by_id ? (norm.editions ?? []).find((e) => e.id === norm.replaced_by_id) : undefined;
 
   return (
     <div className="reg">
@@ -129,13 +129,13 @@ export function NormDetailPage() {
           {g && g.id === norm.id && (
             <section className="card">
               <span className="label">
-                In deinen Dateien zitiert{g.cited.count ? ` (${g.cited.count})` : ''}
+                In deinen Dateien zitiert{(g.cited?.count ?? 0) ? ` (${(g.cited?.count ?? 0)})` : ''}
               </span>
-              {g.cited.files.length === 0 ? (
+              {(g.cited?.files ?? []).length === 0 ? (
                 <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>Nicht gefunden: keine deiner Dateien nennt {norm.code}.</div>
               ) : (
                 <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                  {g.cited.files.map((f) => (
+                  {(g.cited?.files ?? []).map((f) => (
                     <li key={f.id}>
                       <Link to={citeHref(f.id, norm.code, f.page)}>{f.name}</Link>
                       {f.where && <span style={{ color: 'var(--d-faint)', fontSize: 12 }}> · {f.where}</span>}
@@ -143,7 +143,7 @@ export function NormDetailPage() {
                   ))}
                 </ul>
               )}
-              {g.cited.count > g.cited.files.length && (
+              {(g.cited?.count ?? 0) > (g.cited?.files ?? []).length && (
                 <Link to={`/?q=${encodeURIComponent(`"${norm.code}"`)}`} style={{ fontSize: 14 }}>Alle in der Suche</Link>
               )}
             </section>
@@ -151,7 +151,7 @@ export function NormDetailPage() {
 
           <section className="card">
             <span className="label">Ziffern und Notizen des Büros</span>
-            {norm.sections.length === 0 ? (
+            {(norm.sections ?? []).length === 0 ? (
               <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>Noch keine Ziffern erfasst.</div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
@@ -164,7 +164,7 @@ export function NormDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {norm.sections.map((s, i) => (
+                    {(norm.sections ?? []).map((s, i) => (
                       <tr key={i} style={{ cursor: 'default' }}>
                         <td className="cell-mono">{s.ziffer}</td>
                         <td>{s.titel}</td>
@@ -179,11 +179,11 @@ export function NormDetailPage() {
 
           <section className="card">
             <span className="label">Projekte mit dieser Ausgabe</span>
-            {norm.projects.length === 0 ? (
+            {(norm.projects ?? []).length === 0 ? (
               <div style={{ color: 'var(--d-muted)', fontSize: 14 }}>Kein sichtbares Projekt arbeitet mit dieser Ausgabe.</div>
             ) : (
               <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                {norm.projects.map((p) => (
+                {(norm.projects ?? []).map((p) => (
                   <li key={p.id}>
                     <Link to={`/projekte/${p.id}`}>
                       <span className="pnr">{p.number}</span> {p.name}
@@ -245,16 +245,16 @@ export function NormDetailPage() {
               </div>
             </div>
             <div className="schild-body">
-              {norm.topics.length > 0 && (
+              {(norm.topics ?? []).length > 0 && (
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  {norm.topics.map((t) => (
+                  {(norm.topics ?? []).map((t) => (
                     <span key={t} className="tag">
                       {t}
                     </span>
                   ))}
                 </div>
               )}
-              {norm.keywords.length > 0 && <div style={{ color: 'var(--d-muted)' }}>Stichwörter: {norm.keywords.join(', ')}</div>}
+              {(norm.keywords ?? []).length > 0 && <div style={{ color: 'var(--d-muted)' }}>Stichwörter: {(norm.keywords ?? []).join(', ')}</div>}
               {norm.office_note && <div style={{ whiteSpace: 'pre-wrap' }}>{norm.office_note}</div>}
               {norm.viewer_url ? (
                 <a className="open-button" href={norm.viewer_url} target="_blank" rel="noreferrer noopener" style={{ alignSelf: 'flex-start' }}>
@@ -266,11 +266,11 @@ export function NormDetailPage() {
             </div>
           </div>
 
-          {norm.editions.length > 1 && (
+          {(norm.editions ?? []).length > 1 && (
             <div className="card">
               <span className="label">Ausgaben</span>
               <ul style={{ margin: '4px 0 0', paddingLeft: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {norm.editions.map((e) => (
+                {(norm.editions ?? []).map((e) => (
                   <li key={e.id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     {e.id === norm.id ? (
                       <span className="mono" style={{ fontWeight: 600 }}>
@@ -383,11 +383,11 @@ function SourcesCard({ g, admin, onChanged }: { g: GrundlageDetail; admin: boole
           <><dt>Quelle</dt><dd style={{ color: 'var(--d-muted)' }}>Kein Link und keine Datei erfasst.</dd></>
         )}
       </dl>
-      {g.text_files.length > 0 && (
+      {(g.text_files ?? []).length > 0 && (
         <div>
           <span className="label">Gelesene Dateien</span>
           <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14 }}>
-            {g.text_files.map((f) => (
+            {(g.text_files ?? []).map((f) => (
               <li key={f.id}>
                 <Link to={`/dateien/${f.id}`}>{f.path}</Link>{' '}
                 <span style={{ color: 'var(--d-faint)', fontSize: 12 }}>{f.pages} {f.pages === 1 ? 'Seite' : 'Seiten'}</span>

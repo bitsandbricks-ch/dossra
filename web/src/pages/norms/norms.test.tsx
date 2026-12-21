@@ -148,6 +148,22 @@ describe('GrundlagenPage', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ file_path: 'Normen/SIA', text_indexed: true }));
   });
 
+  it('says "Nicht gefunden" for an old link to an entry that is gone', async () => {
+    fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': DETAIL }, 'member');
+    renderAt('/grundlagen?eintrag=weg&paket=bau_ch', '/grundlagen', <GrundlagenPage />);
+    const panel = within(await screen.findByRole('complementary', { name: 'Eintrag' }));
+    expect(await panel.findByText('Nicht gefunden')).toBeInTheDocument();
+    expect(panel.getByRole('link', { name: 'Zur Liste' })).toHaveAttribute('href', '/grundlagen?paket=bau_ch');
+  });
+
+  it('does not break when the server leaves out a list', async () => {
+    const { cited: _c, ...noCited } = DETAIL;
+    fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': noCited }, 'member');
+    renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
+    const panel = within(await screen.findByRole('complementary', { name: 'Eintrag' }));
+    expect(await panel.findByText('Nicht gefunden: keine deiner Dateien nennt SIA 265.')).toBeInTheDocument();
+  });
+
   it('filters by provider and groups the rows under provider headings', async () => {
     const calls = fakeServer({ 'GET /api/grundlagen': LIST, 'GET /api/grundlagen/n1': DETAIL });
     renderAt('/grundlagen', '/grundlagen', <GrundlagenPage />);
@@ -255,6 +271,13 @@ describe('NormDetailPage', () => {
     expect(screen.getByText('Eigene Kopie des Büros, Lizenz des Büros.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Statik Holzbau' })).toHaveAttribute('href', '/dateien/f1?q=%22SIA+358%22&seite=4');
     expect(screen.getByText(/Volltext im Index\./)).toBeInTheDocument();
+  });
+
+  it('renders an entry whose lists are missing', async () => {
+    const { sections: _s, topics: _t, keywords: _k, ...bare } = { ...detail, status: 'gültig', replaced_by_id: null };
+    fakeServer({ 'GET /api/norms/n1': { ...bare, projects: undefined, editions: undefined }, 'GET /api/alerts': [], 'GET /api/watches': [] });
+    renderAt('/normen/n1', '/normen/:id', <NormDetailPage />);
+    expect(await screen.findByText('Noch keine Ziffern erfasst.')).toBeInTheDocument();
   });
 
   it('shows "not found" for an unknown entry', async () => {
