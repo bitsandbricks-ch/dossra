@@ -35,6 +35,71 @@ export const NORM_MODES: { key: NormMode; label: string }[] = [
   { key: 'nur', label: 'Nur Normen' },
 ];
 
+/**
+ * "Art" (spec board "Karten"): what kind of result to show. File kinds narrow the files by ending; Normen and Projekte
+ * switch the register rows and the project cards on or off. Nothing in the address (or all ticked) shows everything.
+ */
+export interface ArtKind {
+  key: string;
+  label: string;
+  hint?: string;
+  /** File endings of this kind; none for Normen and Projekte. */
+  ext?: string[];
+}
+
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'tif', 'tiff', 'heic'];
+const PLAN_EXT = ['dwg', 'dxf'];
+
+export const ART_KINDS: ArtKind[] = [
+  {
+    key: 'dateien', label: 'Dateien', hint: 'PDF, Word, Excel, Scans',
+    ext: ['pdf', 'doc', 'docx', 'docm', 'rtf', 'odt', 'xls', 'xlsx', 'xlsm', 'csv', 'tsv', 'ods', 'ppt', 'pptx', 'odp', 'txt',
+      'md', 'log', 'json', 'xml', 'html', 'htm', 'msg', 'eml', 'pln', 'pla', 'skp', '3dm', 'rvt', 'zip', 'mp4', 'm4v', 'mov',
+      'mkv', 'avi', ''],
+  },
+  { key: 'normen', label: 'Normen', hint: 'nur Register' },
+  { key: '3d', label: '3D-Modelle', hint: 'IFC', ext: ['ifc', 'ifczip'] },
+  { key: 'bilder', label: 'Bilder', hint: 'mit Ort und Datum', ext: IMAGE_EXT },
+  { key: 'projekte', label: 'Projekte' },
+  { key: 'plaene', label: 'Pläne', hint: 'DWG, DXF', ext: PLAN_EXT },
+];
+
+const FILE_KINDS = ART_KINDS.filter((k) => k.ext);
+
+/** Which Art kind a file ending belongs to. */
+export function artOf(ext: string): string {
+  const e = ext.toLowerCase();
+  return FILE_KINDS.find((k) => k.key !== 'dateien' && k.ext!.includes(e))?.key ?? 'dateien';
+}
+
+/** The norm rows for the chosen Art: hidden ("aus"), alone ("nur") or with the files (null). */
+export function artNorms(f: Filters): NormMode {
+  if (f.art === null) return f.normen;
+  if (!f.art.includes('normen')) return 'aus';
+  return FILE_KINDS.some((k) => f.art!.includes(k.key)) ? null : 'nur';
+}
+
+/** File endings for the API from Dateityp and Art together; [] means no limit. */
+export function fileExtensions(f: Filters): string[] {
+  const typed = extensionsFor(f.typ);
+  const kinds = f.art === null ? FILE_KINDS : FILE_KINDS.filter((k) => f.art!.includes(k.key));
+  if (kinds.length === FILE_KINDS.length) return typed;
+  const art = kinds.flatMap((k) => k.ext!);
+  if (!typed.length) return art.length ? art : ['-'];
+  const both = typed.filter((e) => art.includes(e));
+  return both.length ? both : ['-']; // nothing fits both: ask for an ending no file has
+}
+
+/** A public data part with its own search, as an Art value (e.g. "ch.ausschreibungen", board "Idee 17"). */
+export const isDataKind = (key: string) => /^[a-z]{2}\.[a-z0-9_-]{1,60}$/.test(key);
+/** Data parts asked for by Art: [] = all that are on (no Art filter). */
+export const dataKinds = (f: Filters) => (f.art === null ? [] : f.art.filter(isDataKind));
+/** Whether to show result groups from public data at all. */
+export const wantsData = (f: Filters) => f.art === null || f.art.some(isDataKind);
+
+/** Show project cards among the results. */
+export const artProjects = (f: Filters) => f.art === null || f.art.includes('projekte');
+
 /** Every filter on the search page, as read from the address. */
 export interface Filters {
   projekt: string | null;
@@ -45,19 +110,11 @@ export interface Filters {
   /** "2023" or "2022-2023". */
   jahr: string | null;
   normen: NormMode;
-  /** "Art": `dateien` (files and norms) and/or keys of public data parts (board "Idee 17"). Empty = everything. */
-  art: string[];
+  /** Art kinds ticked (ART_KINDS keys and public data part keys); null: all. */
+  art: string[] | null;
 }
 
-/** The "Art" value for the office's own files and norms. */
-export const ART_FILES = 'dateien';
-
-/** With an "Art" filter that leaves out files, the file and norm results are hidden. */
-export const showsFiles = (art: string[]) => art.length === 0 || art.includes(ART_FILES);
-/** Public data parts asked for by the "Art" filter (none = all that are on). */
-export const dataKinds = (art: string[]) => art.filter((a) => a !== ART_FILES);
-
-/** The address (?projekt=&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus&art=dateien,ch.ausschreibungen) -> filters. Unknown values are dropped. */
+/** The address (?projekt=&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus) -> filters. Unknown values are dropped. */
 export function readFilters(params: URLSearchParams): Filters {
   const jahr = params.get('jahr');
   const normen = params.get('normen');
@@ -67,7 +124,9 @@ export function readFilters(params: URLSearchParams): Filters {
     quelle: (params.get('quelle') ?? '').split(',').filter(Boolean),
     jahr: jahr && /^\d{4}(-\d{4})?$/.test(jahr) ? jahr : null,
     normen: normen === 'aus' || normen === 'nur' ? normen : null,
-    art: (params.get('art') ?? '').split(',').filter((a) => /^[a-z0-9._-]{1,80}$/.test(a)),
+    art: params.has('art')
+      ? (params.get('art') ?? '').split(',').filter((k) => ART_KINDS.some((a) => a.key === k) || isDataKind(k))
+      : null,
   };
 }
 
