@@ -40,6 +40,13 @@ test('the search page follows the field as you type, without Enter', async () =>
   expect(screen.queryByRole('listbox')).toBeNull(); // the results are the suggestions here
 });
 
+test('a lone * searches as you type too: it is one character but a whole search (all files)', async () => {
+  mockFetch({ '/api/search': RESULT, '/api/search/options': { projects: [], sources: [], years: [] } });
+  at('/');
+  await userEvent.type(screen.getByRole('combobox', { name: 'Suche im Büroarchiv' }), '*');
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/?q=*'));
+});
+
 test('on other pages typing suggests files, projects, norms and words; arrows and Enter open one', async () => {
   rememberSearch('Holzelementbau UND Brandschutz');
   mockFetch({ '/api/search': RESULT, '/api/search/options': { projects: [], sources: [], years: [] } });

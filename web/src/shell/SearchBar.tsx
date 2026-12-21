@@ -66,7 +66,8 @@ export function SearchBar() {
   useEffect(() => {
     if (!onSearchPage) return;
     const text = draft.trim();
-    if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS)) return;
+    // A lone * (all files, newest first, board "Stern") is one character but a whole search.
+    if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS && text !== '*')) return;
     const timer = setTimeout(() => {
       pushed.current = text;
       go({ q: text || null, doc: null, seite: null }, q.trim() !== '');

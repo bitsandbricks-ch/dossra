@@ -74,6 +74,8 @@ export function artOf(ext: string): string {
 
 /** The norm rows for the chosen Art: hidden ("aus"), alone ("nur") or with the files (null). */
 export function artNorms(f: Filters): NormMode {
+  // A file type asks for files: norm rows are register entries, not files of that type (Mike: they still showed).
+  if (f.typ.length > 0) return 'aus';
   if (f.art === null) return f.normen;
   if (!f.art.includes('normen')) return 'aus';
   return FILE_KINDS.some((k) => f.art!.includes(k.key)) ? null : 'nur';
@@ -91,7 +93,7 @@ export function fileExtensions(f: Filters): string[] {
 }
 
 /** Show project cards among the results. */
-export const artProjects = (f: Filters) => f.art === null || f.art.includes('projekte');
+export const artProjects = (f: Filters) => f.typ.length === 0 && (f.art === null || f.art.includes('projekte'));
 
 /** Every filter on the search page, as read from the address. */
 export interface Filters {
