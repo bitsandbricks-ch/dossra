@@ -61,7 +61,16 @@ function renderResults(r: SearchResult, url = '/?q=Holzelementbau&ansicht=liste'
 
 const page = (url: string) => renderAt(<Routes><Route path="/" element={<><SearchBar /><SearchPage /><Where /></>} /></Routes>, url);
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear(); // typed searches are remembered; keep the recent-searches panel out of other tests
+});
+
+/** Pretend the browser runs on this system (jsdom reports neither Mac nor Windows). */
+function onPlatform(platform: string) {
+  Object.defineProperty(window.navigator, 'platform', { value: platform, configurable: true });
+}
+afterEach(() => onPlatform(''));
 
 describe('search page', () => {
   it('shows public data groups below the files, with the source note and links that carry the search', async () => {
@@ -80,16 +89,29 @@ describe('search page', () => {
     expect(call.url.searchParams.get('art')).toBeNull();
   });
 
-  it('Art with only a data part shows that group and no files; the Art menu lists the data parts', async () => {
+  it('Art with only a data part shows that group and no files; it has a tab, also while another tab is open', async () => {
     const calls = mockFetch({
       // Like the server: the file ending "-" (no file kind ticked) matches no file.
-      '/api/search': (url: URL) => (url.searchParams.getAll('typ').includes('-') ? result({ hits: [], documents: 0 }) : result()),
+      '/api/search': (url: URL) => (url.searchParams.getAll('typ').includes('-')
+        ? result({ hits: [], documents: 0, ext_counts: { pdf: 1 } }) : result({ ext_counts: { pdf: 1 } })),
       '/api/search/options': { ...OPTIONS, kinds: KINDS }, '/api/daten/suche': { groups: [GROUPS[0]] },
     });
     page('/?q=Schulhaus&art=ch.ausschreibungen');
     expect(await screen.findByRole('region', { name: 'Ausschreibungen' })).toBeInTheDocument();
     expect(screen.queryByText('Brandschutzkonzept Kindergarten')).not.toBeInTheDocument();
     expect(calls.filter((c) => c.url.pathname === '/api/daten/suche').at(-1)!.url.searchParams.get('art')).toBe('ch.ausschreibungen');
+    const tabs = within(screen.getByRole('navigation', { name: 'Ergebnisse' }));
+    expect(await tabs.findByRole('button', { name: /Ausschreibungen/, current: 'page' })).toHaveTextContent('1');
+    await userEvent.click(tabs.getByRole('button', { name: /Dateien/ }));
+    expect(await screen.findByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Ausschreibungen' })).not.toBeInTheDocument();
+    await userEvent.click(tabs.getByRole('button', { name: /Ausschreibungen/ }));
+    expect(await screen.findByRole('region', { name: 'Ausschreibungen' })).toBeInTheDocument();
+  });
+
+  it('the Art menu lists the data parts before a search', async () => {
+    mockFetch({ '/api/search/options': { ...OPTIONS, kinds: KINDS }, '/api/overview': { projects: [] } });
+    page('/?art=ch.ausschreibungen');
     await userEvent.click(await screen.findByRole('button', { name: 'Art: Ausschreibungen' }));
     expect(await screen.findByText('Daten aus Bund und Kantonen')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Gebäuderegister (GWR)' })).not.toBeChecked();
@@ -171,6 +193,7 @@ describe('search page', () => {
   });
 
   it('shows a result as a Planliste row: project, page, date, the match marked, open in Finder', async () => {
+    onPlatform('MacIntel');
     mockFetch({ '/api/search': result() });
     page('/?q=Holzelementbau&ansicht=liste');
     const row = (await screen.findByText('Brandschutzkonzept Kindergarten')).closest('tr')!;
@@ -247,29 +270,22 @@ describe('search page', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/\?q=holz$/);
   });
 
-  it('picks kinds of results with the Art menu: counts, Alle/Keine, Anwenden', async () => {
+  it('picks the kind of results with the tabs, with counts', async () => {
     const calls = mockFetch({ '/api/search': result({ norms: [NORM], ext_counts: { pdf: 1, ifc: 2 } }), '/api/search/options': OPTIONS });
-    page('/?q=Geländer&normen=aus');
+    page('/?q=Geländer&normen=aus&typ=pdf');
     expect(await screen.findByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument();
     expect(screen.queryByText('SIA 358')).not.toBeInTheDocument(); // older address: normen=aus still works
-    await screen.findByRole('button', { name: 'Geändert' });
-    await userEvent.click(screen.getByRole('button', { name: /^Art: / }));
-    expect(within(await screen.findByText('3D-Modelle').then((x) => x.closest('label')!)).getByText('2')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Keine' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Normen' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Anwenden' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('art=normen');
-    expect(screen.getByTestId('where')).not.toHaveTextContent('normen=aus');
+    const tabs = within(screen.getByRole('navigation', { name: 'Ergebnisse' }));
+    expect(tabs.getAllByRole('button').map((x) => x.textContent)).toEqual(['Alle', 'Dateien1', 'Normen1', '3D-Modelle2']); // Bilder: none
+    expect(screen.queryByRole('button', { name: /^Art/ })).not.toBeInTheDocument();
+    await userEvent.click(tabs.getByRole('button', { name: /Normen/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/art=normen$/); // Dateityp fits files only
     expect(await screen.findByText('SIA 358')).toBeInTheDocument();
     expect(screen.queryByText('Brandschutzkonzept Kindergarten')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Art: Norm' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Alle' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Normen' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Bilder' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Anwenden' }));
-    const last = calls.filter((x) => x.url.pathname === '/api/search').at(-1)!;
-    expect(last.url.searchParams.getAll('typ')).not.toContain('jpg'); // Bilder left out
-    expect(last.url.searchParams.getAll('typ')).toContain('pdf');
+    await userEvent.click(tabs.getByRole('button', { name: /3D/ }));
+    expect(calls.filter((x) => x.url.pathname === '/api/search').at(-1)!.url.searchParams.getAll('typ')).toEqual(['ifc', 'ifczip']);
+    await userEvent.click(tabs.getByRole('button', { name: 'Alle' }));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/\?q=Gel%C3%A4nder$/);
   });
 
   it('lists matching norms in the result list, register only, before the files', async () => {
@@ -450,7 +466,7 @@ describe('search page', () => {
     await userEvent.click((await screen.findByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ })).querySelector('.card-snippet')!);
     const viewer = await screen.findByRole('region', { name: 'Vorschau' });
     const v = within(viewer);
-    expect(await v.findByText(/Text per Texterkennung \(OCR\) gelesen/)).toBeInTheDocument();
+    expect(await v.findByText(/Text aus der Texterkennung/)).toBeInTheDocument();
     expect(v.getByText('Treffer in der Datei')).toBeInTheDocument();
     expect(v.getByText('1 / 2')).toBeInTheDocument(); // pages 7 and 9 have matches, 7 is shown
     expect(v.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['S. 7', 'S. 9']);

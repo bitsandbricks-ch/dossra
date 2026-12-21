@@ -314,7 +314,7 @@ export const IfcViewer = forwardRef<IfcViewerHandle, IfcViewerProps>(function If
     <div className="model-stage">
       {status && <div className="pdf-message">{status}</div>}
       <div ref={hostRef} className="model-canvas" aria-label="3D-Ansicht des Modells" />
-      <div className="model-help">Ziehen: drehen · Rechts ziehen: verschieben · Scrollen: zoomen · Klick: Element anzeigen</div>
+      <div className="model-help">Ziehen dreht · Scrollen zoomt · Klick zeigt Details</div>
     </div>
   );
 });

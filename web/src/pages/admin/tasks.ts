@@ -20,6 +20,7 @@ export const TASK_NAME: Record<string, string> = {
   'daten.fetch': 'Daten aus Bund und Kantonen abrufen',
   'daten.fetch_all': 'Daten aus Bund und Kantonen abrufen',
   'daten.fetch_sites': 'Daten zu Projektstandorten abrufen',
+  'parcel.checks': 'Daten zu einem Grundstück abrufen',
 };
 
 export const taskName = (kind: string) => TASK_NAME[kind] ?? kind;

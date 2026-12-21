@@ -85,3 +85,35 @@
   .parcels-side { width: auto; flex: none; align-self: stretch; }
   .parcel-module { display: none; }
 }
+
+/* One parcel (/grundstuecke/<id>) */
+.page:has(> .parcel-page) { padding: 20px 28px 20px 42px; }
+.parcel-page { display: flex; flex-direction: column; gap: 12px; }
+.parcel-page h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.parcel-page h1 .muted { font-weight: 400; }
+.parcel-back { font-size: 13px; color: var(--d-muted); text-decoration: none; align-self: flex-start; }
+.parcel-back:hover { color: var(--d-ink); }
+.parcel-section { scroll-margin-top: 12px; }
+.parcel-section:target { border-color: var(--d-planblau); }
+.parcel-pending { margin: 0; font-size: 13.5px; color: var(--d-muted); }
+.parcel-facts + .parcel-pending { margin-top: 10px; }
+.parcel-facts .mono { font-family: var(--bnb-font-mono); font-size: 12.5px; }
+.parcel-scroll { overflow-x: auto; margin: 0 -16px; }
+.parcel-table.plain tbody tr { cursor: default; }
+.parcel-table.plain tbody tr:hover { background: none; }
+a.module-row { color: inherit; text-decoration: none; }
+a.module-row:hover .module-name { color: var(--d-planblau); text-decoration: underline; }
+
+/* Map: note about the parcels in view, beside the zoom buttons */
+.parcel-map-note { position: absolute; left: 10px; top: 10px; margin-left: 44px; z-index: 500; background: #fff; border: 1px solid var(--d-card-line); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12.5px; color: var(--d-muted); }
+button.parcel-map-note { cursor: pointer; color: var(--d-planblau); }
+
+/* What a data module found */
+.parcel-facts + .parcel-part { margin-top: 12px; }
+.parcel-part + .parcel-part { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--d-line-soft); }
+.parcel-part h3 { margin: 0 0 4px; font-size: 13.5px; font-weight: 600; }
+.parcel-hits { margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.parcel-hits li { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 6px 0; }
+.parcel-hits li + li { border-top: 1px solid var(--d-line-soft); }
+.parcel-hits .mono { font-family: var(--bnb-font-mono); font-size: 12px; color: var(--d-muted); }
+.parcel-hit-detail { display: block; font-size: 12.5px; color: var(--d-muted); }

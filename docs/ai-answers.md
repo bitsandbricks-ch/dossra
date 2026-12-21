@@ -1,7 +1,11 @@
 # KI-Antworten in search
 
-Mock boards "Idee 23" and "Idee 23b". Ask a question in the search field and an AI answers above the results, only from
-the office's files and Grundlagen, with document, page and edition for every sentence, or says "Nicht gefunden".
+Mock boards "Idee 23" and "Idee 23b". Ask a question in the search field and an AI answers, only from the office's files
+and Grundlagen, with document, page and edition for everything it says.
+
+- Tab "Alle": the short answer above the results. Tab "KI-Antwort" (`tab=ki`): the full answer with lists and tables, all
+  sources, and a field for follow-up questions.
+- Nothing found: no AI box and no AI tab. After a click on "Mit KI beantworten" one line says so.
 
 ## Setting it up
 
@@ -40,12 +44,25 @@ thinking included, so the balanced models cost roughly 3 to 5 US cents per quest
 
 - A question that ends with "?" is asked by itself. Search follows every key, so an unfinished question is never sent.
 - Everything else (plain words, a question without "?") shows the button "Mit KI beantworten".
+- Opening the tab KI-Antwort asks by itself, plain words too. While typing on that tab, it asks once the text has not
+  changed for 1.5 seconds.
 - `search/question.py` decides what a question is and which words to search. This works without AI too: a question is
   searched by its words, all of them or, if no file has them all, any of them.
 
+## Follow-up questions
+
+The browser sends the last 5 questions with their answers (`verlauf`) and the pages they cited (`belege`). The server
+keeps nothing. For each question it
+
+- searches again with the new words, and with the words of the earlier questions, so "Und bei Stützen?" keeps its topic,
+- finds the cited pages again **with today's rights and filters**. Naming a page never opens it,
+- sends the talk along only to explain what is meant. An earlier answer is no source, so every sentence needs a quote again.
+
+The talk stays in the browser tab for half an hour, also when you open a source and come back. A reload clears it.
+
 ## What leaves the office
 
-The question and up to 10 pieces of text, at most 2400 characters each and 2 per document, with title, date, edition,
+The question, the talk so far and up to 10 pieces of text, at most 2400 characters each and 2 per document, with title, date, edition,
 page and project. The answer card shows exactly what was sent ("Ansehen"). Whole files, folders and the index stay.
 The audit log records who asked, the provider and how many pieces were sent, not the question.
 
@@ -73,12 +90,14 @@ office document that quotes a standard is an office document and is sent. A work
 
 ## How an answer is checked
 
-The AI must return each sentence with the number of a piece and a literal quote. `check()` then drops every sentence
+The AI returns a short answer (`kurz`) and sections (`abschnitte`: text, list or table). Each sentence, list entry and
+table row comes with the number of a piece and a literal quote. `check()` then drops every one
 
 - whose quote is not in that piece (spaces, line breaks and hyphens may differ; words and numbers may not be cut), or
 - with a number that is not in its quotes, the document's own data or a norm number on the cited page.
 
-With no sentence left, the answer is "Nicht gefunden". **This proves that the quote is real, not that the sentence reads
+Headings and suggested questions have no quote, so they may only use numbers that the question or a piece has. With
+nothing left, nothing was found. **This proves that the quote is real, not that the sentence reads
 it correctly**, for example a "not" or a unit. So the panel marks the quoted words, and the card says that the original
 counts. It is a research aid, not a compliance check.
 
@@ -101,7 +120,8 @@ result is a bad answer to that one question.
 | Settings and sealed key (`app_setting`, key `ai`) | `modules/ai_settings.py` |
 | Providers and the HTTP call | `modules/ai_provider.py` |
 | API | `api/ai.py` (`POST /api/ai/answer`), `api/admin_ai.py` (`/api/admin/ai`) |
-| Answer card, source panel | `web/src/pages/search/AnswerCard.tsx`, `SourcePanel.tsx`, `ai.ts` |
+| Answer (short and full), talk, source panel | `web/src/pages/search/AnswerCard.tsx`, `ai.ts`, `SourcePanel.tsx` |
+| Tabs | `web/src/pages/search/ResultTabs.tsx` |
 | Settings page | `web/src/pages/admin/AiPage.tsx` |
 | Tests | `backend/tests/test_ai_answers.py`, `test_ai_api.py`, `test_ai_provider.py`, `AnswerCard.test.tsx`, `AiPage.test.tsx` |
 

@@ -152,3 +152,138 @@ def test_grundbuch_links_have_no_owner_data():
     links = pc.grundbuch_links()
     assert "ZG" in links and links["ZG"]["url"].startswith("https://")
     assert all(set(v) <= {"label", "url", "note"} for v in links.values())
+
+
+def test_lookup_stops_at_a_canton_that_is_off():
+    calls: list[str] = []
+    with (httpx.Client(transport=_transport(ROUTES, calls)) as c,
+          pytest.raises(online.LookupError_, match="Kanton ZG sind ausgeschaltet oder nicht lizenziert")):
+        online.lookup(pc.parse_query("Lindenstrasse 12 Oberägeri"), client=c,
+                      enabled=lambda key: key != "zg.grundstuecke")
+    assert not any("oereb.example.ch" in x for x in calls)
+
+
+# --- the map: parcels in view -------------------------------------------------------------------------------------------
+
+def _view(request: httpx.Request) -> httpx.Response:
+    """Shapes as answered live by api3.geo.admin.ch on 2026-12-21 (Schwyz), shortened."""
+    square = {"type": "Polygon", "coordinates": [[[2692380, 1208650], [2692400, 1208650], [2692400, 1208670],
+                                                  [2692380, 1208670], [2692380, 1208650]]]}
+    if online.L_PARCEL in request.url.params["layers"]:
+        return httpx.Response(200, json={"results": [
+            {"layerBodId": online.L_PARCEL, "featureId": i, "geometry": square,
+             "properties": {"ak": "SZ", "number": nr, "identnd": "SZ0200001372", "egris_egrid": egrid}}
+            for i, (nr, egrid) in enumerate([("4827", "CH807840662249"), ("940", "CH992277764029")])]})
+    entrance = {"egid": "101499599", "egrid": "CH807840662249", "ggdename": "Schwyz", "ggdenr": 1372, "gdekt": "SZ",
+                "strname": ["Kollegiumstrasse"], "gbauj": 2005, "ganzwhg": 2, "gkat": 1020, "genh1": 7540}
+    return httpx.Response(200, json={"results": [
+        {"layerBodId": online.L_GWR, "featureId": f"101499599_{i}", "attributes": {**entrance, "deinr": nr}}
+        for i, nr in enumerate(["7", "7a"])]})
+
+
+def test_parcels_in_view_with_their_building_facts():
+    c = httpx.Client(transport=httpx.MockTransport(_view))
+    r = online.parcels_in((2692300, 1208600, 2692500, 1208800), c)
+    built, empty = r["items"]
+    assert r["truncated"] is False
+    assert (built["label"], built["address"], built["area_m2"]) == ("Schwyz 4827", "Kollegiumstrasse 7", 400)
+    assert (built["year"], built["buildings"], built["dwellings"]) == (2005, 1, 2)  # two entrances, one building
+    lat, lon = built["outline"][0][0]
+    assert abs(lat - 47.0225) < 0.001 and abs(lon - 8.6538) < 0.001
+    assert (empty["label"], empty["address"], empty["buildings"]) == ("Schwyz 940", None, 0)
+
+
+def test_dense_section_is_read_in_quarters():
+    boxes = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if online.L_GWR in request.url.params["layers"]:
+            return httpx.Response(200, json={"results": []})
+        boxes.append(request.url.params["geometry"])
+        count = 201 if len(boxes) == 1 else 60
+        geometry = {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]]}
+        return httpx.Response(200, json={"results": [
+            {"geometry": geometry, "properties": {"egris_egrid": f"CH{len(boxes)}-{i}", "number": str(i)}}
+            for i in range(count)]})
+
+    r = online.parcels_in((0, 0, 100, 100), httpx.Client(transport=httpx.MockTransport(answer)))
+    assert len(boxes) == 5 and boxes[1] == "0.00,0.00,50.00,50.00"
+    assert len(r["items"]) == 240 and r["truncated"] is False
+
+
+def test_a_building_with_two_entrances_is_stored_once():
+    data = online.parcel_at(httpx.Client(transport=httpx.MockTransport(_view)), 2692390, 1208660)
+    assert [b["egid"] for b in data["buildings"]] == [101499599]
+
+
+def test_gwr_codes_become_words():
+    from dossra.geo import gwr
+
+    assert gwr.label(gwr.ENERGY, "7540") == "Holz"
+    assert gwr.label(gwr.CATEGORY, "1020") == "Wohngebäude"
+    assert gwr.label(gwr.ENERGY, "Wärmepumpe") == "Wärmepumpe"  # demo data
+    assert gwr.label(gwr.ENERGY, "1") is None and gwr.label(gwr.ENERGY, None) is None
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("877", (None, "877", None)),
+    ("877 SZ", (None, "877", "SZ")),
+    ("Küssnacht SZ 877", ("Küssnacht", "877", "SZ")),
+    ("Parzelle 877 Ingenbohl", ("Ingenbohl", "877", None)),
+    ("Ingenbohl GB 877", ("Ingenbohl", "877", None)),
+    ("Zürich AU877", ("Zürich", "AU877", None)),
+])
+def test_parse_parcel_number(text, expected):
+    q = pc.parse_query(text)
+    assert (q.place, q.number, q.canton) == expected
+
+
+def test_same_place():
+    assert pc.same_place("Küssnacht (SZ)", "kuessnacht") and pc.same_place("Biel/Bienne", "Biel")
+    assert not pc.same_place("Fraubrunnen", "Brunnen") and not pc.same_place(None, None)
+
+
+def _hits(*labels: str) -> dict:
+    return {"results": [{"attrs": {"label": x, "y": 2688740.5, "x": 1205463.8, "origin": "parcel"}} for x in labels]}
+
+
+# Labels as geo.admin.ch sends them (recorded 2026-12-21); Liechtenstein has no E-GRID.
+NUMBER_877 = _hits("<b>Birmenstorf AG</b> 877 (CH 2983 7376 9556)", "<b>Ingenbohl SZ</b> 877 (CH 4140 2322 7702)",
+                   "<b>Lausanne VD</b> DP 877 (CH 6534 8308 4582)", "<b>Basel BS</b> 8771 (CH 4989 7012 6773)",
+                   "<b>Vaduz</b> 877 ()")
+
+
+def test_find_parcels_returns_every_canton_and_only_the_exact_number():
+    calls: list[str] = []
+    with httpx.Client(transport=_transport({"SearchServer": NUMBER_877}, calls)) as c:
+        found, more = online.find_parcels(pc.parse_query("Parzelle 877"), client=c)
+        assert [(x["canton"], x["egrid"]) for x in found] == [("AG", "CH298373769556"), ("SZ", "CH414023227702")]
+        assert not more and len(calls) == 1
+        assert "searchText=877&" in calls[0] and "origins=parcel" in calls[0]  # "Parzelle" would match addresses
+        only_sz, _ = online.find_parcels(pc.parse_query("877"), ["SZ"], client=c)
+        assert [x["municipality"] for x in only_sz] == ["Ingenbohl"] and "searchText=877+SZ" in calls[1]
+
+
+def test_exact_needs_the_municipality():
+    found = [{"municipality": "Ingenbohl", "egrid": "A"}, {"municipality": "Fraubrunnen", "egrid": "B"}]
+    assert online.exact(pc.parse_query("Ingenbohl 877"), found)["egrid"] == "A"
+    assert online.exact(pc.parse_query("877"), found) is None
+    assert online.exact(pc.parse_query("Brunnen 877"), found) is None
+    assert online.exact(pc.parse_query("Ingenbohl 877"), [*found, found[0]]) is None  # same number twice: choose
+
+
+def test_address_fallback_ignores_fuzzy_hits():
+    routes = {"SearchServer": _hits("Chamm 877.1 <b>8877 Murg</b>")}
+    with httpx.Client(transport=_transport(routes, [])) as c:
+        assert online.locate(c, pc.parse_query("Basel 877")) is None
+        assert online.locate(c, pc.parse_query("Chamm 877")) == (2688740.5, 1205463.8)
+
+
+def test_municipality_is_todays():
+    old = {"properties": {"gemname": "Birgisch", "is_current_jahr": False}}
+    now = {"properties": {"gemname": "Naters", "is_current_jahr": True}}
+    routes = {**ROUTES, "layers=all%3Ach.bfs": {"results": []},
+              "layers=all%3Ach.swisstopo.swissboundaries3d": {"results": [old, now]}}
+    routes.pop("layers=all%3Ach.bfs.gebaeude_wohnungs_register")
+    with httpx.Client(transport=_transport(routes, [])) as c:
+        assert online.parcel_at(c, 2687420, 1220315)["municipality"] == "Naters"

@@ -79,6 +79,20 @@ export function sectionFor(pathname: string, sections: Section[] = SECTIONS): Se
 /** Where the search page is: "/" in the office, "/suche" at home (Start is "/" there). */
 export const searchPathFor = (mode: Mode | undefined): string => (mode === 'privat' ? '/suche' : '/');
 
+/**
+ * Which search bar the shell shows on a page: the file search, the parcel search, or none. Only pages where you look
+ * for files or norms have one; pages with their own filter (Projekte), forms, detail pages and System get the space
+ * instead. A new page has no search bar until it is listed here.
+ */
+export function searchBarFor(pathname: string, mode?: Mode): 'files' | 'parcels' | null {
+  if (pathname === searchPathFor(mode) || pathname === '/') return 'files'; // the search page, and Start at home
+  if (pathname === '/dateien' || under(pathname, '/dateien/ordner')) return 'files'; // searches in the open folder
+  if (mode === 'privat') return null;
+  if (pathname === '/grundlagen') return 'files';
+  if (pathname === '/grundstuecke') return 'parcels';
+  return null;
+}
+
 export function useSearchPath(): string {
   return searchPathFor(useOptionalUser()?.mode);
 }

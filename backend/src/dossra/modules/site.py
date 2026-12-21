@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,13 +25,14 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import geodata
 from ..core import joblog, jobs
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.db import session_scope
 from ..core.jobs import JobContext, PermanentJobError
 from ..core.models import Project, ProjectSite
-from ..geo import geoadmin, oereb
+from ..geo import geoadmin, gwr, oereb
 from ..geo.geoadmin import GeoError
 from ..search.index import fold
 from . import project_types
@@ -56,21 +58,14 @@ MAPS = {
     "laerm": ["ch.swisstopo.pixelkarte-grau", NOISE_DAY_LAYER, PARCEL_LAYER],
     "gefahren": ["ch.swisstopo.pixelkarte-grau", HAZARD_LAYER, PARCEL_LAYER],
 }
+# Maps that belong to a data part (geodata/catalog.py) are not fetched while the part is off.
+MAP_PARTS = {"luftbild": "ch.karten", "laerm": "ch.gefahren", "gefahren": "ch.gefahren"}
 MAP_CREDITS = {"zonen": "© swisstopo, ARE, Kantone", "luftbild": "© swisstopo", "laerm": "© swisstopo, BAFU",
                "gefahren": "© swisstopo, BAFU"}
 MAP_WIDTH_M, MAP_HEIGHT_M = 300.0, 150.0  # metres shown around the parcel
 MAP_PX = (1040, 520)
 
 SOLAR_CLASS = {1: "gering", 2: "mittel", 3: "gut", 4: "sehr gut", 5: "hervorragend"}
-# GWR codes (Merkmalskatalog GWR, BFS): energy source of heating 1 and building category.
-GWR_ENERGY = {
-    7500: "keine", 7501: "Luft (Wärmepumpe)", 7510: "Erdwärme", 7511: "Erdwärmesonde", 7512: "Erdregister",
-    7513: "Wasser", 7520: "Gas", 7530: "Öl", 7540: "Holz", 7541: "Stückholz", 7542: "Holzpellets",
-    7543: "Holzschnitzel", 7550: "Abwärme", 7560: "Elektrizität", 7570: "Sonne (thermisch)", 7580: "Fernwärme",
-    7581: "Fernwärme (Hochtemperatur)", 7582: "Fernwärme (Niedertemperatur)", 7598: "unbestimmt", 7599: "andere",
-}
-GWR_CATEGORY = {1010: "Provisorische Unterkunft", 1020: "Wohngebäude", 1030: "Wohngebäude mit Nebennutzung",
-                1040: "Gebäude mit teilweiser Wohnnutzung", 1060: "Gebäude ohne Wohnnutzung", 1080: "Sonderbau"}
 
 PART = "grundstueck"  # the project part this module serves (modules/project_types.py)
 REFRESH_DAYS = 180  # older data is fetched again when the tab is opened
@@ -165,7 +160,7 @@ def _buildings(c: httpx.Client, egrid: str | None, e: float, n: float) -> list[d
         out[egid] = {
             "egid": egid, "address": a.get("strname_deinr") or "", "year": _int(a.get("gbauj")),
             "flats": _int(a.get("ganzwhg")), "floors": _int(a.get("gastw")), "area": _int(a.get("garea")),
-            "category": GWR_CATEGORY.get(_int(a.get("gkat")) or 0), "heating": GWR_ENERGY.get(energy or 0),
+            "category": gwr.CATEGORY.get(_int(a.get("gkat")) or 0), "heating": gwr.ENERGY.get(energy or 0),
             "e": _num(a.get("gkode")), "n": _num(a.get("gkodn")),
         }
     return list(out.values())[:10]
@@ -202,9 +197,11 @@ def _zone_fallback(c: httpx.Client, e: float, n: float) -> str | None:
     return None
 
 
-def lookup(c: httpx.Client, query: str, *, with_maps: bool = True) -> dict:
+def lookup(c: httpx.Client, query: str, *, with_maps: bool = True,
+           enabled: Callable[[str], bool] = lambda key: True) -> dict:
     """Ask every source for one place. Returns the ``data`` stored in project_site, plus ``notes`` (one per source
-    that failed or had nothing) and ``maps`` (name -> PNG bytes, saved by the caller)."""
+    that failed or had nothing) and ``maps`` (name -> PNG bytes, saved by the caller). ``enabled`` is
+    ``geodata.checker(s)``: sources whose data part or canton is off are not asked."""
     notes: list[str] = []
     joblog.step("Ort suchen")
     loc = locate(c, query)
@@ -231,7 +228,13 @@ def lookup(c: httpx.Client, query: str, *, with_maps: bool = True) -> dict:
     egrid = parcel.get("egrid")
 
     joblog.step("ÖREB-Kataster")
-    service = attempt("ÖREB-Dienst", oereb.service_for, c, e, n)
+    canton = (parcel.get("canton") or "").upper()
+    service = None
+    if canton and not enabled(f"{canton.lower()}.grundstuecke"):
+        notes.append(f"ÖREB-Kataster: Kanton {canton} ist ausgeschaltet oder nicht lizenziert")
+        log.info("ÖREB-Kataster: Kanton %s ausgeschaltet oder nicht lizenziert", canton)
+    else:
+        service = attempt("ÖREB-Dienst", oereb.service_for, c, e, n)
     summary = None
     if service and egrid:
         raw = attempt("ÖREB-Auszug", oereb.extract_json, c, service["base"], egrid)
@@ -246,7 +249,7 @@ def lookup(c: httpx.Client, query: str, *, with_maps: bool = True) -> dict:
             summary = oereb.summarize(raw) if raw else None
 
     joblog.step("Gebäude und Umgebung")
-    buildings = attempt("Gebäude (GWR)", _buildings, c, egrid, e, n) or []
+    buildings = (attempt("Gebäude (GWR)", _buildings, c, egrid, e, n) or []) if enabled("ch.gwr") else []
     be, bn = (buildings[0]["e"], buildings[0]["n"]) if buildings and buildings[0]["e"] else (e, n)
     zone_label = (summary or {}).get("zone_label") or attempt("Bauzonen Schweiz", _zone_fallback, c, e, n)
     data = {
@@ -263,8 +266,8 @@ def lookup(c: httpx.Client, query: str, *, with_maps: bool = True) -> dict:
                   "es": (summary or {}).get("es"), "themes": (summary or {}).get("themes", [])} if summary else None,
         "buildings": buildings,
         "height": attempt("Terrainhöhe", geoadmin.height, c, e, n),
-        "solar": attempt("Solarpotenzial", _solar, c, be, bn),
-        "ground_class": attempt("Baugrundklasse", _ground_class, c, e, n),
+        "solar": attempt("Solarpotenzial", _solar, c, be, bn) if enabled("ch.sonne") else None,
+        "ground_class": attempt("Baugrundklasse", _ground_class, c, e, n) if enabled("ch.gefahren") else None,
     }
     maps: dict[str, bytes] = {}
     if with_maps:
@@ -272,6 +275,8 @@ def lookup(c: httpx.Client, query: str, *, with_maps: bool = True) -> dict:
         bbox = (e - MAP_WIDTH_M / 2, n - MAP_HEIGHT_M / 2, e + MAP_WIDTH_M / 2, n + MAP_HEIGHT_M / 2)
         data["map"] = {"bbox": list(bbox), "credits": MAP_CREDITS, "layers": []}
         for name, layers in MAPS.items():
+            if name in MAP_PARTS and not enabled(MAP_PARTS[name]):
+                continue
             png = attempt(f"Karte {name}", geoadmin.map_image, c, layers, bbox, *MAP_PX)
             if png:
                 maps[name] = png
@@ -323,9 +328,10 @@ def fetch_job(ctx: JobContext) -> dict:
                 row.status, row.error = "fehler", "Dieser Projekttyp hat kein Grundstück, oder sein Modul ist abgelaufen."
             return {"skipped": "licence"}
         query = row.query
+        enabled = geodata.checker(s)
     try:
         with geoadmin.client() as c:
-            result = lookup(c, query)
+            result = lookup(c, query, enabled=enabled)
     except LookupError as exc:
         with session_scope() as s:
             row = s.get(ProjectSite, pid)
