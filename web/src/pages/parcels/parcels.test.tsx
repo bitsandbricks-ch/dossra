@@ -179,13 +179,30 @@ describe('one parcel', () => {
         { egid: 190123457, address: 'Lindenstrasse 12a', year: 1990, dwellings: null, category: 'Sonderbau', heating: null },
       ],
     });
+    const part = { name: 'Teil', source: 'BAK', error: null, items: [], total: 0, scope: null, note: null, fetched_at: '2026-12-21T10:00:00Z' };
+    routes['GET /api/grundstuecke/a/daten'] = () => ({
+      running: false,
+      sections: [
+        { key: 'baugesuche', parts: [{ ...part, key: 'ch.baugesuche', status: 'fehlt' }] },
+        { key: 'ausschreibungen', parts: [{ ...part, key: 'ch.ausschreibungen', status: 'da', scope: 'Kanton ZG', total: 43,
+          items: [{ title: 'Neubau Schulhaus', summary: 'Gemeinde Musterdorf', kind: 'Ausschreibung', url: 'https://www.simap.ch/x', published: '2026-12-14' }] }] },
+        { key: 'inventare', parts: [{ ...part, key: 'ch.inventare', status: 'da' }] },
+        { key: 'gefahren', parts: [
+          { ...part, key: 'ch.gefahren', name: 'Naturgefahren', status: 'fehler', error: 'geodienste.ch nicht erreichbar.' },
+          { ...part, key: 'ch.altlasten', name: 'Altlasten', status: 'aus' }] },
+      ],
+    });
     show('/grundstuecke/a#gwr');
     const gwr = await screen.findByRole('region', { name: 'Gebäuderegister (GWR)' });
     expect(within(gwr).getByText('Holz')).toBeInTheDocument();
     expect(within(gwr).getByText('190 123 457')).toBeInTheDocument();
-    for (const name of ['Baugesuche und Bewilligungen', 'Ausschreibungen', 'Denkmalschutz und Inventare', 'Gefahren, Lärm, Altlasten']) {
-      expect(within(screen.getByRole('region', { name })).getByText(/noch nicht in Dossra/)).toBeInTheDocument();
-    }
+    const section = (name: string) => within(screen.getByRole('region', { name }));
+    expect(await section('Baugesuche und Bewilligungen').findByText(/noch nicht in Dossra/)).toBeInTheDocument();
+    expect(section('Ausschreibungen').getByRole('link', { name: 'Neubau Schulhaus ↗' })).toHaveAttribute('href', 'https://www.simap.ch/x');
+    expect(section('Ausschreibungen').getByText('Die neusten 1 von 43, Kanton ZG.')).toBeInTheDocument();
+    expect(section('Denkmalschutz und Inventare').getByText('Nicht gefunden.')).toBeInTheDocument();
+    expect(section('Gefahren, Lärm, Altlasten').getByText(/geodienste.ch nicht erreichbar/)).toBeInTheDocument();
+    expect(section('Gefahren, Lärm, Altlasten').getByRole('link', { name: 'Einschalten' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'ISOS ↗' }).getAttribute('href')).toContain('E=2687420&N=1220315');
     expect(screen.getByRole('link', { name: 'ÖREB und Karten im Projekt' })).toHaveAttribute('href', '/projekte/p1/grundstueck');
   });
