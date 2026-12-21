@@ -189,7 +189,40 @@ SCHWYZ = Module(
     ),
 )
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ)
+UR_TERMS = "https://documents.lisag.ch/PDF/Nutzungsbestimmungen/Nutzungsbestimmungen_GIS_Uri.pdf"
+
+URI = Module(
+    key="ur",
+    name="Kanton Uri",
+    subtitle="UR",
+    canton="UR",
+    parts=(
+        Part("ur.grundstuecke", "Grundstücke", "Parzellen suchen, Link zur Grundbuchauskunft",
+             "geo.admin.ch, Kanton Uri", MAP_SERVICE,
+             "Offene Verwaltungsdaten des GIS Uri: frei, auch gewerblich, Quelle «Lisag AG». Grundbuchauszug beim Amt "
+             "für das Grundbuch; Dossra speichert keine Eigentümer.", UR_TERMS, mode="link", own_search=True,
+             link_label="In Grundstücke suchen", link_url="/grundstuecke?q={q}"),
+        Part("ur.importe", "Eigene Auszüge vom Kanton", "Exporte des Kantons beim Grundstück hochladen",
+             "Kanton Uri, eigene Dateien", DOWNLOAD,
+             "Offene Verwaltungsdaten des GIS Uri: frei, auch gewerblich, Quelle «Lisag AG». Für bestellte Daten "
+             "gelten zusätzlich die Bedingungen der Lieferung. Keine Eigentümerdaten.", UR_TERMS, mode="later"),
+        Part("ur.umwelt", "Umwelt", "Gewässerschutz, Waldabstand und Planungszonen an der Projektadresse",
+             "Kanton Uri (geodienste.ch)", FAIR_USE,
+             "Freie Nutzung, Quellenangabe Pflicht; höchstens 10 Abfragen pro Minute. Der Gewässerraum ist in Uri "
+             "noch im Aufbau.", GEODIENSTE_TERMS, mode="site", own_search=True),
+        Part("ur.denkmal", "Denkmal und Archäologie",
+             "Kantonales Schutzinventar und archäologische Funderwartungsgebiete an der Projektadresse",
+             "GIS Uri (Lisag AG)", MAP_SERVICE,
+             "Offene Verwaltungsdaten: frei, auch gewerblich, Quelle «Lisag AG».", UR_TERMS, mode="site",
+             own_search=True),
+        Part("ur.amtsblatt", "Amtsblatt", "Baugesuche, Planauflagen", "Amtsblatt UR", ON_REQUEST,
+             "Das Amtsblatt Uri erscheint als PDF und ist nicht auf dem Amtsblattportal. Automatische Abfrage erst nach "
+             "Rückfrage bei der Standeskanzlei Uri.", "https://www.ur.ch/amtsblatt",
+             mode="pending", own_search=True),
+    ),
+)
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (

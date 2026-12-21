@@ -12,7 +12,9 @@ web in `web/src/pages/parcels/`.
 - Filters (pills under the search field, values in the address): `kanton=ZG,SZ`, `gemeinde=Oberägeri`,
   `zone=W2,W3`, `flaeche=800-2000`, `baujahr=1950-1980` (any building on the parcel), `projekt=mit|ohne`
   ("Mit Projekt von uns": a visible project with the same E-GRID; member-only projects stay hidden).
-- List or map, "Als Excel" (same filters, sheet "Quellen" with the sources).
+- List or map, "Als Excel" (same filters, sheet "Quellen" with the sources). In the list, the parcel name opens its
+  page (a parcel not stored yet is fetched first); a click elsewhere in the row selects it for the side card. A parcel
+  stored from the map or the list shows up in the list and the count right away, without reloading the page.
 - **Map:** from zoom 17 it loads every parcel in view with address, area, year and dwellings
   (`GET /api/grundstuecke/karte`, read live, not stored). A click adds the parcel to the register
   (`POST /api/grundstuecke/holen`) and selects it.

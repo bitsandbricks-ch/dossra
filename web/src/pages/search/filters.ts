@@ -7,12 +7,14 @@ export interface TypeFilter {
 
 export const TYPE_FILTERS: TypeFilter[] = [
   { key: 'pdf', label: 'PDF', ext: ['pdf'] },
-  { key: 'word', label: 'Word', ext: ['doc', 'docx', 'rtf', 'odt'] },
-  { key: 'excel', label: 'Excel', ext: ['xls', 'xlsx', 'csv', 'ods'] },
+  { key: 'word', label: 'Word', ext: ['doc', 'docx', 'docm', 'rtf', 'odt'] },
+  { key: 'excel', label: 'Excel', ext: ['xls', 'xlsx', 'xlsm', 'csv', 'ods'] },
   { key: 'powerpoint', label: 'PowerPoint', ext: ['ppt', 'pptx', 'odp'] },
-  { key: 'ifc', label: 'IFC-Modell', ext: ['ifc'] },
+  { key: 'ifc', label: 'IFC-Modell', ext: ['ifc', 'ifczip'] },
   { key: 'bild', label: 'Bilder', ext: ['jpg', 'jpeg', 'png', 'tif', 'tiff', 'heic'] },
   { key: 'text', label: 'Text', ext: ['txt', 'md'] },
+  { key: 'plan', label: 'DWG, DXF', ext: ['dwg', 'dxf'] },
+  { key: 'mail', label: 'E-Mail', ext: ['msg', 'eml'] },
 ];
 
 /** "pdf,word" (from the address) -> the known filter keys, in TYPE_FILTERS order. */
@@ -72,6 +74,10 @@ export function artOf(ext: string): string {
   return FILE_KINDS.find((k) => k.key !== 'dateien' && k.ext!.includes(e))?.key ?? 'dateien';
 }
 
+/** Whether a Dateityp can have files under the chosen Art (tab): no PDF among the 3D models. */
+export const typeFitsArt = (t: TypeFilter, art: string[] | null) =>
+  art === null || !FILE_KINDS.some((k) => art.includes(k.key)) || t.ext.some((e) => art.includes(artOf(e)));
+
 /** The norm rows for the chosen Art: hidden ("aus"), alone ("nur") or with the files (null). */
 export function artNorms(f: Filters): NormMode {
   // A file type asks for files: norm rows are register entries, not files of that type (Mike: they still showed).
@@ -104,7 +110,8 @@ export const artProjects = (f: Filters) => f.typ.length === 0 && (f.art === null
 
 /** Every filter on the search page, as read from the address. */
 export interface Filters {
-  projekt: string | null;
+  /** Project ids. */
+  projekt: string[];
   /** TYPE_FILTERS keys. */
   typ: string[];
   /** Source ids. */
@@ -120,12 +127,12 @@ export interface Filters {
   unterordner: boolean;
 }
 
-/** The address (?projekt=&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus) -> filters. Unknown values are dropped. */
+/** The address (?projekt=<id>,<id>&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus) -> filters. Unknown values are dropped. */
 export function readFilters(params: URLSearchParams): Filters {
   const jahr = params.get('jahr');
   const normen = params.get('normen');
   return {
-    projekt: params.get('projekt') || null,
+    projekt: (params.get('projekt') ?? '').split(',').filter(Boolean),
     typ: parseTypes(params.get('typ')),
     quelle: (params.get('quelle') ?? '').split(',').filter(Boolean),
     jahr: jahr && /^\d{4}(-\d{4})?$/.test(jahr) ? jahr : null,

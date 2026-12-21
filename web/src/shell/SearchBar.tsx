@@ -21,6 +21,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
+import { useFound } from '../pages/search/found';
 import { useOptionalUser } from '../auth';
 import { searchPathFor } from './nav';
 import {
@@ -46,6 +47,7 @@ export function SearchBar() {
   const filters = readFilters(onSearchPage ? params : new URLSearchParams());
   const [draft, setDraft] = useState(q);
   const [options, setOptions] = useState<SearchOptions | null>(null);
+  const found = useFound();
   const input = useRef<HTMLInputElement>(null);
   // With results on the page, the tabs above them choose the kind (ResultTabs.tsx); before that, and elsewhere, the Art pill.
   const withTabs = onSearchPage && q.trim() !== '';
@@ -204,7 +206,7 @@ export function SearchBar() {
         )}
       </form>
       {!fieldOnly && (
-        <FilterBar withArt={!withTabs} filters={filters} options={options}
+        <FilterBar withArt={!withTabs} filters={filters} options={options} found={found}
           onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
       )}
     </div>
