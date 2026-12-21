@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 import tantivy
 
@@ -211,9 +212,19 @@ class Searcher:
                 (tantivy.Occur.Must, text_query),
                 (tantivy.Occur.Must, self.index.visibility_filter(groups)),
                 (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "norm"))])
-            for score, addr in searcher.search(norm_q, 4).hits:
+            # An entry with its full text in the index has one entry per page: show the entry once, at its best
+            # page if any page matches (so the answer can cite "VKF-BSR 16-15, S. 7"), with the entry's best score.
+            best: dict[str, tuple[float, Any]] = {}
+            page_hit: dict[str, tuple[float, Any]] = {}
+            for score, addr in searcher.search(norm_q, 40).hits:
                 d = searcher.doc(addr)
-                norms.append(self._hit(d, score, None, terms, ""))
+                did = _first(d, "doc_id", "")
+                best.setdefault(did, (score, d))
+                if int(_first(d, "page", 0) or 0) > 0:
+                    page_hit.setdefault(did, (score, d))
+            for did, (score, d) in list(best.items())[:4]:
+                d = page_hit.get(did, (score, d))[1]
+                norms.append(self._hit(d, score, snip, terms, _first(d, "page_label", "")))
         return SearchResult(q, len(order), res.count or 0, [grouped[i] for i in page_ids], norms,
                             int((time.monotonic() - t0) * 1000), ext_counts=ext_counts,
                             project_counts=project_counts)

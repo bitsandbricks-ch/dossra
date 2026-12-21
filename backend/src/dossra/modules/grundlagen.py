@@ -4,7 +4,10 @@ Every entry is a row of the norm register (core.models.Norm) with a pack. This m
 the Grundlagen view:
 
 - which pack an entry falls into when nobody chose one (by its number),
-- paid standards (SIA, SN, EN, ISO, DIN) stay register-only: they never get a full-text link or file,
+- full text: an entry can keep its text in the index ("Volltext im Index"), loaded from its public link or the
+  office's own file (job ``grundlagen.load_text``); switching it off deletes the text and keeps the link,
+- paid standards (SIA, SN, EN, ISO, DIN): full text only from the office's own copy, and only while the office
+  setting allows it (Mike 2026-12-21: allowed); switched off, they are register-only again,
 - "Zitiert in": how many of *your* files mention the entry's number (search index, NAS permissions applied),
 - the short note under the title: an open alert, or a contract deadline coming up,
 - deadline alerts for contracts (daily job ``grundlagen.check_deadlines``).
@@ -13,18 +16,23 @@ the Grundlagen view:
 from __future__ import annotations
 
 import html
+import logging
 import re
 import threading
 import time
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from pathlib import PurePosixPath
+from urllib.parse import urlparse
 
-from sqlalchemy import select
+import httpx
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..core import jobs
 from ..core.db import session_scope
-from ..core.jobs import JobContext
-from ..core.models import NORM_PACKS, Norm
+from ..core.jobs import JobContext, PermanentJobError
+from ..core.models import NORM_PACKS, AppSetting, Document, DocumentPage, Norm, NormPage
+from ..extract import ExtractError, extract
 from ..search.index import get_index
 from ..search.service import Searcher
 from . import norms as nm
@@ -39,10 +47,14 @@ PACK_LABELS = {
 }
 assert set(PACK_LABELS) == set(NORM_PACKS)
 
-# Standards you pay for. Dossra keeps only the register entry for them: never their text, never a link that would
-# stand in for it (SIA licence, docs/norms.md). The publisher's viewer link (viewer_url) is fine.
+# Standards you pay for (SIA, SN, EN, ISO, DIN, VSS). Their full text may only come from the office's own copy, and
+# only while the office setting "paid_full_text" is on (docs/grundlagen.md). The publisher's viewer link is fine.
 PAID_PREFIXES = ("SIA", "SN", "EN", "ISO", "DIN", "VSS")
 PAID_PUBLISHERS = {"SIA", "SNV", "SN", "ISO", "DIN", "CEN", "VSS"}
+
+SETTINGS_KEY = "grundlagen"
+# Mike 2026-12-21: "if nothing is specified assume that it is allowed (for everything) sia as well".
+DEFAULT_SETTINGS = {"paid_full_text": True}
 
 # How long before a contract deadline the reminder comes, and how far ahead the list shows it.
 REMIND_DAYS = 30
@@ -67,18 +79,184 @@ def default_pack(code: str, publisher: str | None = None) -> str:
 
 
 def text_mode(n: Norm) -> str:
-    """'volltext' when the full text can be opened (public link or office file), else 'register'."""
-    if is_paid(n.code, n.publisher):
-        return "register"
+    """'index' when the full text is in Dossra's index, 'volltext' when it can be opened (public link or office
+    file), else 'register'."""
+    if n.text_indexed and n.text_status == "geladen":
+        return "index"
     return "volltext" if (n.full_text_url or n.file_path) else "register"
 
 
-def check_full_text(code: str, publisher: str | None, full_text_url: str | None, file_path: str | None) -> str | None:
-    """The error text when a paid standard is given a full text, else None."""
-    if (full_text_url or file_path) and is_paid(code, publisher):
-        return (f"{code} ist eine bezahlte Norm: Dossra führt sie nur als Register (Nummer, Ausgabe, Status). "
-                "Kein Volltext-Link und keine Datei.")
+def get_settings(s: Session) -> dict:
+    row = s.get(AppSetting, SETTINGS_KEY)
+    return {k: bool((row.value if row else {}).get(k, v)) for k, v in DEFAULT_SETTINGS.items()}
+
+
+def save_settings(s: Session, *, paid_full_text: bool, actor_id=None) -> dict:
+    """Switching paid full text off takes the text of every paid standard out of the index (links stay)."""
+    row = s.get(AppSetting, SETTINGS_KEY)
+    if row is None:
+        row = AppSetting(key=SETTINGS_KEY, value={})
+        s.add(row)
+    row.value = {**(row.value or {}), "paid_full_text": bool(paid_full_text)}
+    row.updated_by = actor_id
+    s.flush()
+    if not paid_full_text:
+        for n in s.scalars(select(Norm).where(Norm.text_indexed.is_(True))):
+            if is_paid(n.code, n.publisher):
+                drop_text(s, n)
+        jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
+    return get_settings(s)
+
+
+def check_full_text(code: str, publisher: str | None, full_text_url: str | None, file_path: str | None,
+                    text_indexed: bool = False, paid_allowed: bool = True) -> str | None:
+    """The error text when an entry's full text is not allowed, else None."""
+    if not is_paid(code, publisher):
+        return None
+    if not paid_allowed and (full_text_url or file_path or text_indexed):
+        return (f"{code} ist eine bezahlte Norm und das Büro führt bezahlte Normen nur als Register (Nummer, "
+                "Ausgabe, Status). Kein Volltext-Link, keine Datei.")
+    if text_indexed and not file_path:
+        return (f"{code} ist eine bezahlte Norm: den Volltext liest Dossra nur aus der eigenen Kopie des Büros. "
+                "Bitte «Datei im Büroarchiv» angeben.")
     return None
+
+
+def default_licence_note(n: Norm, today: date | None = None) -> str:
+    """What the office can say about the text's source and terms, for an entry switched to full text."""
+    day = (today or date.today()).strftime("%d.%m.%Y")
+    if n.file_path:
+        if is_paid(n.code, n.publisher):
+            return (f"Eigene Kopie des Büros ({n.file_path}), Lizenz des Büros. Text bleibt im Büro. "
+                    f"Volltext eingeschaltet am {day}.")
+        return f"Datei im Büroarchiv ({n.file_path}). Volltext eingeschaltet am {day}."
+    host = (urlparse(n.full_text_url or "").hostname or "").removeprefix("www.")
+    if (n.publisher or "").upper() == "VKF":
+        return ("© VKF. Frei lesbar auf bsvonline.ch, von der IOTH verbindlich erklärt. Keine Lizenz zur "
+                f"Weiterverwendung angegeben (geprüft 21.12.2026). Volltext eingeschaltet am {day}; bei Einwand der "
+                "VKF auf «nur Link» zurückstellen.")
+    return f"Öffentlich zugänglich auf {host}. Quelle: {n.full_text_url}. Volltext eingeschaltet am {day}."
+
+
+# --- full text ------------------------------------------------------------------------------------------------------
+
+log = logging.getLogger("dossra.grundlagen")
+USER_AGENT = "Dossra/0.1 (Grundlagen)"
+MAX_DOWNLOAD = 80_000_000
+
+
+class LoadError(Exception):
+    """The text cannot be loaded. German, shown next to the entry."""
+
+
+def _download(url: str, client: httpx.Client | None = None) -> tuple[bytes, str]:
+    own = client is None
+    client = client or httpx.Client(timeout=60, follow_redirects=True, headers={"User-Agent": USER_AGENT})
+    try:
+        r = client.get(url)
+    except httpx.HTTPError as exc:
+        raise LoadError(f"Link nicht erreichbar ({type(exc).__name__})") from exc
+    finally:
+        if own:
+            client.close()
+    if r.status_code != 200:
+        raise LoadError(f"Link antwortet mit HTTP {r.status_code}")
+    if len(r.content) > MAX_DOWNLOAD:
+        raise LoadError("Datei hinter dem Link ist zu gross")
+    ctype = r.headers.get("content-type", "").split(";")[0].strip().lower()
+    path = urlparse(url).path.lower()
+    if ctype == "application/pdf" or r.content[:5] == b"%PDF-" or path.endswith(".pdf"):
+        return r.content, "pdf"
+    if "html" in ctype or path.endswith((".html", ".htm")):
+        return r.content, "html"
+    ext = PurePosixPath(path).suffix.lstrip(".")
+    return r.content, ext or "txt"
+
+
+def _pages_from_file(s: Session, n: Norm) -> list[tuple[str, str]]:
+    doc = s.scalars(select(Document).where(Document.rel_path == n.file_path)).first()
+    if doc is None:
+        raise LoadError("Die Datei ist noch nicht im Index. Sie wird beim nächsten Abgleich gelesen.")
+    pages = s.scalars(select(DocumentPage).where(DocumentPage.document_id == doc.id).order_by(DocumentPage.page_no))
+    return [(p.label, p.text) for p in pages]
+
+
+def _pages_from_url(url: str, client: httpx.Client | None) -> list[tuple[str, str]]:
+    data, ext = _download(url, client)
+    try:
+        out = extract(data, ext, path=url)
+    except ExtractError as exc:
+        raise LoadError(str(exc)) from exc
+    return [(p.label, p.text) for p in out.pages]
+
+
+def load_text(s: Session, n: Norm, client: httpx.Client | None = None) -> int:
+    """Read the entry's full text into norm_page: from the office's own file first, else from its public link.
+    Returns the number of pages. Raises LoadError; the caller stores it on the entry."""
+    err = check_full_text(n.code, n.publisher, n.full_text_url, n.file_path, True, get_settings(s)["paid_full_text"])
+    if err:
+        raise LoadError(err)
+    if n.file_path:
+        pages = _pages_from_file(s, n)
+    elif n.full_text_url:
+        pages = _pages_from_url(n.full_text_url, client)
+    else:
+        raise LoadError("Kein Volltext-Link und keine Datei im Büroarchiv.")
+    pages = [(label, text) for label, text in pages if text.strip()]
+    if not pages:
+        raise LoadError("Kein Text gefunden (leere oder gescannte Datei ohne Texterkennung).")
+    s.execute(delete(NormPage).where(NormPage.norm_id == n.id))
+    for i, (label, text_) in enumerate(pages, start=1):
+        s.add(NormPage(norm_id=n.id, page_no=i, label=label[:100] or f"S. {i}", text=text_))
+    n.text_status, n.text_error, n.text_pages = "geladen", None, len(pages)
+    n.text_loaded_at = datetime.now(UTC)
+    s.flush()
+    return len(pages)
+
+
+def drop_text(s: Session, n: Norm) -> None:
+    """Back to link-only: the stored text goes, the link and the licence note stay."""
+    s.execute(delete(NormPage).where(NormPage.norm_id == n.id))
+    n.text_indexed = False
+    n.text_status, n.text_error, n.text_pages, n.text_loaded_at = None, None, 0, None
+    s.flush()
+
+
+def request_text(s: Session, n: Norm) -> None:
+    """Mark the entry as waiting and queue the loader."""
+    if not n.licence_note:
+        n.licence_note = default_licence_note(n)
+    n.text_status, n.text_error = "wartet", None
+    s.flush()
+    jobs.enqueue(s, kind="grundlagen.load_text", payload={"norm_id": str(n.id)}, dedupe_key=str(n.id))
+
+
+@jobs.handler("grundlagen.load_text")
+def load_text_job(ctx: JobContext) -> dict:
+    """One entry (payload norm_id), or every entry switched to full text whose text is not loaded yet."""
+    loaded, failed = 0, 0
+    with session_scope() as s:
+        if ctx.payload.get("norm_id"):
+            n = s.get(Norm, ctx.payload["norm_id"])
+            if n is None:
+                raise PermanentJobError("Eintrag gibt es nicht mehr.")
+            todo = [n] if n.text_indexed else []
+        else:
+            todo = list(s.scalars(select(Norm).where(Norm.text_indexed.is_(True),
+                                                     Norm.text_status.is_distinct_from("geladen"))))
+        with httpx.Client(timeout=60, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
+            for n in todo:
+                try:
+                    pages = load_text(s, n, client)
+                    log.info("%s %s: %d Seiten Volltext geladen", n.code, n.edition, pages)
+                    loaded += 1
+                except LoadError as exc:
+                    n.text_status, n.text_error = "fehler", str(exc)[:500]
+                    log.warning("%s %s: %s", n.code, n.edition, exc)
+                    failed += 1
+        if todo:
+            jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
+    return {"loaded": loaded, "failed": failed}
 
 
 # --- "Zitiert in" ---------------------------------------------------------------------------------------------------

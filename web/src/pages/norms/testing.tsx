@@ -92,5 +92,12 @@ export const SAMPLE_NORM = {
   full_text_url: null,
   file_path: null,
   deadline: null,
+  paid: true,
+  text_indexed: false,
+  licence_note: null,
+  text_status: null,
+  text_error: null,
+  text_pages: 0,
+  text_loaded_at: null,
   projects: 2,
 };

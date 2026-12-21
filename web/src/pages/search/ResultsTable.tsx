@@ -200,9 +200,11 @@ export function NormRow({ norm, rowProps }: { norm: NormCard; rowProps?: HTMLAtt
       <td>
         <div className="doc-name">
           <span className="norm-code">{norm.code}</span> {titleAfterCode(norm.code, norm.title)}
-          <span className="tag" style={{ marginLeft: 6 }}>Nur Verweis</span>
+          <span className="tag" style={{ marginLeft: 6 }}>{norm.snippet ? `Volltext${norm.page ? `, ${norm.page}` : ''}` : 'Nur Verweis'}</span>
         </div>
-        {norm.office_note && <div className="snippet">{norm.office_note}</div>}
+        {norm.snippet
+          ? <div className="snippet"><Parts parts={trimToHit(snippetParts(norm.snippet))} /></div>
+          : norm.office_note && <div className="snippet">{norm.office_note}</div>}
         {!norm.verified && (
           <div style={{ marginTop: 3, fontSize: 12, color: '#8a5700' }}>Ausgabe ungeprüft: noch nicht mit dem Katalog des Herausgebers verglichen.</div>
         )}

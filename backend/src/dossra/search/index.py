@@ -1,7 +1,8 @@
 """The search index: Tantivy (MIT), embedded in the server process, stored in DOSSRA_DATA_DIR/index.
 
 One index document per page (PDF page, slide, sheet), so a hit can name its page. Norm register entries are indexed
-too (kind "norm"), from register fields and office notes only. Every document carries the groups that may see it;
+too (kind "norm"): from register fields and office notes, plus one entry per page of the full text when "Volltext im
+Index" is on for the entry (modules/grundlagen.py). Every document carries the groups that may see it;
 every search filters on the searcher's groups (core/access.py), so a file the NAS hides is never returned.
 
 One writer per process (Tantivy locks the index): the server runs the workers in-process, so that is the server.
