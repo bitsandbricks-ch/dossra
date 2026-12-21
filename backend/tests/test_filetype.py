@@ -61,3 +61,33 @@ def test_a_dwg_stays_name_only_without_a_note():
 
 def test_an_empty_file_is_left_to_extract():
     assert resolve("txt", b"", SUPPORTED) == ("txt", None)
+
+
+# The start of a demo plan (ASCII DXF). libmagic calls it image/vnd.dxf, which once made every plan "Binärdatei".
+DXF = (b"  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1024\n  0\nENDSEC\n  0\nSECTION\n  2\nENTITIES\n"
+       b"  0\nTEXT\n  8\n0\n 10\n0.0\n 20\n0.0\n 40\n2.5\n  1\nGrundriss EG 1:100\n  0\nENDSEC\n  0\nEOF\n")
+IFC = (b"ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('ViewDefinition [CoordinationView]'),'2;1');\nENDSEC;\nDATA;\n"
+       b"#1=IFCWALL('2O2Fr$t4X7Zf8NOew3FLOH',$,'Aussenwand',$,$,$,$,$);\nENDSEC;\nEND-ISO-10303-21;\n")
+
+
+@pytest.mark.parametrize("libmagic", [True, False])
+def test_text_cad_exports_are_text(monkeypatch, libmagic):
+    if not libmagic:
+        monkeypatch.setattr(filetype, "_magic", None)
+    elif filetype._magic is None:
+        pytest.skip("libmagic is not installed")
+    assert detect(DXF) == "text"
+    assert detect(IFC) == "text"
+    assert resolve("dxf", DXF, SUPPORTED) == ("dxf", None)
+    assert resolve("ifc", IFC, SUPPORTED) == ("ifc", None)
+    assert resolve("dwg", DWG, SUPPORTED) == (None, None)  # a real binary plan stays name-only
+
+
+def test_a_demo_dxf_plan_is_read(tmp_path):
+    """End to end through extract(): the DXF's text is found, with no "Binärdatei" note."""
+    from dossra.extract import extract
+
+    as_ext, note = resolve("dxf", DXF, SUPPORTED)
+    assert note is None
+    ex = extract(DXF, as_ext, path="09_Plaene/Grundriss.dxf")
+    assert "Grundriss EG 1:100" in " ".join(p.text for p in ex.pages)
