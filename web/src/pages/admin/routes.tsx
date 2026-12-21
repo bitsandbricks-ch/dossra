@@ -12,6 +12,7 @@ import { AdminHome } from './AdminHome';
 import { DuplicatesPage } from './DuplicatesPage';
 import { ExclusionsPage } from './ExclusionsPage';
 import { FeaturesPage } from './FeaturesPage';
+import { JobPage } from './JobPage';
 import { SourceDetailPage } from './SourceDetailPage';
 import { NewSourcePage, SourcesPage } from './SourcesPage';
 import { TasksPage } from './TasksPage';
@@ -31,6 +32,7 @@ export default function AdminRoutes() {
         <Route path="doppelte" element={features.areas.duplicates ? <DuplicatesPage /> : <AreaOffPage area="duplicates" />} />
         <Route path="personen" element={<UsersPage />} />
         <Route path="aufgaben" element={<TasksPage />} />
+        <Route path="aufgaben/:id" element={<JobPage />} />
         {/* Old addresses from before the Aufgaben page. */}
         <Route path="auftraege" element={<Navigate to="/admin/aufgaben" replace />} />
         <Route path="zeitplaene" element={<Navigate to="/admin/aufgaben?ansicht=zeitplan" replace />} />

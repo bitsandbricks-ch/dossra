@@ -2,7 +2,7 @@
  * Routes. The shell (rail, top bar, status bar) stays while pages change inside it.
  *
  * Each area owns its own folder and its own routes file, so pages can be built without touching
- * this file: pages/projects/routes.tsx, pages/norms/routes.tsx, pages/alerts/routes.tsx,
+ * this file: pages/projects/routes.tsx, pages/norms/routes.tsx (and /grundlagen), pages/alerts/routes.tsx,
  * pages/admin/routes.tsx, pages/saved/routes.tsx, pages/home/routes.tsx (privat mode). See docs/web.md.
  */
 import { BnbProvider } from '@bitsandbricks/ui';
@@ -16,6 +16,7 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import AdminRoutes from './pages/admin/routes';
 import AlertsRoutes from './pages/alerts/routes';
+import { GrundlagenPage } from './pages/norms/GrundlagenPage';
 import NormsRoutes from './pages/norms/routes';
 import ProjectsRoutes from './pages/projects/routes';
 import SavedRoutes from './pages/saved/routes';
@@ -59,6 +60,7 @@ function AppRoutes() {
           <>
             <Route path="/" element={<SearchPage />} />
             <Route path="/projekte/*" element={area('projects', <ProjectsRoutes />)} />
+            <Route path="/grundlagen" element={area('norms', <GrundlagenPage />)} />
             <Route path="/normen/*" element={area('norms', <NormsRoutes />)} />
             <Route path="/meldungen/*" element={area('norms', <AlertsRoutes />)} />
             <Route path="/suche" element={<Navigate to="/" replace />} />

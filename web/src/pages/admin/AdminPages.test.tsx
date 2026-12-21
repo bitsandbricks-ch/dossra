@@ -155,6 +155,64 @@ describe('Aufgaben', () => {
     expect(within(line as HTMLElement).getByText('OK')).toBeInTheDocument();
   });
 
+  it('opens the job from the side panel as a full page', async () => {
+    mockServer({
+      'GET /api/admin/jobs': { jobs: [JOB], counts: { running: 1, waiting: 0, retry: 0, dead: 0 } },
+      'GET /api/admin/jobs/j1': DETAIL,
+      'GET /api/admin/schedules': [SCHEDULE],
+    });
+    const user = userEvent.setup();
+    show('/admin/aufgaben?auftrag=j1');
+    const panel = await screen.findByRole('complementary', { name: 'Auftrag' });
+    await user.click(await within(panel).findByRole('link', { name: /Ganze Seite/ }));
+    expect(await screen.findByRole('heading', { name: 'Quelle abgleichen' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Auftrag' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← Aufgaben' })).toHaveAttribute('href', '/admin/aufgaben?auftrag=j1');
+    expect(screen.getByRole('link', { name: 'Datenquelle öffnen' })).toHaveAttribute('href', '/admin/quellen/s1');
+  });
+
+  it('shows one job on its own page: facts, counts per filter, attempt column and log search', async () => {
+    mockServer({ 'GET /api/admin/jobs/j1': { ...DETAIL, merged: 2, warnings: 1 } });
+    const user = userEvent.setup();
+    show('/admin/aufgaben/j1');
+    expect(await screen.findByRole('heading', { name: 'Quelle abgleichen' })).toBeInTheDocument();
+    expect(screen.getByText(/Dateien vergleichen · 480 von 1'200/)).toBeInTheDocument();
+    expect(screen.getByText('2 weitere Anfragen')).toBeInTheDocument();
+    expect(screen.getByText('1 Hinweis · 1 Fehler')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Alles 4' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hinweise 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fehler 1' })).toBeInTheDocument();
+    expect(screen.getByText('4 Zeilen')).toBeInTheDocument();
+    expect(screen.getAllByTitle('Versuch 1')).toHaveLength(4);
+    await user.type(screen.getByRole('searchbox', { name: 'Im Protokoll suchen' }), 'plan.pdf');
+    expect(screen.getByText('Indexiert: Projekte/2401/plan.pdf · 12 Seiten')).toBeInTheDocument();
+    expect(screen.queryByText('Kein Zugriff: Projekte/HR')).not.toBeInTheDocument();
+    await user.clear(screen.getByRole('searchbox', { name: 'Im Protokoll suchen' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Im Protokoll suchen' }), 'gibtsnicht');
+    expect(screen.getByText('Keine Zeile passt zur Suche.')).toBeInTheDocument();
+  });
+
+  it('shows why a failed job failed and offers a retry on its page', async () => {
+    mockServer({
+      'GET /api/admin/jobs/j1': { ...DETAIL, status: 'dead', state: 'dead', finished: '2026-12-21T13:55:00Z', error: 'Anmeldung am NAS abgelehnt.' },
+      'POST /api/admin/jobs/j1/retry': { ok: true },
+    });
+    const user = userEvent.setup();
+    show('/admin/aufgaben/j1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Anmeldung am NAS abgelehnt.');
+    expect(screen.getByText('Beendet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Abbrechen' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/retry'))).toBe(true));
+  });
+
+  it('says so when the job does not exist', async () => {
+    mockServer({});
+    show('/admin/aufgaben/fehlt');
+    expect(await screen.findByText(/nicht gemockt/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← Aufgaben' })).toBeInTheDocument();
+  });
+
   it('edits a schedule as weekdays and a time in Swiss time', async () => {
     mockServer({
       'GET /api/admin/schedules': [SCHEDULE],

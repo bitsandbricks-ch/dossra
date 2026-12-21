@@ -19,7 +19,7 @@ from .core.jobs import Worker
 from .core.scheduler import Scheduler
 
 # Job handlers register themselves on import.
-from .modules import housekeeping, indexing, norms  # noqa: F401  isort: skip
+from .modules import grundlagen, housekeeping, indexing, norms  # noqa: F401  isort: skip
 
 log = logging.getLogger("dossra")
 
@@ -78,11 +78,13 @@ def create_app() -> FastAPI:
         search,
         standort,
     )
+    from .api import grundlagen as grundlagen_api
     from .api import norms as norms_api
 
     app = FastAPI(title="Dossra", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
-    for r in (auth.router, search.router, projects.router, norms_api.router, admin.router, admin_jobs.router,
-              admin_duplicates.router, admin_exclusions.router, admin_overview.router, features.router, standort.router,
+    for r in (auth.router, search.router, projects.router, norms_api.router, grundlagen_api.router, admin.router,
+              admin_jobs.router, admin_duplicates.router, admin_exclusions.router, admin_overview.router, features.router,
+              standort.router,
               saved_searches.router, files.router, licence.router, home.router):
         app.include_router(r)
 

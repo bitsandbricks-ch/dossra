@@ -1,5 +1,5 @@
 {
- "_note": "Register entries only: number, edition, title, topics and search words. No norm text. Editions are from general knowledge and marked unverified: check each against the publisher's catalogue before relying on it.",
+ "_note": "Register entries only: number, edition, title, topics and search words. No norm text. Editions are from general knowledge and marked unverified: check each against the publisher's catalogue before relying on it. Laws (Fedlex, EUR-Lex) carry a link to their free full text; paid standards (SIA, SN, EN, ISO, DIN) never do.",
  "norms": [
   {
    "code": "SIA 102",
@@ -341,6 +341,132 @@
    ],
    "viewer_url": "https://www.endk.ch",
    "verified": false
+  },
+  {
+   "code": "SR 235.1",
+   "edition": "01.09.2023",
+   "title": "Bundesgesetz über den Datenschutz (DSG)",
+   "publisher": "Fedlex",
+   "pack": "recht_ch",
+   "topics": [
+    "Datenschutz"
+   ],
+   "keywords": [
+    "DSG",
+    "Personendaten"
+   ],
+   "verified": false,
+   "full_text_url": "https://www.fedlex.admin.ch/eli/cc/2022/491/de"
+  },
+  {
+   "code": "SR 220",
+   "edition": "1911",
+   "title": "Obligationenrecht (OR)",
+   "publisher": "Fedlex",
+   "pack": "recht_ch",
+   "topics": [
+    "Vertragsrecht"
+   ],
+   "keywords": [
+    "OR",
+    "Werkvertrag",
+    "Auftrag"
+   ],
+   "verified": false,
+   "full_text_url": "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de"
+  },
+  {
+   "code": "SR 700",
+   "edition": "1979",
+   "title": "Bundesgesetz über die Raumplanung (RPG)",
+   "publisher": "Fedlex",
+   "pack": "recht_ch",
+   "topics": [
+    "Raumplanung"
+   ],
+   "keywords": [
+    "RPG",
+    "Bauzone"
+   ],
+   "verified": false,
+   "full_text_url": "https://www.fedlex.admin.ch/eli/cc/1979/1573_1573_1573/de"
+  },
+  {
+   "code": "SR 151.3",
+   "edition": "2002",
+   "title": "Behindertengleichstellungsgesetz (BehiG)",
+   "publisher": "Fedlex",
+   "pack": "recht_ch",
+   "topics": [
+    "Hindernisfreiheit"
+   ],
+   "keywords": [
+    "BehiG"
+   ],
+   "verified": false,
+   "full_text_url": "https://www.fedlex.admin.ch/eli/cc/2003/667/de"
+  },
+  {
+   "code": "SN EN 1995-1-1",
+   "edition": "2004+A2",
+   "title": "Eurocode 5: Bemessung und Konstruktion von Holzbauten",
+   "publisher": "SNV",
+   "pack": "technik",
+   "topics": [
+    "Tragwerk",
+    "Holzbau"
+   ],
+   "keywords": [
+    "Eurocode 5"
+   ],
+   "verified": false
+  },
+  {
+   "code": "ISO 19650-2",
+   "edition": "2018",
+   "title": "BIM: Informationsmanagement in der Lieferphase",
+   "publisher": "ISO",
+   "pack": "technik",
+   "topics": [
+    "BIM"
+   ],
+   "keywords": [
+    "BIM",
+    "Informationsmanagement"
+   ],
+   "verified": false
+  },
+  {
+   "code": "EU 2016/679",
+   "edition": "2016",
+   "title": "Datenschutz-Grundverordnung (DSGVO)",
+   "publisher": "EU",
+   "pack": "eu_recht",
+   "topics": [
+    "Datenschutz"
+   ],
+   "keywords": [
+    "DSGVO",
+    "GDPR"
+   ],
+   "verified": false,
+   "full_text_url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+  },
+  {
+   "code": "EU 305/2011",
+   "edition": "2011",
+   "title": "Bauproduktenverordnung (BauPVO)",
+   "publisher": "EU",
+   "pack": "eu_recht",
+   "topics": [
+    "Bauprodukte"
+   ],
+   "keywords": [
+    "BauPVO",
+    "CE"
+   ],
+   "verified": false,
+   "full_text_url": "https://eur-lex.europa.eu/eli/reg/2011/305/oj"
   }
  ],
  "watches": [

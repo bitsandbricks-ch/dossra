@@ -16,7 +16,7 @@ import hashlib
 import io
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import httpx
 from sqlalchemy import select
@@ -27,7 +27,7 @@ from ..core import jobs
 from ..core.config import get_settings
 from ..core.db import session_scope
 from ..core.jobs import JobContext
-from ..core.models import Alert, Norm, Project, ProjectNorm, Watch
+from ..core.models import NORM_PACKS, Alert, Norm, Project, ProjectNorm, Watch
 
 USER_AGENT = "Dossra/0.1 (norm watch)"
 
@@ -36,8 +36,8 @@ def add_alert(s: Session, *, kind: str, title: str, body: str | None, dedupe_key
               watch_id=None) -> bool:
     res = s.execute(insert(Alert).values(id=uuid.uuid4(), kind=kind, title=title[:500], body=body, norm_id=norm_id,
                                          project_id=project_id, watch_id=watch_id, dedupe_key=dedupe_key[:300])
-                    .on_conflict_do_nothing(index_elements=["dedupe_key"]))
-    return bool(res.rowcount)
+                    .on_conflict_do_nothing(index_elements=["dedupe_key"]).returning(Alert.id))
+    return res.first() is not None  # rowcount is not reliable for ON CONFLICT DO NOTHING
 
 
 def replacement_alerts(s: Session) -> int:
@@ -70,7 +70,8 @@ def replace_edition(s: Session, old: Norm, *, edition: str, valid_from=None, tit
     """A new edition appears: register it, mark the old one replaced and raise alerts for projects at once."""
     new = Norm(code=old.code, edition=edition, title=title or old.title, publisher=old.publisher, status="gültig",
                valid_from=valid_from, topics=list(old.topics), keywords=list(old.keywords), sections=[],
-               viewer_url=old.viewer_url, office_note=None, verified=False)
+               viewer_url=old.viewer_url, office_note=None, verified=False, pack=old.pack,
+               full_text_url=old.full_text_url, file_path=old.file_path)
     s.add(new)
     s.flush()
     old.status, old.replaced_by_id = "ersetzt", new.id
@@ -120,15 +121,27 @@ def check_watches(ctx: JobContext) -> dict:
 # --- import ---------------------------------------------------------------------------------------------------------
 
 def upsert_norm(s: Session, row: dict) -> Norm:
+    from . import grundlagen as gl  # grundlagen imports this module
+
     n = s.scalar(select(Norm).where(Norm.code == row["code"], Norm.edition == row["edition"]))
     if n is None:
-        n = Norm(code=row["code"], edition=row["edition"], title=row.get("title") or row["code"])
+        n = Norm(code=row["code"], edition=row["edition"], title=row.get("title") or row["code"],
+                 pack=gl.default_pack(row["code"], row.get("publisher")))
         s.add(n)
     if row.get("status") == "ungeprüft":  # demo/import shorthand: valid as far as we know, not yet checked
         row = {**row, "status": "gültig", "verified": False}
     for k in ("title", "publisher", "status", "viewer_url", "office_note"):
         if row.get(k):
             setattr(n, k, row[k])
+    if row.get("pack") in NORM_PACKS:
+        n.pack = row["pack"]
+    # Paid standards (SIA, SN, ISO ...) stay register-only: a full-text link or file in the import is dropped.
+    if not gl.is_paid(n.code, n.publisher):
+        for k in ("full_text_url", "file_path"):
+            if row.get(k):
+                setattr(n, k, row[k])
+    if row.get("deadline"):
+        n.deadline = date.fromisoformat(str(row["deadline"]))
     for k in ("topics", "keywords"):
         v = row.get(k)
         if isinstance(v, str):
@@ -144,7 +157,8 @@ def upsert_norm(s: Session, row: dict) -> Norm:
 
 
 def import_csv(s: Session, data: str) -> int:
-    """Columns: code, edition, title, publisher, status, viewer_url, topics, keywords (lists separated by ;)."""
+    """Columns: code, edition, title, publisher, status, viewer_url, topics, keywords (lists separated by ;), and
+    optionally pack, full_text_url, file_path, deadline (YYYY-MM-DD)."""
     n = 0
     for row in csv.DictReader(io.StringIO(data)):
         row = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}

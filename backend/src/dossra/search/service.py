@@ -252,6 +252,25 @@ class Searcher:
             counts[e] = counts.get(e, 0) + 1
         return counts
 
+    def count_files(self, q: str, *, groups: list[str], hidden_projects: list[str] | None = None) -> int:
+        """How many files (not pages) this person can see match `q`. Cheaper than search(): no snippets, no ranking.
+        Used by Grundlagen for "Zitiert in" on every row."""
+        node = parse(q)
+        if node is None:
+            return 0
+        try:
+            text_query = self.builder.build(node)
+        except (QueryError, ValueError):
+            return 0
+        parts = [(tantivy.Occur.Must, text_query), (tantivy.Occur.Must, self.index.visibility_filter(groups)),
+                 (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "file"))]
+        if hidden_projects:
+            parts.append((tantivy.Occur.MustNot, tantivy.Query.term_set_query(
+                self.index.schema, "project", hidden_projects)))
+        searcher = self.index.searcher()
+        res = searcher.search(tantivy.Query.boolean_query(parts), MAX_PAGE_HITS)
+        return len({_first(searcher.doc(addr), "doc_id", "") for _score, addr in res.hits})
+
     def _hit(self, d: tantivy.Document, score: float, snip, terms: list[Term], label: str) -> Hit:
         content = _first(d, "content", "")
         snippet = ""
