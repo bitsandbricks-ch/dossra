@@ -17,11 +17,12 @@ from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
 from ..extract import SUPPORTED
-from ..modules import exclusions, features, site
+from ..modules import ai_settings, exclusions, features, site
 from ..modules import projects as proj
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
 from ..search.index import get_index
+from ..search.question import as_query, is_question, search_words
 from ..search.service import Searcher
 from .deps import DB, principal
 
@@ -45,7 +46,12 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
            sort: str = Query("relevanz", pattern="^(relevanz|neu)$"),
            ausschluss: str = Query("an", pattern="^(an|aus)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
-    """`ausschluss=aus` shows the files that search exclusion rules (System › Ausschlüsse) would hide."""
+    """`ausschluss=aus` shows the files that search exclusion rules (System › Ausschlüsse) would hide.
+    A question ("Welcher Abbrand gilt nach TEST 901?") is searched by its words: all of them, or if no file has them
+    all, any of them. The answer then has `question` true and the words in `question_words`."""
+    question = is_question(q)
+    asked = search_words(q) if question else []
+    text = as_query(asked) if asked else q
     numbers = None
     scope = None
     if projekt is not None:
@@ -58,7 +64,7 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
     rules = exclusions.rules(s) if ausschluss == "an" else []
 
     def run(off: int, lim: int):
-        return searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers,
+        return searcher.search(text, groups=list(p.nas_groups), project_numbers=numbers,
                                hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
                                year=jahr, offset=off, limit=lim, newest_first=sort == "neu",
                                exclude=rules, folder=ordner, subfolders=unterordner)
@@ -68,6 +74,9 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         return {d.id: d for d in s.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
 
     r = run(offset, limit)
+    if len(asked) > 1 and not r.total_documents and not r.norms:
+        text = as_query(asked, any_word=True)
+        r = run(offset, limit)
     docs = in_db([h.doc_id for h in r.hits])
     if any(uuid.UUID(h.doc_id) not in docs for h in r.hits):
         # Files in the index that are no longer in the database (deleted, or the database was reset while the
@@ -111,7 +120,8 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
                   "snippet": found[i].snippet if found[i].page else None} for i in norm_ids if i in by_id]
     return {"query": q, "documents": r.total_documents, "pages": r.total_pages, "took_ms": r.took_ms, "error": r.error,
             "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit, "ext_counts": r.ext_counts,
-            "projects": _project_cards(projects, r.project_counts), "hidden": r.hidden, "hidden_by": r.hidden_by}
+            "projects": _project_cards(projects, r.project_counts), "hidden": r.hidden, "hidden_by": r.hidden_by,
+            "question": question, "question_words": asked, "ai": ai_settings.available(s)}
 
 
 def _project_cards(projects: dict, counts: dict[str, int]) -> list[dict]:

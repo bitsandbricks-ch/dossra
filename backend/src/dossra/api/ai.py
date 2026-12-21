@@ -1,0 +1,54 @@
+"""KI-Antworten in search: ask one question (modules/ai_answers.py)."""
+
+from __future__ import annotations
+
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ..core.auth import Principal
+from ..modules import ai_answers, ai_settings, site
+from ..modules import projects as proj
+from ..search.index import get_index
+from ..search.service import Searcher
+from .deps import DB, principal
+
+router = APIRouter(prefix="/api/ai", tags=["ai"])
+
+
+class Question(BaseModel):
+    """The question and the search page's filters (same meaning as in GET /api/search)."""
+
+    q: str = Field(min_length=2, max_length=500)
+    projekt: uuid.UUID | None = None
+    typ: list[str] = []
+    quelle: list[uuid.UUID] = []
+    jahr: str | None = Field(None, max_length=9)
+    ordner: str | None = Field(None, max_length=2000)
+    unterordner: bool = True
+    normen: str | None = Field(None, pattern="^(aus|nur)$")
+
+
+@router.post("/answer")
+def ask(body: Question, s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    if not ai_settings.available(s):
+        raise HTTPException(409, "KI-Antworten sind ausgeschaltet.")
+    numbers = None
+    if body.projekt is not None:
+        project = proj.get_visible(s, p, body.projekt)
+        if project is None:
+            raise HTTPException(404, "Projekt nicht gefunden.")
+        numbers = [project.number.lower()]
+    if not ai_answers.count_question(p.id):
+        raise HTTPException(429, f"Höchstens {ai_answers.MAX_PER_HOUR} Fragen pro Stunde. Versuch es später nochmals.")
+    searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t), lambda f, v: site.resolve_field(s, p, f, v))
+    in_folder = bool(body.ordner and body.ordner.strip("/"))
+    try:
+        return ai_answers.answer(
+            s, p, searcher, body.q, with_files=body.normen != "nur", with_norms=body.normen != "aus" and not in_folder,
+            project_numbers=numbers, ext=body.typ or None, sources=[str(x) for x in body.quelle], year=body.jahr,
+            folder=body.ordner, subfolders=body.unterordner)
+    except ai_answers.AiError as exc:
+        raise HTTPException(502, str(exc)) from exc

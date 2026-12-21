@@ -14,6 +14,7 @@ const TABS: { to: string; label: string; end?: boolean; area?: AreaKey }[] = [
   // No `end`: /admin/funktionen/daten (data from federal and cantonal offices) keeps this tab highlighted.
   { to: '/admin/funktionen', label: 'Funktionen' },
   { to: '/admin/ausschluesse', label: 'Ausschlüsse' },
+  { to: '/admin/ki', label: 'KI-Antworten', area: 'questions' },
   { to: '/admin/doppelte', label: 'Doppelte Dateien', area: 'duplicates' },
   { to: '/admin/personen', label: 'Personen und Rechte' },
   { to: '/admin/aufgaben', label: 'Aufgaben' },

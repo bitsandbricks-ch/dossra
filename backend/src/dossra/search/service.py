@@ -14,6 +14,7 @@ import tantivy
 from ..modules import exclusions
 from .index import SearchIndex, clean, fold
 from .query import Builder, Node, QueryError, Term, parse, positive_terms
+from .question import any_of
 
 MAX_PAGE_HITS = 1000  # page hits considered per search; grouped into documents
 
@@ -60,6 +61,17 @@ class SearchResult:
     # Files that match but were hidden by search exclusion rules (System › Ausschlüsse), and the rules that hid them.
     hidden: int = 0
     hidden_by: list[str] = field(default_factory=list)
+
+
+@dataclass
+class PageHit:
+    """One page with some of the words, from Searcher.pages()."""
+
+    doc_id: str
+    page: int
+    words_found: int
+    score: float
+    projects: list[str]
 
 
 def word_keys(terms: list[Term]) -> list[str]:
@@ -166,6 +178,72 @@ class Searcher:
                 subs.append((tantivy.Occur.Should, tantivy.Query.term_query(self.index.schema, "content", tok)))
         return tantivy.Query.boolean_query(subs) if subs else None
 
+    def _filters(self, text_query: tantivy.Query, groups: list[str], project_numbers: list[str] | None,
+                 hidden_projects: list[str] | None, sources: list[str] | None, year: str | None, folder: str | None,
+                 subfolders: bool) -> list[tuple[tantivy.Occur, tantivy.Query]]:
+        """What every file hit must fulfil: the words, the person's NAS groups and projects, and the page's filters
+        (without the file type, see _ext_filter). Raises QueryError for a bad year."""
+        filters: list[tuple[tantivy.Occur, tantivy.Query]] = [
+            (tantivy.Occur.Must, text_query),
+            (tantivy.Occur.Must, self.index.visibility_filter(groups)),
+        ]
+        if project_numbers is not None:
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
+                self.index.schema, "project", project_numbers or ["__none__"])))
+        if hidden_projects:
+            filters.append((tantivy.Occur.MustNot, tantivy.Query.term_set_query(
+                self.index.schema, "project", hidden_projects)))
+        if sources:
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
+                self.index.schema, "source", [x.lower() for x in sources])))
+        if folder and folder.strip("/"):  # the source root needs no filter
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_query(
+                self.index.schema, "folders" if subfolders else "folder", clean(folder).strip("/"))))
+        if year:
+            filters.append((tantivy.Occur.Must, self.builder.year_range(year)))
+        return filters
+
+    def _ext_filter(self, ext: list[str] | None) -> tuple[tantivy.Occur, tantivy.Query] | None:
+        if not ext:
+            return None
+        return tantivy.Occur.Must, tantivy.Query.term_set_query(self.index.schema, "ext", [e.lower() for e in ext])
+
+    def pages(self, words: list[str], *, kind: str, groups: list[str], project_numbers: list[str] | None = None,
+              hidden_projects: list[str] | None = None, ext: list[str] | None = None, sources: list[str] | None = None,
+              year: str | None = None, folder: str | None = None, subfolders: bool = True,
+              exclude: list[dict] | None = None, limit: int = 60) -> list[PageHit]:
+        """Single pages that contain any of the words in their text, best first: pages with more of the words, then
+        the search engine's score. For AI answers (modules/ai_answers.py). Same filters as search(); for ``kind``
+        "norm" only the groups apply, as there."""
+        if not words:
+            return []
+        text_query = self.builder.build(any_of(words))
+        is_kind = (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", kind))
+        if kind == "norm":
+            parts = [(tantivy.Occur.Must, text_query), (tantivy.Occur.Must, self.index.visibility_filter(groups))]
+        else:
+            try:
+                parts = self._filters(text_query, groups, project_numbers, hidden_projects, sources, year, folder, subfolders)
+            except QueryError:
+                return []
+            if (ext_filter := self._ext_filter(ext)) is not None:
+                parts.append(ext_filter)
+            parts += [(tantivy.Occur.MustNot, exclusions.query(self.index, r))
+                      for r in exclusions.applying(self.index, exclude or [], words)]
+        searcher = self.index.searcher()
+        keys = word_keys([Term(w, phrase=" " in w) for w in words])
+        out = []
+        for score, addr in searcher.search(tantivy.Query.boolean_query([*parts, is_kind]), limit * 5).hits:
+            d = searcher.doc(addr)
+            counts = _counts(d, keys)
+            if int(_first(d, "page", 0) or 0) <= 0 or not any(counts["content"]):
+                continue  # found by name or folder only: nothing on the page to answer from
+            found = sum(1 for i in range(len(keys)) if any(counts[f][i] for f in counts))
+            out.append(PageHit(_first(d, "doc_id", ""), int(_first(d, "page", 0)), found, float(score),
+                               d.to_dict().get("project", [])))
+        out.sort(key=lambda h: (-h.words_found, -h.score))
+        return out[:limit]
+
     def search(self, q: str, *, groups: list[str], project_numbers: list[str] | None = None,
                hidden_projects: list[str] | None = None, ext: list[str] | None = None,
                sources: list[str] | None = None, year: str | None = None, offset: int = 0,
@@ -184,31 +262,13 @@ class Searcher:
             text_query = self.builder.build(node)
         except (QueryError, ValueError) as exc:
             return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
-        filters: list[tuple[tantivy.Occur, tantivy.Query]] = [
-            (tantivy.Occur.Must, text_query),
-            (tantivy.Occur.Must, self.index.visibility_filter(groups)),
-        ]
-        if project_numbers is not None:
-            filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
-                self.index.schema, "project", project_numbers or ["__none__"])))
-        if hidden_projects:
-            filters.append((tantivy.Occur.MustNot, tantivy.Query.term_set_query(
-                self.index.schema, "project", hidden_projects)))
-        ext_filter = (tantivy.Occur.Must, tantivy.Query.term_set_query(
-            self.index.schema, "ext", [e.lower() for e in ext])) if ext else None
-        if sources:
-            filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
-                self.index.schema, "source", [x.lower() for x in sources])))
-        if folder and folder.strip("/"):  # the source root needs no filter
-            field = "folders" if subfolders else "folder"
-            filters.append((tantivy.Occur.Must, tantivy.Query.term_query(
-                self.index.schema, field, clean(folder).strip("/"))))
+        try:
+            filters = self._filters(text_query, groups, project_numbers, hidden_projects, sources, year, folder, subfolders)
+        except QueryError as exc:
+            return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
+        if folder and folder.strip("/"):
             with_norms = False
-        if year:
-            try:
-                filters.append((tantivy.Occur.Must, self.builder.year_range(year)))
-            except QueryError as exc:
-                return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
+        ext_filter = self._ext_filter(ext)
         searcher = self.index.searcher()
         hl = self._highlight_query(node)
         snip = tantivy.SnippetGenerator.create(searcher, hl, self.index.schema, "content") if hl else None

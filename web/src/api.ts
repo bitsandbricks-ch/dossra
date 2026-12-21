@@ -177,6 +177,11 @@ export interface SearchResult {
   /** Matching files hidden by search exclusion rules (System › Ausschlüsse), and those rules' patterns. */
   hidden?: number;
   hidden_by?: string[];
+  /** The search is a question; the results are for these words from it. */
+  question?: boolean;
+  question_words?: string[];
+  /** The AI can be asked (System › KI-Antworten). */
+  ai?: boolean;
 }
 
 export interface ProjectHitCard {

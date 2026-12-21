@@ -13,7 +13,7 @@ Mock boards "Idee 12" (Funktionen und Inhalte ein- und ausschalten) and "Idee 19
 Presets: Architekturbüro (default), Ingenieurbüro, IT und Technik, Treuhand und Verwaltung, Immobilien, Handwerk und
 Holzbau, Privat / Heim-NAS, Nur Dateisuche, Eigene.
 
-Fragen, Notizen and the "Neu" feed are not built yet; their switches are stored and marked "später" so the pages can
+Fragen (KI) is built, see [ai-answers.md](ai-answers.md). Notizen and the "Neu" feed are not built yet; their switches are stored and marked "später" so the pages can
 ask for them when they arrive.
 
 ## Rules

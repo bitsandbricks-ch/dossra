@@ -165,7 +165,7 @@ export function SearchBar() {
             role="combobox" aria-expanded={showPanel} aria-controls={showPanel ? 'ta-list' : undefined}
             aria-autocomplete="list"
             aria-activedescendant={showPanel && choices[active] ? choiceId(choices[active]) : undefined}
-            placeholder={mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse oder Stichwort'}
+            placeholder={mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse, Stichwort oder Frage'}
             aria-label={mode === 'privat' ? 'Suche' : 'Suche im Büroarchiv'} autoComplete="off"
             spellCheck={false} autoFocus={onSearchPage && !q} />
           <SyntaxHelp />
