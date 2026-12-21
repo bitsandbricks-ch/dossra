@@ -203,3 +203,50 @@ def test_site_job_uses_projects_and_records_status(env, monkeypatch):  # noqa: F
     from test_geodata import _queued
 
     assert {"part": "ch.inventare"} in _queued("daten.fetch")
+
+
+# --- Naturgefahren und Baugrund ----------------------------------------------------------------------------------------
+
+BRUNNEN = sites.Place(str(uuid.UUID(int=2)), "2026-02", "Seeufer", 2688750.0, 1205464.0, "SZ")
+
+
+def test_gefahren_takes_the_highest_level_of_the_hazard_map_and_waits_between_calls():
+    calls: list[httpx.Request] = []
+    paused: list[float] = []
+    routes = {"gefahrenkarten_v1_3_0": recorded("geodienste_gefahrenkarten_brunnen.gml"),
+              "identify": json.dumps({"results": []}).encode()}
+    with httpx.Client(transport=transport(routes, calls)) as c:
+        hits = sites.check_gefahren(c, BRUNNEN, paused.append)
+    assert [h.title for h in hits] == ["Gefahrenkarte: geringe Gefährdung"]
+    assert hits[0].summary == "Wasser: geringe Gefährdung · Kanton SZ" and hits[0].data["stufe"] == "gering"
+    assert paused == [sites.GEODIENSTE_PAUSE]  # geodienste.ch fair use: 10 requests a minute
+    wms = calls[0].url.params
+    assert wms["REQUEST"] == "GetFeatureInfo" and wms["QUERY_LAYERS"] == "synoptisches_gefahrengebiet"
+    assert wms["BBOX"] == "2688700.0,1205414.0,2688800.0,1205514.0" and wms["I"] == "50"
+
+
+def test_gefahren_skips_cantons_whose_terms_restrict_use_but_still_reads_the_ground_class():
+    calls: list[httpx.Request] = []
+    uri = sites.Place("p", "2026-03", "Altdorf", 2658246.0, 1266700.0, "UR")
+    with httpx.Client(transport=transport({"identify": recorded("geoadmin_identify_baugrund.json")}, calls)) as c:
+        hits = sites.check_gefahren(c, uri, no_pause)
+    assert all("geodienste" not in str(r.url) for r in calls)
+    assert [h.title for h in hits] == ["Baugrundklasse A", "Baugrundklasse E"]
+    assert hits[0].summary == "Seismische Baugrundklasse · SIA261 2003" and hits[0].kind == "Erdbeben"
+
+
+def test_parse_gml_reads_layers_and_fields_and_rejects_garbage():
+    rows = sites.parse_gml(recorded("geodienste_gefahrenkarten_brunnen.gml"))
+    assert [layer for layer, _ in rows] == ["synoptisches_gefahrengebiet", "gefahrengebiet_wasser",
+                                             "gefahrengebiet_wasser"]
+    assert rows[0][1]["Beurteilung_vollständig"] == "vollstaendig"
+    with pytest.raises(FetchError):
+        sites.parse_gml(b"<html>Service Unavailable")
+
+
+def test_every_site_part_has_a_check_a_note_and_a_search_group():
+    from dossra.geodata import catalog
+
+    site_parts = {p.key for p in catalog.PARTS.values() if p.mode == "site"}
+    assert site_parts == set(sites.CHECKS) == set(sites.NOTES)
+    assert all(catalog.PARTS[k].own_search for k in site_parts)
