@@ -32,6 +32,8 @@ export interface AnswerSource {
   text: string;
   /** [start, end) in characters (code points, as Python counts them). */
   marks: [number, number][];
+  /** In a saved answer: a quoted place is no longer in the file. */
+  changed?: boolean;
 }
 
 export interface UnreadNorm {
@@ -82,6 +84,9 @@ export interface Answer {
   sent_talk: number;
   /** There were more matching pages than the AI got. */
   more: boolean;
+  /** The chat it was saved in (pages/chat); null when it was not saved. */
+  chat_id?: string | null;
+  answer_id?: string | null;
 }
 
 /** A follow-up question under the answer; without `answer` and `error` the AI is still writing. */
@@ -102,37 +107,24 @@ export interface AskInput {
   normen: 'aus' | 'nur' | null;
 }
 
-/** What a follow-up question brings along: the talk so far and the pages its answers cited. */
-interface Context {
-  verlauf?: { frage: string; antwort: string }[];
-  belege?: { id: string; ref: number }[];
-}
+/** `chat`: ask in this saved chat, with its talk so far. `statt`: put the answer in place of this one. */
+export const askAi = (body: AskInput & { chat?: string | null; statt?: string }) => post<Answer>('/api/ai/answer', body);
 
-export const askAi = (body: AskInput & Context) => post<Answer>('/api/ai/answer', body);
+export const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'Der Server ist nicht erreichbar.');
 
-const failed = (e: unknown) => (e instanceof ApiError ? e.message : 'Der Server ist nicht erreichbar.');
-
-/** The answer as plain text, for the next question. */
+/** The answer as plain text with its sources, to copy. */
 export function plainAnswer(x: Answer): string {
-  if (!x.found) return 'Nicht gefunden.';
-  const lines = x.summary.map((i) => i.text);
+  const cited = (i: AnswerItem) => `${i.text}${i.sources.length ? ` [${i.sources.join(', ')}]` : ''}`;
+  const lines = x.summary.map(cited);
   for (const s of x.sections) {
-    lines.push([s.title, s.columns.join(' | ')].filter(Boolean).join(': '), ...s.items.map((i) => `- ${i.text}`));
+    lines.push('', [s.title, s.columns.join(' | ')].filter(Boolean).join(': '), ...s.items.map((i) => `- ${cited(i)}`));
   }
-  return lines.join('\n').replaceAll('**', '').slice(0, 2000);
+  if (x.not_found.length) lines.push('', `Nicht gefunden: ${x.not_found.join(' ')}`);
+  lines.push('', 'Quellen:', ...x.sources.map((i) => `[${i.n}] ${i.label}`));
+  return lines.join('\n').replaceAll('**', '');
 }
 
-/** The last 5 questions with their answers, and the pages they cited, newest first (the limits of api/ai.py). */
-export function contextOf(answers: Answer[]): Context {
-  const last = answers.slice(-5);
-  const cited = new Map(last.slice().reverse().flatMap((x) => x.sources).map((x) => [`${x.id}/${x.ref}`, { id: x.id, ref: x.ref }]));
-  return {
-    verlauf: last.map((x) => ({ frage: x.question, antwort: plainAnswer(x) })),
-    belege: [...cited.values()].slice(0, 40),
-  };
-}
-
-/** Answers of this browser tab, so opening a source and coming back keeps the talk. Never stored on disk. */
+/** Answers of this browser tab, so opening a source and coming back keeps the talk. The server keeps the answers as a chat. */
 const memory = new Map<string, { at: number; answer: Answer; turns: Turn[] }>();
 const KEEP_MS = 30 * 60 * 1000;
 const listeners = new Set<() => void>();
@@ -191,7 +183,6 @@ export function useAnswer(input: AskInput, auto: boolean) {
   function askMore(question: string, at = turns.length) {
     const talk = memory.get(key);
     if (!talk || talk.turns.some((t, i) => i !== at && !t.answer && !t.error)) return;
-    const before = [talk.answer, ...talk.turns.slice(0, at).flatMap((t) => (t.answer ? [t.answer] : []))];
     const put = (turn: Turn) => {
       const now = memory.get(key);
       if (!now) return;
@@ -199,7 +190,7 @@ export function useAnswer(input: AskInput, auto: boolean) {
       changed();
     };
     put({ question, answer: null, error: null });
-    askAi({ ...(JSON.parse(search) as AskInput), q: question, ...contextOf(before) }).then(
+    askAi({ ...(JSON.parse(search) as AskInput), q: question, chat: talk.answer.chat_id }).then(
       (answer) => put({ question, answer, error: null }),
       (e) => put({ question, answer: null, error: failed(e) }),
     );

@@ -147,7 +147,7 @@ export function SwitchRow({ id, label, help, pill, on, disabled, onChange }: {
 
 /** "So sieht es dann aus": the rail as it will be, and what goes away. */
 function Preview({ features }: { features: Features }) {
-  const rail = sectionsFor(features).filter((s) => !s.hidden);
+  const rail = sectionsFor(features).filter((s) => !s.hidden && !s.ai);
   const hidden: string[] = [];
   if (!features.areas.projects) hidden.push(`Filter «${features.labels.project}»`);
   if (!features.areas.norms) hidden.push('Normen in der Suche');
