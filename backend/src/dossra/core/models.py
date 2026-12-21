@@ -513,6 +513,42 @@ class SavedSearch(Base):
     )
 
 
+# --- public data from federal and canton sources (Idee 17, geodata/) -------------------------------------------------
+
+
+class DataSetting(Base):
+    """On/off for one module or part of geodata/catalog.py, and the state of its last query. No row = the catalogue's
+    default."""
+
+    __tablename__ = "data_setting"
+    key: Mapped[str] = mapped_column(String(80), primary_key=True, comment="module key (ch, sz) or part key (ch.gwr)")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(300))
+    last_ok: Mapped[bool | None] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+class DataItem(Base):
+    """One entry fetched from a public source (a tender on simap.ch, ...), for the part's own result group in search.
+    Deleted when the part is switched off."""
+
+    __tablename__ = "data_item"
+    id: Mapped[uuid.UUID] = pk()
+    part_key: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    external_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[str] = mapped_column(String(1000), nullable=False)
+    summary: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str | None] = mapped_column(String(100), comment="e.g. Ausschreibung, Zuschlag")
+    published: Mapped[date | None] = mapped_column(Date)
+    place: Mapped[str | None] = mapped_column(String(200))
+    canton: Mapped[str | None] = mapped_column(String(2))
+    url: Mapped[str | None] = mapped_column(String(1000))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    fetched_at: Mapped[datetime] = created()
+    __table_args__ = (UniqueConstraint("part_key", "external_id", name="uq_data_item_part_external"),)
 # --- privat mode (docs/privat.md) -----------------------------------------------------------------------------------
 
 class TaxItem(Base):
