@@ -394,7 +394,7 @@ export const deleteExclusion = (id: string) => del<void>(`/api/admin/exclusions/
 
 // ── KI-Antworten (System › KI-Antworten) ────────────────────────────────────
 
-export type AiProvider = 'infomaniak' | 'proton';
+export type AiProvider = 'infomaniak' | 'proton' | 'openai' | 'anthropic';
 export type AiRead = 'files' | 'laws' | 'vkf';
 
 export interface AiState {
@@ -406,6 +406,8 @@ export interface AiState {
   /** The key itself never comes back from the server. */
   has_key: Record<AiProvider, boolean>;
   needs_product: Record<AiProvider, boolean>;
+  /** Models worth trying, best start first. */
+  suggested: Record<AiProvider, string[]>;
   reads: Record<AiRead, boolean>;
   /** False when the server may not reach the internet (DOSSRA_OUTBOUND_ENABLED). */
   outbound: boolean;

@@ -29,6 +29,7 @@ class AiIn(BaseModel):
 def _state(s: Session) -> dict:
     st = ai_settings.get(s)
     return {**st, "needs_product": {k: p.needs_product for k, p in ai_provider.PROVIDERS.items()},
+            "suggested": {k: list(p.suggested) for k, p in ai_provider.PROVIDERS.items()},
             # Why nobody can ask although it is switched on.
             "outbound": get_settings().outbound_enabled, "area_on": features.area_on(s, "questions")}
 
@@ -67,7 +68,7 @@ def test(s: Session = DB, _p: Principal = Depends(admin)) -> dict:
         names = []  # not every provider lists its models; the question below decides
     try:
         ai_provider.chat(provider, st["product_id"], key, st["models"][provider],
-                         [{"role": "user", "content": "Antworte nur mit dem Wort OK."}], max_tokens=500)
+                         [{"role": "user", "content": "Antworte nur mit dem Wort OK."}], max_tokens=2000)
     except ai_provider.AiError as exc:
         return {"ok": False, "detail": str(exc), "models": names}
     return {"ok": True, "detail": st["models"][provider], "models": names}

@@ -7,8 +7,10 @@ the office's files and Grundlagen, with document, page and edition for every sen
 
 1. Get access to a provider. Infomaniak (default): open "AI Services", note the product number, create an API token.
    Proton: create a key in Lumo under "API keys" (needs a plan that includes the API, and credits). Both bill by usage.
+   To compare: OpenAI (platform.openai.com) or Anthropic (platform.claude.com), see "Test providers".
 2. System > KI-Antworten: enter key and product number, "Speichern und prüfen", then switch KI-Antworten on.
-3. The server needs HTTPS to `api.infomaniak.com` or `lumo-api.proton.me`.
+3. The server needs HTTPS to `api.infomaniak.com`, `lumo-api.proton.me`, `api.openai.com` or
+   `api.anthropic.com`, whichever is chosen.
 
 Off by default. Also off when "Fragen (KI)" is off in System > Funktionen, or with `DOSSRA_OUTBOUND_ENABLED=false`.
 
@@ -16,6 +18,23 @@ Off by default. Also off when "Fragen (KI)" is off in System > Funktionen, or wi
 |---|---|---|
 | [Infomaniak](https://www.infomaniak.com/en/hosting/ai-services) | Switzerland | queries are not stored and not used for training |
 | [Proton Lumo API](https://proton.me/de/blog/lumo-code-api) | Switzerland and EU | not used for training; whether the API keeps logs is unclear |
+| [OpenAI](https://developers.openai.com/api/docs/guides/your-data) (test) | USA | not used for training; kept up to 30 days |
+| [Anthropic](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) (test) | USA | not used for training; deleted within 30 days |
+
+## Test providers
+
+ChatGPT and Claude are there to compare the Swiss models with. The page marks them "Zum Testen", because questions and
+pieces of office files then go to the USA. Every rule below stays the same for them, also the lock on paid standards.
+A ChatGPT or Claude subscription is not enough: the API has its own account and credit.
+
+Prices per million tokens on 2026-12-21. A question sends up to about 10,000 tokens and gets back 1,000 to 3,000,
+thinking included, so the balanced models cost roughly 3 to 5 US cents per question (an estimate, not measured).
+
+| Use | OpenAI | Anthropic | In / out |
+|---|---|---|---|
+| Start here, balanced | `gpt-6.2-sol` | `claude-sonnet-5-6` | $2 / $10 |
+| Best quality, to see what is possible | `gpt-6.3-astra` ($8 / $40) | `claude-opus-5-6` ($4 / $20) | |
+| Fast and cheap | `gpt-6-luna` | `claude-haiku-5-5` | $0.10 / $0.50 |
 
 ## When the AI is asked
 
@@ -84,7 +103,7 @@ result is a bad answer to that one question.
 | API | `api/ai.py` (`POST /api/ai/answer`), `api/admin_ai.py` (`/api/admin/ai`) |
 | Answer card, source panel | `web/src/pages/search/AnswerCard.tsx`, `SourcePanel.tsx`, `ai.ts` |
 | Settings page | `web/src/pages/admin/AiPage.tsx` |
-| Tests | `backend/tests/test_ai_answers.py`, `test_ai_api.py`, `AnswerCard.test.tsx`, `AiPage.test.tsx` |
+| Tests | `backend/tests/test_ai_answers.py`, `test_ai_api.py`, `test_ai_provider.py`, `AnswerCard.test.tsx`, `AiPage.test.tsx` |
 
 To add a provider that speaks the OpenAI chat format, add it to `PROVIDERS` in `ai_provider.py` and to `PROVIDERS` in
-`AiPage.tsx`. The tests use a fake service. The MCP server for other AI apps is issue #169.
+`AiPage.tsx`. Another format needs a branch in `chat()`, as for Anthropic. The tests use a fake service. The MCP server for other AI apps is issue #169.
