@@ -142,6 +142,10 @@ SCHWYZ = Module(
              "AV-Kartendienst gebührenfrei, Quelle «Amtliche Vermessung Schweiz». Eigentümer nur über die Abfrage des "
              "Kantons; Dossra speichert keine Eigentümer.", SZ_SERVICES, mode="link", own_search=True,
              link_label="In Grundstücke suchen", link_url="/grundstuecke?q={q}"),
+        Part("sz.importe", "Eigene Auszüge vom Kanton", "Exporte des Kantons beim Grundstück hochladen",
+             "Kanton Schwyz, eigene Dateien", DOWNLOAD,
+             "Geobasisdaten des Kantons Schwyz: gebührenfrei, Quelle angeben. Für bestellte Daten gelten zusätzlich "
+             "die Bedingungen der Lieferung. Keine Eigentümerdaten.", SZ_GEODATA_TERMS, mode="later"),
         Part("sz.umwelt", "Umwelt", "Grundwasser, Erdwärmesonden, Wald, Gewässerraum", "Geoportal SZ", MAP_SERVICE,
              "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="later"),
         Part("sz.denkmal", "Denkmal und Archäologie", "Schutzobjekte, archäologische Zonen", "Geoportal SZ",

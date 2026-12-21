@@ -64,6 +64,23 @@ The HTTP calls are in `backend/src/dossra/geo/` (shared with the Grundstück tab
 `parcel` and `parcel_building`; a search that finds nothing in the register looks the one parcel up online and stores
 it (parcel numbers: see "Parcel numbers"). "Aktualisieren" (`POST /api/grundstuecke/{id}/aktualisieren`) fetches it again.
 
+## Exports from the canton, per parcel
+
+Card **Importe vom Kanton** on the parcel's page: anyone signed in uploads a file the office got from the canton. Code:
+`modules/parcel_imports.py`, table `parcel_import`, API `/api/grundstuecke/{id}/importe`.
+
+- **Where the file goes:** `DOSSRA_DATA_DIR/parcels/<parcel id>/`, never the NAS. Everyone who is signed in sees it,
+  like the parcel itself. The uploader or an admin can delete it.
+- **Which parcel:** the one whose page is open. PDF and ÖREB extracts are refused when they name only other E-GRIDs.
+  Geodata must have something on this parcel: an area around its middle point, a point or line within 30 m, or its
+  E-GRID as a value.
+- **Formats:** PDF with text, ÖREB extract as JSON, GeoJSON, GeoPackage (LV95; GeoJSON also WGS84). To add one, write a
+  reader and add it to `READERS`.
+- **No owner data:** land-register extracts, scans without text and geodata with owner fields are refused. File those
+  in the project folder on the NAS.
+- **Cantons:** only where the catalogue (`geodata/catalog.py`) has a part `<canton>.importe`, which is added once the
+  canton's terms are checked. Now: SZ. Switching the part off stops new uploads; files already imported stay.
+
 ## Add a canton's owner lookup
 
 Add an entry to `backend/src/dossra/data/grundbuch_links.json`:

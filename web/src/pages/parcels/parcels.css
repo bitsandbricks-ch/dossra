@@ -107,3 +107,15 @@ a.module-row:hover .module-name { color: var(--d-planblau); text-decoration: und
 /* Map: note about the parcels in view, beside the zoom buttons */
 .parcel-map-note { position: absolute; left: 10px; top: 10px; margin-left: 44px; z-index: 500; background: #fff; border: 1px solid var(--d-card-line); border-radius: 8px; padding: 3px 10px; font: inherit; font-size: 12.5px; color: var(--d-muted); }
 button.parcel-map-note { cursor: pointer; color: var(--d-planblau); }
+
+/* Exports from the canton */
+.parcel-import { padding: 10px 0; border-top: 1px solid var(--d-line-soft); font-size: 13.5px; }
+.parcel-import-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.parcel-import-head a { min-width: 0; overflow-wrap: anywhere; }
+.parcel-import dd { overflow-wrap: anywhere; }
+.parcel-import summary { cursor: pointer; padding: 4px 0; }
+.parcel-fact { display: contents; }
+.parcel-upload { display: inline-flex; align-items: center; cursor: pointer; position: relative; }
+.parcel-upload:focus-within { outline: 2px solid var(--d-planblau); outline-offset: 2px; }
+.parcel-upload.disabled { opacity: 0.55; cursor: default; }
+.parcel-upload-input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: inherit; }

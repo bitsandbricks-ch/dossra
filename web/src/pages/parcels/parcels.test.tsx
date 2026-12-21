@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../../auth';
 import { ParcelSearchBar } from './ParcelSearchBar';
+import { ImportsCard } from './ImportsCard';
 import ParcelsRoutes from './routes';
 import { parcelTooltip } from './ParcelMap';
 import { rangeLabel, swiss, type MapParcel, type ParcelDetail, type ParcelRow } from './api';
@@ -216,5 +217,29 @@ describe('map', () => {
     await userEvent.click(within(group).getByRole('button', { name: 'OpenStreetMap' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toContain('karte=osm'));
     expect(within(group).getByRole('button', { name: 'OpenStreetMap' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('Importe vom Kanton', () => {
+  const empty = { refusal: null, formats: 'PDF', terms: null, terms_url: null, items: [] };
+
+  it('uploads a file and shows what it says about the parcel', async () => {
+    routes['GET /api/grundstuecke/b/importe'] = () => empty;
+    render(<ImportsCard parcelId="b" />);
+    const input = await screen.findByLabelText('Datei importieren');
+    routes['GET /api/grundstuecke/b/importe'] = () => ({ ...empty, items: [{
+      id: 'i1', name: 'zonen.geojson', size: 10, source: 'Kanton SZ', uploaded_by: 'Lea Muster', created_at: '2026-12-21T10:00:00Z',
+      can_delete: true, egrid_found: true, facts: [], features: [{ layer: 'Zonenplan', values: { zone: 'W3' } }],
+    }] });
+    await userEvent.upload(input, new File(['{}'], 'zonen.geojson'));
+    expect(await screen.findByRole('link', { name: 'zonen.geojson' })).toHaveAttribute('href', '/api/grundstuecke/b/importe/i1');
+    expect(screen.getByText('W3')).toBeInTheDocument();
+  });
+
+  it('says why a canton is not ready', async () => {
+    routes['GET /api/grundstuecke/a/importe'] = () => ({ ...empty, refusal: 'Noch nicht geprüft.' });
+    render(<ImportsCard parcelId="a" />);
+    expect(await screen.findByText('Noch nicht geprüft.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Datei importieren')).toBeNull();
   });
 });

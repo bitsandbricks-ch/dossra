@@ -640,3 +640,22 @@ class ParcelBuilding(Base):
     category: Mapped[str | None] = mapped_column(String(100))
     heating: Mapped[str | None] = mapped_column(String(100))
     __table_args__ = (UniqueConstraint("parcel_id", "egid", name="uq_parcel_building"),)
+
+
+class ParcelImport(Base):
+    """An export from a canton that someone uploaded for a parcel (modules/parcel_imports.py). The file itself is in
+    the data folder; ``data`` holds what was read from it: facts and the features at the parcel. No owner data."""
+
+    __tablename__ = "parcel_import"
+    id: Mapped[uuid.UUID] = pk()
+    parcel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("parcel.id", ondelete="CASCADE"),
+                                                 nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(300), nullable=False, comment="file name as uploaded")
+    ext: Mapped[str] = mapped_column(String(20), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    source: Mapped[str] = mapped_column(String(200), nullable=False, comment="who supplied it, shown as the source")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                          ForeignKey("app_user.id", ondelete="SET NULL"))
+    uploaded_by_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = created()

@@ -12,6 +12,7 @@ import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
 import { formatDate } from '../../format';
 import { egid, parcelDetail, refreshParcel, swiss, type ParcelDetail } from './api';
+import { ImportsCard } from './ImportsCard';
 import { GrundbuchCard, ModuleCard, MODULES, type ModuleKey } from './cards';
 
 export function ParcelPage() {
@@ -87,6 +88,7 @@ export function ParcelPage() {
                   ['Belastete Standorte (öV)', geoAdmin(d, 'ch.bav.kataster-belasteter-standorte-oev')],
                 ]} what="Gefahrenkarte, Lärmwerte und Altlasten" />
               </Section>
+              <ImportsCard parcelId={d.id} />
             </div>
             <aside className="parcels-side">
               <ModuleCard parcelId={d.id} />

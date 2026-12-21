@@ -7,7 +7,7 @@
  *
  * Public data only. The server never sends owner names: the Grundbuch card links to the canton's own lookup.
  */
-import { get, post, withParams } from '../../api';
+import { ApiError, del, get, post, withParams } from '../../api';
 
 export interface ParcelProject {
   id: string;
@@ -150,6 +150,39 @@ export const addClickedParcel = (egrid: string, lat: number, lon: number) =>
   post<ParcelDetail>('/api/grundstuecke/holen', { egrid, lat, lon });
 export const refreshParcel = (id: string) => post<ParcelDetail>(`/api/grundstuecke/${id}/aktualisieren`);
 export const exportUrl = (q: string, f: ParcelFilters) => withParams('/api/grundstuecke/export.xlsx', apiParams(q, f));
+
+/** Exports from the canton, uploaded for one parcel. `refusal`: why nothing can be imported here. */
+export interface ParcelImports {
+  refusal: string | null;
+  formats: string;
+  terms: string | null;
+  terms_url: string | null;
+  items: {
+    id: string;
+    name: string;
+    size: number;
+    source: string;
+    uploaded_by: string;
+    created_at: string;
+    can_delete: boolean;
+    egrid_found: boolean;
+    facts: { label: string; value: string }[];
+    features: { layer: string; values: Record<string, string> }[];
+  }[];
+}
+
+export const parcelImports = (id: string) => get<ParcelImports>(`/api/grundstuecke/${id}/importe`);
+export const importUrl = (id: string, importId: string) => `/api/grundstuecke/${id}/importe/${importId}`;
+export const deleteImport = (id: string, importId: string) => del<ParcelImports>(importUrl(id, importId));
+
+export async function uploadImport(id: string, file: File): Promise<ParcelImports> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(`/api/grundstuecke/${id}/importe`, { method: 'POST', credentials: 'same-origin', body: form });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, typeof data?.detail === 'string' ? data.detail : 'Der Import ging nicht.');
+  return data;
+}
 
 /** 1240 -> "1'240" (Swiss thousands separator). */
 export function swiss(n: number | null | undefined): string {
