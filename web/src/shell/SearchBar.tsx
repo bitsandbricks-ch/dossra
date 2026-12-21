@@ -1,13 +1,13 @@
 /**
- * The search bar on every page (layout "Variante B"): a 44 px field with the filter pills under it, in the content
- * column below the header. Enter opens the search page with the query; the pills filter it.
+ * The search bar (layout "Variante B"): a 44 px field with the filter pills under it, in the content
+ * column below the header. Which pages show it: searchBarFor() in nav.tsx. Enter opens the search page with the query; the pills filter it.
  *
  * On the search page ("/") the field and the pills show and change the address (q, art, typ, projekt, quelle, jahr),
  * and the results follow the field as you type. On any other page they start empty, typing opens suggestions
  * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page.
  *
- * ⌘K (Ctrl+K) or "/" puts the cursor in the field from anywhere. On System and Meldungen only the field shows: the
- * filter pills would only be in the way there.
+ * ⌘K (Ctrl+K) or "/" puts the cursor in the field; on a page without the bar they open the search page. On Grundlagen
+ * only the field shows: that page has its own filters.
  */
 import { Popover } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
@@ -25,7 +25,7 @@ import {
 } from './TypeAhead';
 
 /** Pages that show the search field without the filter pills. */
-const FIELD_ONLY = ['/admin', '/meldungen', '/einrichtung', '/grundlagen', '/normen'];
+const FIELD_ONLY = ['/grundlagen'];
 
 export function SearchBar() {
   const { pathname } = useLocation();
@@ -33,7 +33,7 @@ export function SearchBar() {
   const searchPath = searchPathFor(mode);
   const onSearchPage = pathname === searchPath;
   // At home (privat mode) the pills show on the search page only; elsewhere they would crowd the Start page.
-  const fieldOnly = (mode === 'privat' && !onSearchPage) || FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const fieldOnly = (mode === 'privat' && !onSearchPage) || FIELD_ONLY.includes(pathname);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const q = onSearchPage ? params.get('q') ?? '' : '';
@@ -201,6 +201,16 @@ export function SearchBar() {
       )}
     </div>
   );
+}
+
+/** ⌘K and "/" on pages without the search bar: open the search page, whose empty field takes the cursor. */
+export function SearchShortcut() {
+  const navigate = useNavigate();
+  const searchPath = searchPathFor(useOptionalUser()?.mode);
+  const open = () => navigate(searchPath);
+  useHotkeys([['mod+K', open]], []);
+  useHotkeys([['/', open]]);
+  return null;
 }
 
 /** "Suchsprache": the query language in short, as in docs/search.md. */

@@ -27,7 +27,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `theme.ts` | Planblau accent and square corners on the shared BitsAndBricks theme |
 | `styles.css` | the soft look: shell, results table, info cards, chips, buttons |
 | `format.ts` | Swiss dates and numbers, snippet and query helpers |
-| `shell/` | header with NAS status and the rail (`Shell.tsx`, `nav.tsx`), the search bar on every page (`SearchBar.tsx`: field, filter pills, ⌘K and / focus it), status bar, logo |
+| `shell/` | header with NAS status and the rail (`Shell.tsx`, `nav.tsx`), the search bar (`SearchBar.tsx`: field, filter pills, ⌘K and / focus it), status bar, logo |
 | `pages/search/` | the search page: result cards (`ResultCards.tsx`, default) or the list (`ResultsTable.tsx`), mouse and keyboard for both (`useResultNav.tsx`), filters, the side panel (`DocumentViewer.tsx`), the AI answer (`AnswerCard.tsx`, `SourcePanel.tsx`) |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
 | `pages/licence/` | System › Module und Lizenz (`/admin/lizenz`, a tab of the System pages, `ModulesPage.tsx`) and the licence banner in the shell ([licensing.md](licensing.md)) |
@@ -59,10 +59,14 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   shows the selected file's page on a white sheet (an image or video shows itself, with the file page's preview URL), the pages with matches, Datei öffnen / Im Finder / Pfad kopieren
   and an info grid. It is 520 px wide; below 1200 px window width it floats over the results at the right edge.
 - **Search as you type** (spec board "Tippen", Idee 1). On the search page the results follow the field 250 ms after
-  the last key (from 2 characters); the first search gets a history entry, refining it replaces that entry. On every
-  other page typing opens suggestions under the field (`shell/TypeAhead.tsx`): counts per kind, recent searches (kept
+  the last key (from 2 characters); the first search gets a history entry, refining it replaces that entry. On the
+  other pages with the bar, typing opens suggestions under the field (`shell/TypeAhead.tsx`): counts per kind, recent searches (kept
   in the browser's localStorage only), words to complete from the results, the best three files, projects and norms.
   ↑ ↓ choose, Enter opens the chosen one or all results, Tab takes the word, Esc closes. The field is an ARIA combobox.
+- **Search bar only where you search.** `searchBarFor()` in `shell/nav.tsx` lists the pages with a search bar: the
+  search page, Dateien and its folders, Grundlagen, Grundstücke (parcel search) and Start in privat mode. All others
+  (Projekte, Merkliste, Meldungen, System, detail pages and forms) have none; ⌘K or / opens the search page there. A
+  new page gets the bar only when it is added to that function.
 - **Load more, no page numbers.** Scrolling to the end, or "Weitere Treffer laden", appends the next 20 results. `anzahl=40` records how many
   are shown (replacing the history entry, so Back still leaves the search). Opening a file keeps it; a new search or
   filter drops it. On return the page asks `/api/search` for `limit=anzahl` at once (at most 1000).
@@ -112,4 +116,5 @@ To add a filter: add the field to `Filters` and `readFilters()` in `filters.ts`,
    the server (`/api/docs` shows them).
 4. Add a test next to it (`*.test.tsx`); `test/render.tsx` has `renderAt()` and `mockFetch()`.
 
-A new section needs a line in `shell/nav.tsx` (the rail) and a route in `App.tsx`.
+A new section needs a line in `shell/nav.tsx` (the rail) and a route in `App.tsx`. If people search
+files there, add it to `searchBarFor()` too.
