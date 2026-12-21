@@ -29,5 +29,10 @@
     "label": "Grundbuchauszug Kanton NW bestellen",
     "url": "https://www.nw.ch/online-schalter/1067/detail",
     "note": "CHF 30.00 pro Grundstück, per Post. Wer für andere bestellt, braucht eine Vollmacht."
+  },
+  "ZH": {
+    "label": "Grundbuchauskunft Kanton ZH öffnen",
+    "url": "https://www.zh.ch/de/planen-bauen/geoinformation/kataster/grundbuch.html",
+    "note": "Eigentümerabfrage im GIS-Browser des Kantons, eine Parzelle pro Abfrage. Verbindliche Auszüge beim zuständigen Grundbuchamt."
   }
 }

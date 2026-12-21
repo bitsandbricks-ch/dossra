@@ -393,6 +393,7 @@ UMWELT_TOPICS: dict[str, tuple[str, ...]] = {
     "LU": (WATER_ZONES, PLANNING_ZONES),
     "OW": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
     "NW": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
+    "ZH": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
 }
 _UMWELT_KIND = {WATER_ZONES: "Gewässerschutz", WATER_SPACE: "Gewässerraum", FOREST_LINES: "Waldabstand",
                 PLANNING_ZONES: "Planungszone"}
@@ -544,6 +545,37 @@ def check_denkmal_lu(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]
     return out
 
 
+# GIS-ZH (WFS "OGD ZH"). Open geodata, free use.
+ZH_WFS = "https://maps.zh.ch/wfs/OGDZHWFS"
+ZH_MONUMENTS = "ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p"
+ZH_ARCHAEOLOGY = "ogd-0087_arv_kaz_archzonen_f"
+
+
+def check_denkmal_zh(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """Protected monuments (points) and archaeological zones of the canton."""
+    if (place.canton or "").upper() != "ZH":
+        return []
+    out: list[Entry] = []
+    for layer, a in wfs_features(c, ZH_WFS, f"ms:{ZH_MONUMENTS},ms:{ZH_ARCHAEOLOGY}", place, INVENTORY_RADIUS,
+                                 "GIS-ZH"):
+        if layer == ZH_MONUMENTS:
+            number = a.get("odb_id") or "?"
+            sheet = a.get("inventarblatt", "")
+            out.append(_entry(place, f"denkmal:{number}", a.get("objekt") or f"Denkmalschutzobjekt Nr. {number}",
+                              kind="Denkmal (Kanton)",
+                              summary=" · ".join(x for x in (a.get("strasse"), a.get("baujahr"),
+                                                             a.get("einstufung") and f"Einstufung {a['einstufung']}",
+                                                             "Kanton Zürich") if x),
+                              url=sheet if sheet.startswith("https://") else "https://maps.zh.ch/?topic=ArchDenkmalZH",
+                              data={"nummer": number, "einstufung": a.get("einstufung")}))
+        else:
+            zone = a.get("ag_suchbegriff") or a.get("zonen_nr") or "?"
+            out.append(_entry(place, f"archaeologie:{zone}", f"Archäologische Zone {zone}",
+                              kind="Archäologie (Kanton)", summary=f"{a.get('name') or ''} · Kanton Zürich".strip(" ·"),
+                              url="https://maps.zh.ch/?topic=ArchDenkmalZH", data={"nummer": zone}))
+    return out
+
+
 CHECKS: dict[str, Check] = {
     "ch.inventare": check_inventare,
     "ch.gefahren": check_gefahren,
@@ -553,6 +585,7 @@ CHECKS: dict[str, Check] = {
     "sz.denkmal": check_denkmal_sz,
     "ur.denkmal": check_denkmal_ur,
     "lu.denkmal": check_denkmal_lu,
+    "zh.denkmal": check_denkmal_zh,
     **{f"{kt.lower()}.umwelt": partial(check_umwelt, canton=kt) for kt in UMWELT_TOPICS},
 }
 
@@ -571,6 +604,7 @@ NOTES: dict[str, str] = {
     "sz.denkmal": f"{_ADDRESS} Quelle: Geoportal Kanton Schwyz.",
     "ur.denkmal": f"{_ADDRESS} Quelle: Lisag AG, GIS Uri.",
     "lu.denkmal": f"{_ADDRESS} Quelle: © rawi Kanton Luzern.",
+    "zh.denkmal": f"{_ADDRESS} Quelle: GIS-ZH, Kanton Zürich.",
     **{f"{kt.lower()}.umwelt": f"{_ADDRESS} Quelle: Kanton {kt}, geodienste.ch. Massgebend ist der ÖREB-Auszug."
        for kt in UMWELT_TOPICS},
 }

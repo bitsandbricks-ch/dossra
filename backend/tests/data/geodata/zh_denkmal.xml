@@ -1,0 +1,120 @@
+<?xml version='1.0' encoding="UTF-8" ?>
+<wfs:FeatureCollection
+   xmlns:ms="http://mapserver.gis.umn.edu/mapserver"
+   xmlns:gml="http://www.opengis.net/gml/3.2"
+   xmlns:wfs="http://www.opengis.net/wfs/2.0"
+   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:schemaLocation="http://mapserver.gis.umn.edu/mapserver https://maps.zh.ch/wfs/OGDZHWFS?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=ms:ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p,ms:ogd-0087_arv_kaz_archzonen_f&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B%20version%3D3.2 http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd"
+   timeStamp="2026-12-22T00:50:49" numberMatched="4" numberReturned="4">
+  <wfs:boundedBy>
+  	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+  		<gml:lowerCorner>2683301.152000 1246663.194000</gml:lowerCorner>
+  		<gml:upperCorner>2684007.778000 1248204.753000</gml:upperCorner>
+  	</gml:Envelope>
+  </wfs:boundedBy>
+  <wfs:member>
+   <wfs:FeatureCollection timeStamp="2026-12-22T00:50:49" numberMatched="2" numberReturned="2">
+      <wfs:boundedBy>
+      	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+      		<gml:lowerCorner>2683301.152000 1246663.194000</gml:lowerCorner>
+      		<gml:upperCorner>2684007.778000 1248204.753000</gml:upperCorner>
+      	</gml:Envelope>
+      </wfs:boundedBy>
+    <wfs:member>
+      <ms:ogd-0087_arv_kaz_archzonen_f gml:id="ogd-0087_arv_kaz_archzonen_f.845">
+        
+        
+        <ms:arps></ms:arps>
+        <ms:bfs>261</ms:bfs>
+        <ms:name>Zürich</ms:name>
+        <ms:stadtkreis>1</ms:stadtkreis>
+        <ms:zonen_nr>1</ms:zonen_nr>
+        <ms:zag_obvid>4428</ms:zag_obvid>
+        <ms:imdas_id>4428</ms:imdas_id>
+        <ms:ag_suchbegriff>ZURIal-AZ001</ms:ag_suchbegriff>
+        <ms:geodb_oid>845</ms:geodb_oid>
+      </ms:ogd-0087_arv_kaz_archzonen_f>
+    </wfs:member>
+    <wfs:member>
+      <ms:ogd-0087_arv_kaz_archzonen_f gml:id="ogd-0087_arv_kaz_archzonen_f.1170">
+        
+        
+        <ms:arps></ms:arps>
+        <ms:bfs>261</ms:bfs>
+        <ms:name>Zürich</ms:name>
+        <ms:stadtkreis>1</ms:stadtkreis>
+        <ms:zonen_nr>3</ms:zonen_nr>
+        <ms:zag_obvid>141860</ms:zag_obvid>
+        <ms:imdas_id>141860</ms:imdas_id>
+        <ms:ag_suchbegriff>ZURIal-AZ003</ms:ag_suchbegriff>
+        <ms:geodb_oid>1170</ms:geodb_oid>
+      </ms:ogd-0087_arv_kaz_archzonen_f>
+    </wfs:member>
+   </wfs:FeatureCollection>
+  </wfs:member>
+  <wfs:member>
+   <wfs:FeatureCollection timeStamp="2026-12-22T00:50:49" numberMatched="2" numberReturned="2">
+      <wfs:boundedBy>
+      	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+      		<gml:lowerCorner>2683393.000000 1247326.000000</gml:lowerCorner>
+      		<gml:upperCorner>2683416.000000 1247329.000000</gml:upperCorner>
+      	</gml:Envelope>
+      </wfs:boundedBy>
+    <wfs:member>
+      <ms:ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p gml:id="ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p.6602">
+        
+        
+        <ms:odb_id>3666</ms:odb_id>
+        <ms:gemeinde>Zürich</ms:gemeinde>
+        <ms:ort>Zürich</ms:ort>
+        <ms:plz>8001</ms:plz>
+        <ms:strasse>Limmatquai 55</ms:strasse>
+        <ms:ensemble></ms:ensemble>
+        <ms:objekt>Rathaus</ms:objekt>
+        <ms:inventarblatt></ms:inventarblatt>
+        <ms:gvz_nr>261AA00690</ms:gvz_nr>
+        <ms:denkbankschluessel></ms:denkbankschluessel>
+        <ms:baujahr>1694-1701</ms:baujahr>
+        <ms:einstufung>kantonal</ms:einstufung>
+        <ms:festsetzung gml:id="ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p.6602.festsetzung"><gml:timePosition>1981-08-12T00:00:00Z</gml:timePosition></ms:festsetzung>
+        <ms:erlass>RRB Nr. 3048/1981 Liste ohne Inventarblatt</ms:erlass>
+        <ms:schutz>-</ms:schutz>
+        <ms:grundbucheintrag></ms:grundbucheintrag>
+        <ms:ost>2683393</ms:ost>
+        <ms:nord>1247329</ms:nord>
+        <ms:katasternummer>AA2346</ms:katasternummer>
+        <ms:egid>3169567</ms:egid>
+        <ms:geodb_oid>6602</ms:geodb_oid>
+      </ms:ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p>
+    </wfs:member>
+    <wfs:member>
+      <ms:ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p gml:id="ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p.6754">
+        
+        
+        <ms:odb_id>3665</ms:odb_id>
+        <ms:gemeinde>Zürich</ms:gemeinde>
+        <ms:ort>Zürich</ms:ort>
+        <ms:plz>8001</ms:plz>
+        <ms:strasse>Krebsgasse 4; Limmatquai 54</ms:strasse>
+        <ms:ensemble></ms:ensemble>
+        <ms:objekt>Zunfthaus «Zur Saffran»</ms:objekt>
+        <ms:inventarblatt></ms:inventarblatt>
+        <ms:gvz_nr>261AA00270</ms:gvz_nr>
+        <ms:denkbankschluessel></ms:denkbankschluessel>
+        <ms:baujahr>1417-1720</ms:baujahr>
+        <ms:einstufung>kantonal</ms:einstufung>
+        <ms:festsetzung gml:id="ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p.6754.festsetzung"><gml:timePosition>1981-08-12T00:00:00Z</gml:timePosition></ms:festsetzung>
+        <ms:erlass>RRB Nr. 3048/1981 Liste ohne Inventarblatt</ms:erlass>
+        <ms:schutz>ÖREB</ms:schutz>
+        <ms:grundbucheintrag gml:id="ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p.6754.grundbucheintrag"><gml:timePosition>2012-05-15T00:00:00Z</gml:timePosition></ms:grundbucheintrag>
+        <ms:ost>2683416</ms:ost>
+        <ms:nord>1247326</ms:nord>
+        <ms:katasternummer>AA3431</ms:katasternummer>
+        <ms:egid>302040103</ms:egid>
+        <ms:geodb_oid>6754</ms:geodb_oid>
+      </ms:ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p>
+    </wfs:member>
+   </wfs:FeatureCollection>
+  </wfs:member>
+</wfs:FeatureCollection>
+

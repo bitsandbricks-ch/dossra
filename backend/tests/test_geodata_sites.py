@@ -395,3 +395,16 @@ def test_denkmal_lu_error_answer_is_an_error():
     refused = b'{"error": {"code": 400}}'
     with httpx.Client(transport=transport({"public.geo.lu.ch": refused})) as c, pytest.raises(FetchError):
         sites.CHECKS["lu.denkmal"](c, luzern, no_pause)
+
+
+# --- Kanton Zürich ----------------------------------------------------------------------------------------------------
+
+
+def test_denkmal_zh_monuments_and_archaeological_zones():
+    rathaus = sites.Place("p", "2026-04", "Rathaus", 2683393, 1247329, "ZH")
+    with httpx.Client(transport=transport({"OGDZHWFS": recorded("zh_denkmal.xml")})) as c:
+        hits = sites.CHECKS["zh.denkmal"](c, rathaus, no_pause)
+        assert sites.CHECKS["zh.denkmal"](c, SCHWYZ, no_pause) == []
+    assert ("Rathaus", "Limmatquai 55 · 1694-1701 · Einstufung kantonal · Kanton Zürich") in {
+        (h.title, h.summary) for h in hits}
+    assert any(h.kind == "Archäologie (Kanton)" and h.title.startswith("Archäologische Zone ZURI") for h in hits)
