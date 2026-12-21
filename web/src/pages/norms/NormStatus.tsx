@@ -16,7 +16,7 @@ export function NormStatus({ status }: { status: string }) {
 /** Says what the register is and is not. Shown on the list and on every norm. */
 export function RegisterNotice() {
   return (
-    <div className="reg-note">
+    <div className="warn-note">
       <b>Register, kein Normtext.</b> Dossra führt Nummer, Ausgabe, Status und eure eigenen Notizen. Massgebend ist die
       Norm selbst: öffne sie im Viewer des Herausgebers oder im Büroexemplar. Eine Hilfe für die Recherche, keine
       Konformitätsprüfung.

@@ -126,7 +126,7 @@ export function WatchesPage() {
                         {w.url}
                       </a>
                     </div>
-                    {w.status?.startsWith('Fehler') && <div className="reg-note" style={{ marginTop: 6, fontSize: 12, padding: '4px 8px' }}>{w.status}</div>}
+                    {w.status?.startsWith('Fehler') && <div className="warn-note" style={{ marginTop: 6, fontSize: 12, padding: '4px 8px' }}>{w.status}</div>}
                   </td>
                   <td className="cell-mono">{w.norm_id && <Link to={`/normen/${w.norm_id}`}>{normLabels[w.norm_id] ?? 'Norm'}</Link>}</td>
                   <td className="cell-mono" title={formatDate(w.last_checked)}>

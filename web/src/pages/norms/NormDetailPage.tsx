@@ -106,7 +106,7 @@ export function NormDetailPage() {
             <h1 style={{ margin: '2px 0 0', fontSize: 30, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.2 }}>{norm.title}</h1>
           </div>
           {replacedBy && (
-            <div className="reg-note">
+            <div className="warn-note">
               <b>Ersetzt</b> durch <Link to={`/normen/${replacedBy.id}`}>{norm.code}:{replacedBy.edition}</Link>. Prüfe, welche
               Ausgabe für ein Projekt massgebend ist (z. B. Stand der Baueingabe).
             </div>

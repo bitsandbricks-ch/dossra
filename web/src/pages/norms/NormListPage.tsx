@@ -76,7 +76,7 @@ export function NormListPage() {
       </PageHead>
       <section className="card" aria-label="Register durchsuchen">
         <span className="label">Normen, Richtlinien und Vorschriften</span>
-        <input className="reg-search" placeholder="Nummer, Titel oder Stichwort" aria-label="Register durchsuchen"
+        <input className="search-input" placeholder="Nummer, Titel oder Stichwort" aria-label="Register durchsuchen"
           value={text} onChange={(e) => setText(e.currentTarget.value)} />
         <div className="search-meta">
           {NORM_STATUSES.map((s) => (

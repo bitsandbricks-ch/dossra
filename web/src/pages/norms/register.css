@@ -1,57 +1,24 @@
 /*
- * Soft look for the norm and alert pages, taken from the approved mock "Final: Suche (weich)" (brand guide,
- * section 7): white cards with light lines and 12 px corners, 8 px buttons and inputs, pill chips, small rounded
- * tags, no heavy borders. Everything is scoped under .reg, the root of each page, so other pages don't change.
- * Once web/src/styles.css carries the soft look itself, the rules here that repeat it can go.
+ * Extras for the norm and alert pages on top of the shared soft look in web/src/styles.css: page layout, a quiet
+ * secondary button, warning and plain tags, the Meldungen tabs. Scoped under .reg, the root of each page.
  */
-.reg { display: flex; flex-direction: column; gap: 24px; --reg-line: #e0e0e4; --reg-line-soft: #ececef; }
-
-/* Cards */
-.reg .card { background: #fff; border: 1px solid var(--reg-line); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.reg { display: flex; flex-direction: column; gap: 24px; }
 .reg > .planliste-wrap { flex: none; }
-.reg .planliste-wrap { background: #fff; border: 1px solid var(--reg-line); border-radius: 12px; padding: 4px 18px 14px; overflow-x: auto; }
-.reg .planliste thead tr { border-top: 0; border-bottom: 1px solid var(--reg-line); }
-.reg .planliste th { letter-spacing: 0.08em; }
-.reg .planliste tbody tr { border-bottom: 1px solid var(--reg-line-soft); }
-.reg .planliste tbody tr:last-child { border-bottom: 0; }
-.reg .planliste tbody tr:hover { background: #fafafb; }
-.reg .notice { border: 1px solid var(--reg-line); border-radius: 12px; }
-.reg .notice.error { border-color: #f3c1c1; background: #fef6f6; }
+.reg .card { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+.reg .warn-note { font-size: 13px; }
 
-/* The register notice, like the mock's "Änderung" note */
-.reg .reg-note { background: #fdf6e7; border-radius: 8px; padding: 10px 12px; font-size: 13px; color: #3f3f46; }
-.reg .reg-note b { color: #8a5700; font-weight: 600; }
-
-/* Norm card: rounded card, light inner lines */
-.reg .schild { border: 1px solid var(--reg-line); border-radius: 12px; overflow: hidden; }
-.reg .schild-head { border-bottom-color: var(--reg-line-soft); }
-.reg .schild-grid > div { border-bottom-color: var(--reg-line-soft); }
-.reg .schild-grid > div:nth-child(odd) { border-right-color: var(--reg-line-soft); }
-
-/* Buttons */
-.reg .primary-button, .reg .open-button, .reg .soft-button { border-radius: 8px; }
-.reg .soft-button { height: 38px; padding: 0 14px; border: 1px solid var(--reg-line); background: #fff; color: var(--d-ink); font: inherit; font-size: 14px; cursor: pointer; }
+/* A quiet button next to the primary one (Abbrechen, Löschen, Neue Ausgabe). */
+.reg .soft-button { height: 38px; padding: 0 14px; border: 1px solid var(--d-card-line); border-radius: 8px; background: #fff; color: var(--d-ink);
+  font: inherit; font-size: 14px; cursor: pointer; }
 .reg .soft-button:hover { border-color: #c9c9cf; background: #fafafb; }
 .reg .soft-button.danger { color: #b91c1c; }
 
-/* Chips: pills. Applied = soft green, not applied = dashed grey */
-.reg .chip { border-radius: 999px; padding: 4px 12px; border-color: #c4d6ca; color: #234a31; background: #e7efe9; }
-.reg .chip-add { border-radius: 999px; padding: 4px 12px; border: 1px dashed #c9c9cf; }
-.reg .chip-add:hover { border-style: solid; }
-
-/* Tags: small rounded labels */
-.reg .tag { border-radius: 4px; padding: 1px 8px; background: #f1f5ef; border-color: #d5e2d8; }
+/* Status tags: "ersetzt" and "zurückgezogen" in the warning colours, "Entwurf" plain. */
 .reg .tag.warn { background: #fdf6e7; border-color: #f1dfb8; color: #8a5700; }
-.reg .tag.plain { background: #fafafb; border-color: var(--reg-line); color: var(--d-muted); }
+.reg .tag.plain { background: #fafafb; border-color: var(--d-card-line); color: var(--d-muted); }
 
-/* Register search field: rounded, Planblau outline */
-.reg .reg-search { width: 100%; box-sizing: border-box; border: 1.5px solid var(--d-planblau); border-radius: 10px; padding: 10px 16px; background: #fff;
-  font: inherit; font-size: 22px; font-weight: 600; letter-spacing: -0.015em; color: var(--d-ink); }
-.reg .reg-search:focus { outline: none; box-shadow: 0 0 0 3px var(--d-planblau-tint); }
-.reg .reg-search::placeholder { color: #a1a1aa; font-weight: 500; }
-
-/* Section tabs (Eingang / Beobachtete Seiten): soft segmented control */
-.reg .reg-tabs { display: inline-flex; gap: 2px; padding: 3px; background: #ececef; border-radius: 10px; align-self: flex-start; }
+/* Section tabs (Eingang / Beobachtete Seiten): a soft segmented control. */
+.reg .reg-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--d-line-soft); border-radius: 10px; align-self: flex-start; }
 .reg .reg-tabs a { padding: 5px 14px; border-radius: 8px; color: var(--d-muted); text-decoration: none; font-size: 14px; font-weight: 500; }
 .reg .reg-tabs a.active { background: #fff; color: var(--d-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 

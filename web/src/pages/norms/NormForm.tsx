@@ -95,7 +95,7 @@ function NormFormBody({ norm, onClose, onSaved }: Omit<Props, 'opened'>) {
 
       <div>
         <span className="label">Ziffern</span>
-        <div className="reg-note" style={{ fontSize: 12, margin: '4px 0 8px' }}>
+        <div className="warn-note" style={{ fontSize: 12, margin: '4px 0 8px' }}>
           Nur Ziffer, Stichwort und eigene Worte. <b>Keinen Normtext abschreiben</b> (SIA-Lizenz).
         </div>
         {sections.map((s, i) => (

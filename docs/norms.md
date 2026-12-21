@@ -32,8 +32,8 @@ topics, keywords` (lists separated by `;`). Status `ungeprüft` imports as "gül
 | `/meldungen` | Alert inbox. Open or all, filter by kind, "Erledigt" (project lead for project alerts, admin otherwise; the server decides). | `web/src/pages/alerts/AlertsPage.tsx` |
 | `/meldungen/seiten` | Watched public pages with last check and change. Admins: add, pause, delete, "Jetzt prüfen". | `web/src/pages/alerts/WatchesPage.tsx` |
 
-The pages use the soft look from the approved mock (brand guide, section 7) through `pages/norms/register.css`, scoped
-under `.reg`. Once `web/src/styles.css` carries that look for the whole app, the repeated rules there can go.
+The pages use the shared soft look in `web/src/styles.css`. `pages/norms/register.css` adds only a few extras (a quiet
+button, warning tags, the Meldungen tabs), scoped under `.reg`.
 
 Every norm page shows the register notice: register only, the norm itself is in the publisher's viewer, and Dossra
 is a research aid, not a compliance check. The section form says "Keinen Normtext abschreiben" next to the fields.
