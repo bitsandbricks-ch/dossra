@@ -120,6 +120,8 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .cell-mono { font-family: var(--bnb-font-mono); font-size: 12px; white-space: nowrap; }
 .list-foot { padding: 12px 0 0 14px; font-size: 13px; color: var(--d-muted); display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .aside { flex: 1 1 300px; max-width: 420px; min-width: 280px; display: flex; flex-direction: column; gap: 20px; }
+/* The opened document stays in view while the list scrolls (Mike: "pin on scroll"). */
+.search-body .aside { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
 
 /* Info cards (norm card, document head): a white card with a grid of small labelled cells. */
 .schild { background: #fff; border: 1px solid var(--d-card-line); border-radius: 12px; overflow: hidden; }

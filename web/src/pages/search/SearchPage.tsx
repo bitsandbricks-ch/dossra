@@ -1,6 +1,6 @@
 /**
  * The search page. Everything that defines a search lives in the address (q, the filters projekt, typ,
- * quelle, jahr and normen, then offset, doc, seite), so a search can be bookmarked, shared and reloaded:
+ * quelle, jahr and normen, then doc, seite), so a search can be bookmarked, shared and reloaded:
  *
  *   /?q=holz UND brandschutz&typ=pdf,word&projekt=<id>&jahr=2023&normen=aus&doc=<id>&seite=3
  *
@@ -25,12 +25,15 @@ export function SearchPage() {
   const q = params.get('q') ?? '';
   const filters = readFilters(params);
   const { projekt, typ: types, quelle, jahr, normen } = filters;
-  const offset = Math.max(0, Number(params.get('offset')) || 0);
   const docId = params.get('doc');
   const pageNo = params.get('seite') ? Number(params.get('seite')) : null;
 
   const [draft, setDraft] = useState(q);
   const [result, setResult] = useState<SearchResult | null>(null);
+  // "Weitere Treffer laden" appends the next pages here; a new search starts over.
+  const [more, setMore] = useState<SearchHit[]>([]);
+  const [nextOffset, setNextOffset] = useState(PAGE_SIZE);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -47,13 +50,13 @@ export function SearchPage() {
   useEffect(() => setDraft(q), [q]);
 
   /** Change some address values; null removes one. Every new search starts at the first result. */
-  function update(changes: Record<string, string | null>, keepOffset = false) {
+  function update(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
       if (v === null || v === '') next.delete(k);
       else next.set(k, v);
     }
-    if (!keepOffset) next.delete('offset');
+    next.delete('offset'); // older addresses had pages; results now grow in place
     setParams(next);
   }
 
@@ -70,9 +73,13 @@ export function SearchPage() {
     setFailure(null);
     search({
       q, typ: extensionsFor(typesKey ? typesKey.split(',') : []), projekt, quelle: quelleKey ? quelleKey.split(',') : [],
-      jahr, offset, limit: PAGE_SIZE,
+      jahr, offset: 0, limit: PAGE_SIZE,
     }, ctrl.signal)
-      .then((r) => setResult(r))
+      .then((r) => {
+        setResult(r);
+        setMore([]);
+        setNextOffset(PAGE_SIZE);
+      })
       .catch((e) => {
         if (ctrl.signal.aborted) return;
         setResult(null);
@@ -80,7 +87,23 @@ export function SearchPage() {
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [q, typesKey, quelleKey, jahr, projekt, offset]);
+  }, [q, typesKey, quelleKey, jahr, projekt]);
+
+  function loadMore() {
+    setLoadingMore(true);
+    search({
+      q, typ: extensionsFor(types), projekt, quelle, jahr, offset: nextOffset, limit: PAGE_SIZE,
+    })
+      .then((r) => {
+        setMore((m) => {
+          const seen = new Set([...(result?.hits ?? []), ...m].map((h) => h.id));
+          return [...m, ...r.hits.filter((h) => !seen.has(h.id))];
+        });
+        setNextOffset((o) => o + PAGE_SIZE);
+      })
+      .catch((e) => setFailure(e instanceof ApiError ? e.message : 'Der Server ist nicht erreichbar.'))
+      .finally(() => setLoadingMore(false));
+  }
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -89,13 +112,15 @@ export function SearchPage() {
 
   const changeFilters = (changes: Partial<Filters>) => update(filterParams(changes));
 
-  const select = (hit: SearchHit) => update({ doc: hit.id, seite: null }, true);
-  const selectedHit = result?.hits.find((h) => h.id === docId) ?? null;
+  const select = (hit: SearchHit) => update({ doc: hit.id, seite: null });
+  const allHits = result ? [...result.hits, ...more] : [];
+  const selectedHit = allHits.find((h) => h.id === docId) ?? null;
   const projectCount = result ? new Set(result.hits.map((h) => h.project?.id).filter(Boolean)).size : 0;
   const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
-  const norms = result && result.offset === 0 && normen !== 'aus' ? result.norms : [];
-  const hits = result && normen !== 'nur' ? result.hits : [];
+  const norms = result && normen !== 'aus' ? result.norms : [];
+  const hits = normen !== 'nur' ? allHits : [];
+  const canLoadMore = result !== null && normen !== 'nur' && nextOffset < result.documents;
 
   return (
     <>
@@ -178,18 +203,16 @@ export function SearchPage() {
               </div>
             ) : (
               <>
-                <ResultsTable hits={hits} norms={norms} offset={result.offset} selectedId={docId} onSelect={select}
+                <ResultsTable hits={hits} norms={norms} offset={0} selectedId={docId} onSelect={select}
                   onMoreNorms={() => update({ normen: 'nur' })} />
                 <div className="list-foot">
-                  {result.offset > 0 && (
-                    <button type="button" className="open-button" onClick={() => update({ offset: String(Math.max(0, offset - PAGE_SIZE)) }, true)}>
-                      Zurück
+                  {canLoadMore && (
+                    <button type="button" className="open-button" onClick={loadMore} disabled={loadingMore}>
+                      {loadingMore ? 'Lädt …' : 'Weitere Treffer laden'}
                     </button>
                   )}
-                  {normen !== 'nur' && result.offset + result.hits.length < result.documents && (
-                    <button type="button" className="open-button" onClick={() => update({ offset: String(offset + PAGE_SIZE) }, true)}>
-                      Weitere {formatNumber(Math.min(PAGE_SIZE, result.documents - result.offset - result.hits.length))} Treffer
-                    </button>
+                  {result.documents > 0 && normen !== 'nur' && (
+                    <span className="mono">{formatNumber(hits.length)} von {formatNumber(result.documents)} angezeigt</span>
                   )}
                   <span>Treffer nur aus Ordnern, für die du auf dem NAS Rechte hast. Dossra ist eine Recherchehilfe, keine Prüfung.</span>
                 </div>
@@ -200,7 +223,7 @@ export function SearchPage() {
           {docId && (
             <aside className="aside">
               <DocumentViewer id={docId} hit={selectedHit} query={q} page={pageNo}
-                onPage={(no) => update({ seite: String(no) }, true)} onClose={() => update({ doc: null, seite: null }, true)} />
+                onPage={(no) => update({ seite: String(no) })} onClose={() => update({ doc: null, seite: null })} />
             </aside>
           )}
         </div>

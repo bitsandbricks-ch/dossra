@@ -171,6 +171,23 @@ describe('search page', () => {
     expect(within(row).getByText('Wird noch gelesen')).toBeInTheDocument();
   });
 
+  it('appends the next results with "Weitere Treffer laden" instead of replacing them', async () => {
+    const second = { ...HIT, id: 'd2', title: 'Werkplan Holzelementbau' };
+    const calls = mockFetch({
+      '/api/search': (url: URL) => (url.searchParams.get('offset') === '20'
+        ? result({ documents: 21, hits: [second], offset: 20 })
+        : result({ documents: 21 })),
+    });
+    page('/?q=Holzelementbau');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    expect(screen.getByText('1 von 21 angezeigt')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Weitere Treffer laden' }));
+    expect(await screen.findByText('Werkplan Holzelementbau')).toBeInTheDocument();
+    expect(screen.getByText('Brandschutzkonzept Kindergarten')).toBeInTheDocument(); // still there
+    expect(calls.filter((c) => c.url.pathname === '/api/search').map((c) => c.url.searchParams.get('offset'))).toEqual(['0', '20']);
+    expect(screen.queryByRole('button', { name: 'Weitere Treffer laden' })).not.toBeInTheDocument();
+  });
+
   it('opens a document on its best page with the search words marked', async () => {
     mockFetch({
       '/api/search': result(),
