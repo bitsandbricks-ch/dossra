@@ -12,6 +12,8 @@ export const PACKS = [
   { key: 'recht_ch', label: 'Recht CH', chip: 'Recht CH' },
   { key: 'technik', label: 'Technik', chip: 'Technik' },
   { key: 'eu_recht', label: 'Recht EU', chip: 'Recht EU' },
+  { key: 'audit', label: 'Audit und Managementsysteme', chip: 'Audit' },
+  { key: 'it', label: 'IT und Informationssicherheit', chip: 'IT' },
   { key: 'eigene', label: 'Eigene Vorgaben', chip: 'Eigene' },
   { key: 'vertraege', label: 'Verträge und Fristen', chip: 'Verträge' },
 ] as const;

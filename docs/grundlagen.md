@@ -12,6 +12,8 @@
 | `recht_ch` | Recht CH | Swiss federal law (Fedlex) | `SR …` |
 | `technik` | Technik | SN, EN, ISO, DIN | `SN …`, `EN …`, `ISO …`, `DIN …` |
 | `eu_recht` | Recht EU | EU regulations (EUR-Lex) | `EU …` |
+| `audit` | Audit und Managementsysteme | ISO management-system and audit standards (9001, 14001, 45001, 19011 …) | – |
+| `it` | IT und Informationssicherheit | ISO/IEC 27000 family, 22301, 20000-1, 42001 | – |
 | `eigene` | Eigene Vorgaben | the office's own rules (a file in the archive) | – |
 | `vertraege` | Verträge und Fristen | contracts with a deadline (a file in the archive) | – |
 

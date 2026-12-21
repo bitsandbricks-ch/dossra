@@ -76,3 +76,18 @@ def test_deadline_note():
     assert gl.deadline_note(entry, today) is None  # too far ahead
     entry.deadline = date(2026, 12, 1)
     assert gl.deadline_note(entry, today) is None  # past
+
+
+def test_bundled_iso_entries_are_register_only():
+    import json
+    from importlib import resources
+
+    from dossra.modules import grundlagen as gl
+    rows = json.loads(resources.files("dossra.data").joinpath("norm_register.json").read_text("utf-8"))["norms"]
+    iso = [r for r in rows if r["publisher"] == "ISO"]
+    assert {r["pack"] for r in iso} == {"technik", "audit", "it"}
+    assert {"ISO 9001", "ISO/IEC 27001", "ISO 19011", "ISO 16739-1"} <= {r["code"] for r in iso}
+    for r in iso:  # paid: no text, no link to a download, only the catalogue page
+        assert gl.is_paid(r["code"], r["publisher"]) and not r.get("text_indexed") and not r.get("full_text_url")
+        assert r["viewer_url"].startswith("https://www.iso.org/standard/")
+    assert len({r["code"] for r in rows}) == len(rows)

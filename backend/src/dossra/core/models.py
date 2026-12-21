@@ -256,7 +256,7 @@ class ProjectMember(Base):
 NORM_STATUSES = ("gültig", "wird ersetzt", "ersetzt", "zurückgezogen", "Entwurf")
 
 # The Grundlagen packs (docs/grundlagen.md). Keys are stored; the web UI shows the German names.
-NORM_PACKS = ("bau_ch", "recht_ch", "technik", "eu_recht", "eigene", "vertraege")
+NORM_PACKS = ("bau_ch", "recht_ch", "technik", "eu_recht", "audit", "it", "eigene", "vertraege")
 
 
 class Norm(Base):
@@ -307,7 +307,7 @@ class Norm(Base):
         UniqueConstraint("code", "edition", name="uq_norm_edition"),
         CheckConstraint("status IN ('gültig', 'wird ersetzt', 'ersetzt', 'zurückgezogen', 'Entwurf')",
                         name="ck_norm_status"),
-        CheckConstraint("pack IN ('bau_ch', 'recht_ch', 'technik', 'eu_recht', 'eigene', 'vertraege')",
+        CheckConstraint("pack IN ('bau_ch', 'recht_ch', 'technik', 'eu_recht', 'audit', 'it', 'eigene', 'vertraege')",
                         name="ck_norm_pack"),
     )
 

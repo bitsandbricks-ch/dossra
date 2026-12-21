@@ -44,6 +44,8 @@ PACK_LABELS = {
     "recht_ch": "Recht CH",
     "technik": "Technik",
     "eu_recht": "Recht EU",
+    "audit": "Audit und Managementsysteme",
+    "it": "IT und Informationssicherheit",
     "eigene": "Eigene Vorgaben",
     "vertraege": "Verträge und Fristen",
 }

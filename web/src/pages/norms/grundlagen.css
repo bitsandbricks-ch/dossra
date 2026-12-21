@@ -56,6 +56,8 @@
 .gl-tag.pack-technik { background: #f3f3f5; color: #3f3f46; }
 .gl-tag.pack-eu_recht { background: #eef1f8; color: #2b3f73; }
 .gl-tag.pack-eigene { background: #fdf6e7; color: #8a5700; }
+.gl-tag.pack-audit { background: #eef1f6; color: #1f3a5f; }
+.gl-tag.pack-it { background: #eef5f3; color: #24584c; }
 .gl-tag.pack-vertraege { background: #f6eef4; color: #6b2d5c; }
 .gl-tag.full { background: var(--d-chip); color: var(--d-chip-text); }
 .gl-tag.link { background: #e8edf4; color: var(--d-planblau); }
