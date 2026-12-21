@@ -4,9 +4,11 @@
  * for scans), so it can differ from the original layout: the "open" button shows the real file.
  */
 import { Loader } from '@mantine/core';
+import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentPageText, type SearchHit } from '../../api';
 import { formatBytes, formatDate, markWords, queryWords } from '../../format';
+import { fileHref } from '../files/api';
 import { Parts } from './Parts';
 import { OpenButton } from './ResultsTable';
 
@@ -106,7 +108,8 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
                 <b>{info.status === 'error' ? 'Nicht lesbar:' : 'Noch nicht gelesen.'}</b> {info.note ?? ''}
               </div>
             )}
-            <div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Link className="open-button" to={fileHref(info.id, query, current)}>Ansehen</Link>
               <OpenButton hit={info} />
             </div>
             {info.pages.length > 0 && (

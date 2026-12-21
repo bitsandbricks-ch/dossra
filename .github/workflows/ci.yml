@@ -39,7 +39,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             tesseract-ocr tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ita tesseract-ocr-eng ghostscript unpaper \
-            samba
+            samba libreoffice-writer-nogui
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
@@ -117,7 +117,7 @@ jobs:
       - name: Smoke test
         run: |
           # Bootstrap created the admin and the norm register; OCR tools are installed in the image.
-          docker compose exec -T dossra sh -c 'tesseract --list-langs | grep -q deu && which ocrmypdf gs'
+          docker compose exec -T dossra sh -c 'tesseract --list-langs | grep -q deu && which ocrmypdf gs soffice'
           curl -fsS -o /dev/null http://localhost:8000/api/openapi.json
           curl -fsS -c cookies.txt -H 'Content-Type: application/json' \
             -d '{"email": "admin@example.ch", "password": "ci-only-password"}' http://localhost:8000/api/auth/login
