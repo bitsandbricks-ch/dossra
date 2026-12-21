@@ -300,6 +300,21 @@
   .mod-basis { flex-wrap: wrap; }
   .mod-basis-licence { text-align: left; }
 }
+/* One module's settings (/admin/lizenz/<id>). Switch rows are the .fx-row of the Funktionen page. */
+.ms-back { display: inline-block; font-size: 13px; margin: 0 0 8px; text-decoration: none; color: var(--d-planblau); }
+.ms-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.ms-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.ms-message { margin-left: auto; font-size: 13px; color: var(--d-muted); }
+.ms-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.ms-card-head { display: flex; gap: 12px; align-items: baseline; }
+.ms-card-head .mod-muted { margin-right: auto; }
+.ms-cantons { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); column-gap: 18px; }
+.ms-unlicensed { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--d-line-soft); font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; }
+.ms-parts { padding-left: 22px; }
+.mod-card-foot { gap: 8px; }
+.ms-head + .warn-note { margin-bottom: 14px; }
+.mod-key .mod-addons { margin-bottom: 4px; }
+@media (max-width: 1000px) { .ms-main { align-self: stretch; } }
 @media (max-width: 640px) { .mod-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Übersicht: "Was liegt auf meinem NAS?" (/admin), board "Idee 13" ───── */

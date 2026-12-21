@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import geodata
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Parcel
@@ -49,14 +50,11 @@ def _filters(kanton: str | None = None, gemeinde: str | None = None, zone: str |
 
 
 def _online_allowed(s: Session, canton: str | None = None) -> bool:
-    """Outbound lookups on, and the data parts switched on in System › Funktionen (once that module exists)."""
+    """Outbound lookups on, the data parts switched on, and the canton (if known) licensed and switched on."""
     if not get_settings().outbound_enabled:
         return False
-    try:
-        from ..geodata import is_enabled  # Idee 17; until it is merged, everything is on
-    except ImportError:
-        return True
-    return is_enabled(s, "ch.gwr") and (canton is None or is_enabled(s, f"{canton.lower()}.grundstuecke"))
+    on = geodata.checker(s)
+    return on("ch.gwr") and (canton is None or on(f"{canton.lower()}.grundstuecke"))
 
 
 def fetch_online(s: Session, query: pc.Query) -> tuple[Parcel | None, str | None]:
@@ -64,7 +62,7 @@ def fetch_online(s: Session, query: pc.Query) -> tuple[Parcel | None, str | None
     if not _online_allowed(s):
         return None, "Online-Abfragen sind ausgeschaltet."
     try:
-        data = online.lookup(query)
+        data = online.lookup(query, enabled=geodata.checker(s))
     except online.LookupError_ as exc:
         return None, str(exc)
     if not data:
@@ -83,6 +81,13 @@ def search_number(s: Session, query: pc.Query, f: pc.Filters, stored: set[str]) 
         found, more = online.find_parcels(query, [k.upper() for k in f.kanton])
     except online.LookupError_ as exc:
         return None, {"found": False, "note": str(exc)}
+    on = geodata.checker(s)
+    allowed = [h for h in found if on(f"{h['canton'].lower()}.grundstuecke")]
+    if found and not allowed:
+        off = ", ".join(sorted({h["canton"] for h in found}))
+        return None, {"found": False, "note": f"Nur in Kantonen gefunden, die ausgeschaltet oder nicht lizenziert "
+                                              f"sind: {off} (System › Module und Lizenz)."}
+    found = allowed
     hit = online.exact(query, found)
     if hit or not found:
         if not hit and not query.place:
@@ -145,7 +150,9 @@ def on_map(bbox: str = Query(max_length=100), s: Session = DB, p: Principal = De
         found = online.parcels_in((x1, y1, x2, y2))
     except online.LookupError_ as exc:
         raise HTTPException(502, str(exc)) from exc
-    return {"items": pc.add_register(s, p, found["items"]), "truncated": found["truncated"]}
+    on = geodata.checker(s)
+    items = [x for x in found["items"] if not x["canton"] or on(f"{x['canton'].lower()}.grundstuecke")]
+    return {"items": pc.add_register(s, p, items), "truncated": found["truncated"]}
 
 
 class Clicked(BaseModel):
@@ -163,7 +170,7 @@ def add_clicked(body: Clicked, s: Session = DB, p: Principal = Depends(principal
             raise HTTPException(503, "Online-Abfragen sind ausgeschaltet.")
         e, n = pc.wgs84_to_lv95(body.lat, body.lon)
         try:
-            data = online.lookup(pc.Query("coord", e=e, n=n))
+            data = online.lookup(pc.Query("coord", e=e, n=n), enabled=geodata.checker(s))
         except online.LookupError_ as exc:
             raise HTTPException(502, str(exc)) from exc
         if not data or data["egrid"] != body.egrid.upper():
@@ -192,7 +199,7 @@ def refresh(pid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) 
     if not _online_allowed(s, x.canton):
         raise HTTPException(503, "Online-Abfragen sind ausgeschaltet.")
     try:
-        data = online.lookup(pc.Query("coord", e=x.e, n=x.n))
+        data = online.lookup(pc.Query("coord", e=x.e, n=x.n), enabled=geodata.checker(s))
     except online.LookupError_ as exc:
         raise HTTPException(502, str(exc)) from exc
     if not data or data["egrid"] != x.egrid:

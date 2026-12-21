@@ -38,7 +38,7 @@ def env(monkeypatch):
     from dossra.modules import parcels as pc
     from dossra.modules import parcels_online as online
 
-    monkeypatch.setattr(online, "lookup", lambda query, client=None: None)  # never reach geo.admin.ch in tests
+    monkeypatch.setattr(online, "lookup", lambda query, client=None, enabled=None: None)  # never reach geo.admin.ch in tests
     monkeypatch.setattr(online, "find_parcels", lambda query, cantons=None, client=None: ([], False))
     get_settings.cache_clear()
     reset_engine()
@@ -166,7 +166,7 @@ def test_online_fallback_stores_the_parcel(env, monkeypatch):
 
     seen = []
 
-    def fake(query, client=None):
+    def fake(query, client=None, enabled=None):
         seen.append(query.kind)
         return _parcel("CH900000000099", "Unterägeri", "ZG", "877", "Seestrasse 3", "W3", 1105, [1984])
 
@@ -190,7 +190,7 @@ def _online(monkeypatch, found, more=False):
 
     fetched = []
 
-    def lookup(query, client=None):
+    def lookup(query, client=None, enabled=None):
         fetched.append(query.egrid or query.text)
         hit = next((x for x in found if x["egrid"] == query.egrid), None)
         return _parcel(hit["egrid"][:-6] + "000077", hit["municipality"], hit["canton"], hit["number"], None, "W2", 500, []) \
@@ -218,6 +218,21 @@ def test_number_with_municipality_fetches_that_parcel(env, monkeypatch):
     assert fetched == ["CH414023227702"] and r["online"]["found"] and _labels_json(r) == ["Ingenbohl 1234"]
     r = c.get("/api/grundstuecke", params={"q": "Ingenbohl 1234"}).json()
     assert r["online"] is None and len(fetched) == 1  # stored now
+
+
+def test_number_leaves_out_cantons_that_are_off(env, monkeypatch):
+    from dossra.core.db import session_scope
+    from dossra.geodata.service import set_enabled
+
+    fetched = _online(monkeypatch, [AG, SZ])
+    with session_scope() as s:
+        set_enabled(s, "ag", False, None)
+    c = env["as"]("lead")
+    assert c.get("/api/grundstuecke", params={"q": "1234"}).json()["online"]["candidates"] == [SZ]
+    with session_scope() as s:
+        set_enabled(s, "sz", False, None)
+    r = c.get("/api/grundstuecke", params={"q": "Ingenbohl 1234"}).json()
+    assert "ausgeschaltet oder nicht lizenziert sind: AG, SZ" in r["online"]["note"] and fetched == []
 
 
 def test_part_of_a_number_is_no_hit(env, monkeypatch):
@@ -291,7 +306,7 @@ def test_map_section_and_click(env, monkeypatch):
 
     found = _parcel("CH900000000077", "Oberägeri", "ZG", "77", None, "W2", 500, [1980])
     found["buildings"][0] |= {"category": "1020", "heating": "7540"}
-    monkeypatch.setattr(online, "lookup", lambda query, client=None: found)
+    monkeypatch.setattr(online, "lookup", lambda query, client=None, enabled=None: found)
     click = {"egrid": "CH900000000077", "lat": 47.13, "lon": 8.6}
     d = c.post("/api/grundstuecke/holen", json=click).json()
     assert d["label"] == "Oberägeri 77"
@@ -299,6 +314,13 @@ def test_map_section_and_click(env, monkeypatch):
     assert c.get(f"/api/grundstuecke/{d['id']}").status_code == 200
     # The click hit the neighbour: nothing is stored under the wrong number.
     assert c.post("/api/grundstuecke/holen", json=click | {"egrid": "CH900000000078"}).status_code == 404
+
+    # A canton that is off: no parcels from it in view.
+    from dossra.core.db import session_scope
+    from dossra.geodata.service import set_enabled
+    with session_scope() as s:
+        set_enabled(s, "zg", False, None)
+    assert c.get("/api/grundstuecke/karte", params={"bbox": "8.60,47.13,8.61,47.14"}).json()["items"] == []
 
 
 def _labels_json(r: dict) -> list[str]:
