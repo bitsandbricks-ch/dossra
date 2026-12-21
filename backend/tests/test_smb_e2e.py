@@ -43,14 +43,14 @@ NFD_NAME = unicodedata.normalize("NFD", "Grundriss Küche.pdf")  # how a Mac wri
 
 # The share as the office has it. Values are file contents.
 FILES = {
-    "LIESMICH.txt": "Projektablage ARDE",
-    "Projekte/2402_Doppelkindergarten_Brunnen/01_Wettbewerb/Bericht.pdf": "Jurybericht",
-    "Projekte/2402_Doppelkindergarten_Brunnen/03_Bauprojekt/Geländer Höhe.pdf": "Geländerhöhe 1.0 m",
-    f"Projekte/2402_Doppelkindergarten_Brunnen/03_Bauprojekt/{NFD_NAME}": "Küche",
-    "Projekte/2402_Doppelkindergarten_Brunnen/03_Bauprojekt/Plan d'ensemble (Rev. B) #2.txt": "Sonderzeichen",
-    "Projekte/2205_MFH_Hansen_Oberägeri/04_Bewilligung/Baugesuch Oberägeri.pdf": "Baugesuch",
-    "Projekte/2205_MFH_Hansen_Oberägeri/99_Archiv_alt/alt.pdf": "ausgeschlossen per Einstellung",
-    "Projekte/2205_MFH_Hansen_Oberägeri/Notiz.bak": "ausgeschlossen per Einstellung",
+    "LIESMICH.txt": "Projektablage Demo",
+    "Projekte/2401_Kindergarten_Brunnen/01_Wettbewerb/Bericht.pdf": "Jurybericht",
+    "Projekte/2401_Kindergarten_Brunnen/03_Bauprojekt/Geländer Höhe.pdf": "Geländerhöhe 1.0 m",
+    f"Projekte/2401_Kindergarten_Brunnen/03_Bauprojekt/{NFD_NAME}": "Küche",
+    "Projekte/2401_Kindergarten_Brunnen/03_Bauprojekt/Plan d'ensemble (Rev. B) #2.txt": "Sonderzeichen",
+    "Projekte/2205_MFH_Seestrasse_Oberägeri/04_Bewilligung/Baugesuch Oberägeri.pdf": "Baugesuch",
+    "Projekte/2205_MFH_Seestrasse_Oberägeri/99_Archiv_alt/alt.pdf": "ausgeschlossen per Einstellung",
+    "Projekte/2205_MFH_Seestrasse_Oberägeri/Notiz.bak": "ausgeschlossen per Einstellung",
     "Projekte/_Diverses/Bauprogramm.xlsx": "Bauprogramm",
     "Projekte/_Diverses/leer.txt": "",
     # OS and NAS clutter that is never indexed
@@ -200,7 +200,7 @@ def test_file_metadata(nas):
     _, share = nas
     files = {f.ref: f for f in list_all(provider(nas, open_url="smb://nas/Projekte"))}
     f = files["LIESMICH.txt"]
-    assert f.size == len("Projektablage ARDE")
+    assert f.size == len("Projektablage Demo")
     assert abs(f.modified_at.timestamp() - (share / "LIESMICH.txt").stat().st_mtime) < 1
     assert f.groups is None  # folder rules in Dossra decide who sees it
     assert f.open_url == "smb://nas/Projekte/LIESMICH.txt"
@@ -213,21 +213,21 @@ def test_excludes(nas):
     assert not any("99_Archiv" in r or "@eaDir" in r or "#recycle" in r or "/._" in r or "~$" in r for r in refs)
     # Without the custom excludes the archive folder and the .bak file are listed again.
     refs = {f.ref for f in list_all(provider(nas, exclude=[]))}
-    assert "Projekte/2205_MFH_Hansen_Oberägeri/Notiz.bak" in refs
-    assert "Projekte/2205_MFH_Hansen_Oberägeri/99_Archiv_alt/alt.pdf" in refs
+    assert "Projekte/2205_MFH_Seestrasse_Oberägeri/Notiz.bak" in refs
+    assert "Projekte/2205_MFH_Seestrasse_Oberägeri/99_Archiv_alt/alt.pdf" in refs
 
 
 def test_umlauts_and_special_characters(nas):
     p = provider(nas)
     files = {f.ref: f for f in list_all(p)}
-    nfd_ref = f"Projekte/2402_Doppelkindergarten_Brunnen/03_Bauprojekt/{NFD_NAME}"
+    nfd_ref = f"Projekte/2401_Kindergarten_Brunnen/03_Bauprojekt/{NFD_NAME}"
     assert nfd_ref in files  # ref stays as the NAS spells it, so the file can be read again
     assert files[nfd_ref].path == nfc(nfd_ref)  # path is composed, so "Küche" matches in search
     assert files[nfd_ref].name == "Grundriss Küche.pdf"
     assert asyncio.run(p.read_file(nfd_ref, 1000)) == "Küche".encode()
-    for ref in ("Projekte/2402_Doppelkindergarten_Brunnen/03_Bauprojekt/Geländer Höhe.pdf",
-                "Projekte/2402_Doppelkindergarten_Brunnen/03_Bauprojekt/Plan d'ensemble (Rev. B) #2.txt",
-                "Projekte/2205_MFH_Hansen_Oberägeri/04_Bewilligung/Baugesuch Oberägeri.pdf"):
+    for ref in ("Projekte/2401_Kindergarten_Brunnen/03_Bauprojekt/Geländer Höhe.pdf",
+                "Projekte/2401_Kindergarten_Brunnen/03_Bauprojekt/Plan d'ensemble (Rev. B) #2.txt",
+                "Projekte/2205_MFH_Seestrasse_Oberägeri/04_Bewilligung/Baugesuch Oberägeri.pdf"):
         assert files[ref].path == ref
         assert asyncio.run(p.read_file(ref, 1000)) == FILES[ref].encode()
 
@@ -280,7 +280,7 @@ def test_unknown_user(nas):
 
 def test_read_file_limits(nas):
     p = provider(nas)
-    assert asyncio.run(p.read_file("LIESMICH.txt", 18)) == b"Projektablage ARDE"
+    assert asyncio.run(p.read_file("LIESMICH.txt", 18)) == b"Projektablage Demo"
     with pytest.raises(Exception, match="zu gross"):
         asyncio.run(p.read_file("LIESMICH.txt", 5))
     with pytest.raises(NotFound):
@@ -367,29 +367,33 @@ def test_symlink_loop_ends(nas):
         loop.unlink()
 
 
-# --- optional: the ARDE demo share -----------------------------------------------------------------------------------
+# --- optional: the demo share from demo-data/ -----------------------------------------------------------------------------------
+
+DEMO_SHARES = ("Dossra-Demo", "ARDE-Demo")  # folder name of the demo share, newest first
+
 
 def _demo_dir() -> Path | None:
-    """The unpacked demo data: DOSSRA_DEMO_DIR, or demo-data/out from generate.py. Holds ARDE-Demo/ and manifest.json
-    (or _dossra/manifest.json as in the zip)."""
+    """The unpacked demo data: DOSSRA_DEMO_DIR, or demo-data/out from generate.py. Holds the share folder and
+    manifest.json (or _dossra/manifest.json as in the zip)."""
     candidates = [os.environ.get("DOSSRA_DEMO_DIR"), Path(__file__).resolve().parents[2] / "demo-data" / "out"]
     for c in candidates:
-        if c and (Path(c) / "ARDE-Demo").is_dir():
+        if c and any((Path(c) / name).is_dir() for name in DEMO_SHARES):
             return Path(c)
     return None
 
 
-@pytest.mark.skipif(_demo_dir() is None, reason="no ARDE demo data (run demo-data/generate.py or set DOSSRA_DEMO_DIR)")
-def test_arde_demo_share(nas):
+@pytest.mark.skipif(_demo_dir() is None, reason="no demo data (run demo-data/generate.py or set DOSSRA_DEMO_DIR)")
+def test_demo_share(nas):
     demo = _demo_dir()
+    source = next(demo / name for name in DEMO_SHARES if (demo / name).is_dir())
     manifest_path = next(p for p in (demo / "manifest.json", demo / "_dossra" / "manifest.json") if p.exists())
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     _, share = nas
-    target = share / "ARDE-Demo"
-    shutil.copytree(demo / "ARDE-Demo", target)
+    target = share / "Demo"
+    shutil.copytree(source, target)
     subprocess.run(["chmod", "-R", "a+rX", str(target)], check=True)
     try:
-        p = provider(nas, base_path="ARDE-Demo", exclude=[])
+        p = provider(nas, base_path="Demo", exclude=[])
         files = {nfc(f.path): f for f in list_all(p)}
         expected = {nfc(m["path"]) for m in manifest["files"] if not (m.get("edge_case") or "").endswith("_ignore")}
         assert set(files) == expected

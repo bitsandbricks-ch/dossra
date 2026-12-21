@@ -32,7 +32,7 @@ In GitHub Actions: `sudo apt-get install -y samba`, then the same `sudo -E env "
 
 ## What the fixture builds
 
-`nas()` in `test_smb_e2e.py` writes a small ARDE-like share into a temp folder, a throwaway `smb.conf` (own port,
+`nas()` in `test_smb_e2e.py` writes a small office-like share into a temp folder, a throwaway `smb.conf` (own port,
 own state folders, SMB2+, no guest) and starts `smbd` in its own process session. The share is read only for both
 accounts:
 
@@ -57,7 +57,7 @@ accounts:
 - The share is unchanged after listing and reading every file.
 - A symlink to a parent folder ends after 32 folder levels instead of looping forever.
 - Paging: 2,500 files in pages of 1,000, every file once, same order on every walk.
-- Optional: the ARDE demo share. Set `DOSSRA_DEMO_DIR` to the unpacked `ARDE-Demo.zip` (or run
+- Optional: the demo share. Set `DOSSRA_DEMO_DIR` to the unpacked demo zip (or run
   `demo-data/generate.py`, which writes `demo-data/out`). Every file in `manifest.json` is listed except the
   `*_ignore` edge cases, and the bytes read over SMB match the files.
 
