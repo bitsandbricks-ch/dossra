@@ -10,7 +10,8 @@
  * The search page opens this page with the search words and the page of the best hit (fileHref in api.ts).
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { backLink, cameFrom } from '../../shell/cameFrom';
 import { ApiError } from '../../api';
 import { formatBytes, formatDate, snippetParts } from '../../format';
 import { downloadUrl, fileDetails, previewUrl, searchInFile, type FileDetails, type FileSearchResult } from './api';
@@ -24,6 +25,10 @@ export function FilePage() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  const here = useLocation();
+  // Back to the page the person came from (search, a project, the saved searches …), named after it.
+  // Worked out once per opened file: searching inside the file changes ?q, which is not a new place.
+  const back = useMemo(() => backLink(cameFrom(here.pathname + here.search)), [id]);
   const startPage = Number(params.get('seite')) || null;
 
   const [file, setFile] = useState<FileDetails | null>(null);
@@ -136,7 +141,7 @@ export function FilePage() {
       <div className="notice">
         <span className="label">Datei</span>
         <div>{error}</div>
-        <Link to={q ? `/?q=${encodeURIComponent(q)}` : '/'}>Zurück zur Suche</Link>
+        <Link to={back.to}>{back.label}</Link>
       </div>
     );
   }
@@ -155,7 +160,7 @@ export function FilePage() {
   return (
     <div className="file-page fade">
       <header className="file-head">
-        <Link className="back" to={q ? `/?q=${encodeURIComponent(q)}` : '/'}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
+        <Link className="back" to={back.to}>← {back.label}</Link>
         <span className="sep" aria-hidden="true">|</span>
         {crumbs && <div className="crumbs">{crumbs} ›</div>}
         <h1 title={file.name}>{file.name}</h1>
