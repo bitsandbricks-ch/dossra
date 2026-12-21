@@ -72,6 +72,7 @@ def create_app() -> FastAPI:
         auth,
         features,
         files,
+        folders,
         grundstuecke,
         home,
         licence,
@@ -88,7 +89,8 @@ def create_app() -> FastAPI:
     for r in (auth.router, search.router, projects.router, norms_api.router, grundlagen_api.router, admin.router,
               admin_jobs.router, admin_duplicates.router, admin_exclusions.router, admin_overview.router, features.router,
               standort.router,
-              saved_searches.router, files.router, licence.router, home.router):
+              saved_searches.router, files.router, licence.router, home.router,
+              folders.router):
         app.include_router(r)
     app.include_router(site_api.router)  # Grundstück tab (own line to keep merges simple)
     app.include_router(grundstuecke.router)  # Grundstücke search (Idee 16)

@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentPageText, type SearchHit } from '../../api';
 import { formatBytes, formatDate, markWords, queryWords } from '../../format';
 import { fileHref, previewUrl } from '../files/api';
+import { folderHref, folderOf } from '../files/folders';
+import { PathCrumbs } from '../files/PathCrumbs';
 import { Parts } from './Parts';
 
 /** Endings the browser shows itself (as on the file page, backend modules/files.py IMAGE_EXTS and VIDEO_MIME). */
@@ -57,6 +59,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
   }, [id]);
 
   const media = info ? mediaKind(info.ext) : null;
+  const sourceId = info?.source?.id ?? hit?.source_id ?? null;
   // Images and videos show themselves, not their text (EXIF, OCR): no page to load.
   const current = info && !media ? (page ?? startPage(info, hit)) : null;
 
@@ -154,6 +157,11 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
           {info.ocr && <div className="panel-note">Text per Texterkennung (OCR) gelesen; er kann vom Original abweichen.</div>}
           <div className="panel-actions">
             <Link className="primary-button" style={{ flex: 1 }} to={fileHref(info.id, query, current)}>Datei öffnen</Link>
+            {sourceId && (
+              <Link className="outline-button" to={folderHref(sourceId, folderOf(info.path), { datei: info.id, q: query })}>
+                Im Ordner anzeigen
+              </Link>
+            )}
             {info.open_url && <a className="outline-button" href={info.open_url}>Im Finder</a>}
             <button type="button" className="quiet-button"
               onClick={() => void navigator.clipboard?.writeText(info.open_url ?? info.path).then(() => setSaid('Pfad kopiert'), () => setSaid('Kopieren nicht möglich'))}>
@@ -179,7 +187,9 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
               {info.status === 'indexed' ? (info.ocr ? 'mit OCR' : 'Text') : info.status === 'error' ? 'nicht lesbar' : 'noch nicht'}
             </div>
           </div>
-          <div className="path" style={{ marginTop: 0 }}>{info.path}</div>
+          <div className="path" style={{ marginTop: 0 }}>
+            <PathCrumbs sourceId={sourceId} sourceName={info.source?.name ?? hit?.source} path={info.path} fileId={info.id} q={query} />
+          </div>
         </div>
       )}
     </section>
