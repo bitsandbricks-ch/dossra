@@ -104,7 +104,7 @@
 .model-help { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: var(--d-muted); background: rgba(255, 255, 255, 0.85); border-radius: 999px; padding: 3px 10px; pointer-events: none; }
 
 /* Right card: details */
-.file-info { flex: 0 1 300px; min-width: 260px; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+.file-info { flex: 0 1 360px; min-width: 300px; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
 .info-block { border: 1px solid var(--f-line); border-radius: 10px; overflow: hidden; }
 .info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); font-size: 12px; }
 .info-grid > div { padding: 8px 12px; border-bottom: 1px solid var(--f-line-soft); min-width: 0; }
