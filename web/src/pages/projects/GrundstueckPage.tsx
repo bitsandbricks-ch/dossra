@@ -127,17 +127,17 @@ function Body({ projectId, site, busy, onRefresh, onPdf }: { projectId: string; 
       <div className="gs-cols">
         <div className="gs-left">
           <MapCard projectId={projectId} d={d} stamp={site.fetched_at} />
-          <Card title="Gebäude und Umgebung" source="Quelle: geo.admin.ch: GWR (BFS), Naturgefahren und Lärm (BAFU), Erdbebenzonen (BAFU), sonnendach.ch (BFE), swissALTI3D">
+          <Card title="Gebäude und Umgebung" source="Quelle: geo.admin.ch: GWR (BFS), Baugrundklassen (BAFU), sonnendach.ch (BFE), swissALTI3D. Lärm und Gefahren nur als Karte (BAFU).">
             <Grid>
               <Row label="Gebäude (GWR)">{buildingText(d)}</Row>
               <Row label="Heizung">{d.buildings[0]?.heating ?? NOT_FOUND}</Row>
-              <Row label="Naturgefahren">{d.hazard ?? NOT_FOUND}</Row>
-              <Row label="Strassenlärm">
-                {d.noise.day == null && d.noise.night == null
-                  ? NOT_FOUND
-                  : [d.noise.day != null && `Tag ${d.noise.day} dB`, d.noise.night != null && `Nacht ${d.noise.night} dB`].filter(Boolean).join(' · ')}
+              <Row label="Naturgefahren">
+                <span className="gs-muted">auf der Karte «Gefahren» (Oberflächenabfluss)</span>
               </Row>
-              <Row label="Erdbebenzone">{d.quake_zone ? `${d.quake_zone} (SIA 261)` : NOT_FOUND}</Row>
+              <Row label="Strassenlärm">
+                <span className="gs-muted">auf der Karte «Lärm»</span>
+              </Row>
+              <Row label="Erdbeben">{d.ground_class ? `Baugrundklasse ${d.ground_class} (SIA 261)` : NOT_FOUND}</Row>
               <Row label="Solarpotenzial">
                 {d.solar ? `Dach: ${d.solar.label}${d.solar.mwh ? `, ${String(d.solar.mwh).replace('.', ',')} MWh/Jahr` : ''}` : NOT_FOUND}
               </Row>

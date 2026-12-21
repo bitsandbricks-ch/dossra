@@ -50,11 +50,11 @@ IDENTIFY = {
     "ch.bfe.solarenergie-eignung-daecher": [{"klasse": 4, "stromertrag": 15000, "flaeche": 80},
                                             {"klasse": 3, "stromertrag": 6000, "flaeche": 40},
                                             {"klasse": 1, "stromertrag": 900, "flaeche": 20}],
-    "ch.bafu.gefahren-gefaehrdungszonen": [{"zone": "Z1b"}],
-    "ch.bafu.laerm-strassenlaerm_tag": [{"id": 7, "lr_tag": 58.2}],
-    "ch.bafu.laerm-strassenlaerm_nacht": [{"id": 8, "lr_nacht": 48.7}],
+    "ch.bafu.gefahren-baugrundklassen": [{"bgk": "C", "referenz": "SIA 261"}],
     "ch.are.bauzonen": [{"ch_bez_d": "Wohnzonen"}],
 }
+NOT_QUERYABLE = {"ch.bafu.gefahren-gefaehrdungszonen", "ch.bafu.laerm-strassenlaerm_tag",
+                 "ch.bafu.laerm-strassenlaerm_nacht", "ch.bafu.gefaehrdungskarte-oberflaechenabfluss"}
 GWR = [{"egid": 190123456, "gbauj": 1962, "ganzwhg": 6, "gastw": 4, "garea": 310, "gkat": 1020, "genh1": 7530,
         "strname_deinr": "Lindenweg 4", "gkode": E + 2, "gkodn": N + 3, "egrid": EGRID}]
 
@@ -78,6 +78,8 @@ def transport(*, missing: set[str] | None = None, down: set[str] | None = None, 
                     "label": "<b>Lindenweg 4</b> 6315 Oberägeri", "origin": "address", "y": E, "x": N}}]})
             if path.endswith("/identify"):
                 layers = q["layers"].removeprefix("all:").split(",")
+                if set(layers) & NOT_QUERYABLE:  # as the real service: these layers cannot be queried
+                    return httpx.Response(400, json={"error": {"code": 400, "message": "No GeoTable was found"}})
                 results = []
                 for layer in layers:
                     if layer in missing:

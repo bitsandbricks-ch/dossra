@@ -8,7 +8,7 @@ Hinweis. Results go into ``project_site`` (one row per project) with the date, s
 Only the project's address, coordinates and EGRID leave the office. Nothing from the NAS. Off when
 DOSSRA_OUTBOUND_ENABLED=false. Sources and their terms: docs/grundstueck.md.
 
-Values are searchable: ``zone:W3``, ``es:II``, ``egrid:CH…``, ``parzelle:1234``, ``erdbebenzone:Z1b`` find the files
+Values are searchable: ``zone:W3``, ``es:II``, ``egrid:CH…``, ``parzelle:1234``, ``baugrundklasse:C`` find the files
 of projects whose parcel matches (search/query.py, SITE_FIELDS).
 """
 
@@ -42,9 +42,10 @@ PARCEL_LAYER = "ch.kantone.cadastralwebmap-farbe"
 GWR_LAYER = "ch.bfs.gebaeude_wohnungs_register"
 ZONES_LAYER = "ch.are.bauzonen"
 SOLAR_LAYER = "ch.bfe.solarenergie-eignung-daecher"
-QUAKE_LAYER = "ch.bafu.gefahren-gefaehrdungszonen"  # Erdbebenzonen nach SIA 261
+GROUND_LAYER = "ch.bafu.gefahren-baugrundklassen"  # seismische Baugrundklasse nach SIA 261 (field bgk)
+# Shown as map pictures only: geo.admin.ch does not allow point queries on these (identify answers HTTP 400
+# "No GeoTable was found", checked live 2026-12-21). Earthquake zones (ch.bafu.gefahren-gefaehrdungszonen) neither.
 NOISE_DAY_LAYER = "ch.bafu.laerm-strassenlaerm_tag"
-NOISE_NIGHT_LAYER = "ch.bafu.laerm-strassenlaerm_nacht"
 HAZARD_LAYER = "ch.bafu.gefaehrdungskarte-oberflaechenabfluss"
 
 # Map pictures: one per button on the map card, layers bottom to top. Parcels always on top.
@@ -178,34 +179,15 @@ def _solar(c: httpx.Client, e: float, n: float) -> dict | None:
     return {"class": best, "label": SOLAR_CLASS.get(best, str(best)), "mwh": round(kwh / 1000, 1) if kwh else None}
 
 
-_QUAKE = re.compile(r"\bZ\s?([123][ab]?)\b")
+_GROUND = re.compile(r"^[A-F]$")
 
 
-def _quake(c: httpx.Client, e: float, n: float) -> str | None:
-    for f in geoadmin.identify(c, [QUAKE_LAYER], e, n):
-        for v in f.attributes.values():
-            m = _QUAKE.search(str(v))
-            if m:
-                return "Z" + m.group(1)
-    return None
-
-
-def _noise(c: httpx.Client, layer: str, e: float, n: float) -> int | None:
-    for f in geoadmin.identify(c, [layer], e, n):
-        for k, v in f.attributes.items():
-            if k.lower() in ("id", "fid", "objectid"):
-                continue
-            x = _num(v)
-            if x is not None and 20 <= x <= 100:  # a level in dB(A)
-                return round(x)
-    return None
-
-
-def _hazard(c: httpx.Client, e: float, n: float) -> str | None:
-    for f in geoadmin.identify(c, [HAZARD_LAYER], e, n):
-        vals = [str(v) for k, v in f.attributes.items() if k.lower() not in ("id", "fid") and isinstance(v, str) and v]
-        if vals:
-            return "Oberflächenabfluss: " + vals[0]
+def _ground_class(c: httpx.Client, e: float, n: float) -> str | None:
+    """Seismic ground class A to F (SIA 261). Where the map has no class, nothing is said."""
+    for f in geoadmin.identify(c, [GROUND_LAYER], e, n):
+        v = str(f.attributes.get("bgk") or "").strip().upper()
+        if _GROUND.match(v):
+            return v
     return None
 
 
@@ -280,10 +262,7 @@ def lookup(c: httpx.Client, query: str, *, with_maps: bool = True) -> dict:
         "buildings": buildings,
         "height": attempt("Terrainhöhe", geoadmin.height, c, e, n),
         "solar": attempt("Solarpotenzial", _solar, c, be, bn),
-        "quake_zone": attempt("Erdbebenzone", _quake, c, e, n),
-        "noise": {"day": attempt("Strassenlärm Tag", _noise, c, NOISE_DAY_LAYER, be, bn),
-                  "night": attempt("Strassenlärm Nacht", _noise, c, NOISE_NIGHT_LAYER, be, bn)},
-        "hazard": attempt("Naturgefahren", _hazard, c, e, n),
+        "ground_class": attempt("Baugrundklasse", _ground_class, c, e, n),
     }
     maps: dict[str, bytes] = {}
     if with_maps:
@@ -361,7 +340,7 @@ def fetch_job(ctx: JobContext) -> dict:
         row.parcel = str(data["parcel"].get("number") or "") or None
         row.zone = data["zone"].get("code")
         row.es = (data.get("oereb") or {}).get("es")
-        row.quake_zone = data.get("quake_zone")
+        row.ground_class = data.get("ground_class")
     return {"egrid": data["parcel"].get("egrid"), "notes": len(data["notes"])}
 
 
@@ -386,7 +365,7 @@ def fetch_oereb_pdf(s: Session, row: ProjectSite) -> Path:
 
 # Search fields (search/query.py): the person writes zone:W3, Dossra finds the files of projects on such parcels.
 SITE_FIELDS = {"zone": "zone", "es": "es", "empfindlichkeitsstufe": "es", "egrid": "egrid", "parzelle": "parcel",
-               "erdbebenzone": "quake_zone"}
+               "baugrundklasse": "ground_class"}
 
 
 def resolve_field(s: Session, p: Principal, field: str, value: str) -> list[str]:

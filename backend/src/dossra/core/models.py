@@ -200,7 +200,7 @@ class ProjectSite(Base):
     parcel: Mapped[str | None] = mapped_column(String(40))
     zone: Mapped[str | None] = mapped_column(String(20), index=True)
     es: Mapped[str | None] = mapped_column(String(5))
-    quake_zone: Mapped[str | None] = mapped_column(String(10))
+    ground_class: Mapped[str | None] = mapped_column(String(10), comment="seismic ground class A-F (SIA 261)")
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
     error: Mapped[str | None] = mapped_column(Text)
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

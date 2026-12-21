@@ -50,8 +50,7 @@ def test_lookup_by_address_fills_every_section():
     assert (b["egid"], b["year"], b["flats"], b["heating"]) == ("190123456", 1962, 6, "Öl")
     assert d["height"] == 742.3
     assert d["solar"] == {"class": 4, "label": "sehr gut", "mwh": 21.0}  # class 1 roof left out
-    assert d["quake_zone"] == "Z1b"
-    assert d["noise"] == {"day": 58, "night": 49}
+    assert d["ground_class"] == "C"
     assert d["notes"] == []
     assert set(r["maps"]) == {"zonen", "luftbild", "laerm", "gefahren"}
     assert d["map"]["layers"] == ["zonen", "luftbild", "laerm", "gefahren"]
@@ -65,11 +64,10 @@ def test_lookup_by_egrid():
 
 
 def test_missing_sources_say_not_found():
-    missing = {"ch.bafu.gefahren-gefaehrdungszonen", "ch.bafu.laerm-strassenlaerm_tag",
-               "ch.bafu.laerm-strassenlaerm_nacht", "ch.bfe.solarenergie-eignung-daecher"}
+    missing = {"ch.bafu.gefahren-baugrundklassen", "ch.bfe.solarenergie-eignung-daecher"}
     with geo_fake.client(missing=missing) as c:
         d = site.lookup(c, "Lindenweg 4, Oberägeri", with_maps=False)["data"]
-    assert d["quake_zone"] is None and d["solar"] is None and d["noise"] == {"day": None, "night": None}
+    assert d["ground_class"] is None and d["solar"] is None
     assert d["zone"]["code"] == "W3"  # the rest is still there
 
 

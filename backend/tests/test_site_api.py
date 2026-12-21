@@ -95,7 +95,7 @@ def test_first_open_fetches_once_and_keeps_the_result(env):
     assert r["status"] == "fertig" and r["fetched_at"]
     assert r["data"]["zone"]["code"] == "W3" and r["data"]["parcel"]["egrid"] == geo_fake.EGRID
     assert r["search"] == {"zone": "W3", "es": "II", "egrid": geo_fake.EGRID, "parzelle": "1234",
-                           "erdbebenzone": "Z1b"}
+                           "baugrundklasse": "C"}
     assert [b["title"] for b in r["baudaten"]][0] == "Baupreisindex"
     assert run_fetch_jobs() == 0  # stored: no new outbound call
     pic = c.get(f"{url}/karte/zonen")

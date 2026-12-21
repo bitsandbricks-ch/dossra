@@ -49,7 +49,7 @@ FIELDS = {
     "quelle": "source",
 }
 # Grundstück values of a project (modules/site.py): zone:W3 finds the files of projects on a W3 parcel.
-SITE_FIELDS = {"zone", "es", "empfindlichkeitsstufe", "egrid", "parzelle", "erdbebenzone"}
+SITE_FIELDS = {"zone", "es", "empfindlichkeitsstufe", "egrid", "parzelle", "baugrundklasse"}
 # Fields searched by a plain word, with their weight: a word in the title or file name counts more than in the text.
 STEMMED_DEFAULT = (("title", 3.0), ("name", 3.0), ("path", 1.5), ("content", 1.0))
 SPELLING_WEIGHT = 0.8  # same word, other spelling (exact folded field)

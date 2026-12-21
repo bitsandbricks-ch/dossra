@@ -178,9 +178,8 @@ export interface SiteData {
   buildings: SiteBuilding[];
   height: number | null;
   solar: { class: number; label: string; mwh: number | null } | null;
-  quake_zone: string | null;
-  noise: { day: number | null; night: number | null };
-  hazard: string | null;
+  /** Seismic ground class A to F (SIA 261). */
+  ground_class: string | null;
   map?: { bbox: number[]; credits: Record<string, string>; layers: string[] };
   notes: string[];
 }
@@ -191,7 +190,7 @@ export interface SiteInfo {
   error: string | null;
   fetched_at: string | null;
   data: SiteData | null;
-  search: { zone: string | null; es: string | null; egrid: string | null; parzelle: string | null; erdbebenzone: string | null } | null;
+  search: { zone: string | null; es: string | null; egrid: string | null; parzelle: string | null; baugrundklasse: string | null } | null;
   oereb_pdf: { name: string; at: string } | null;
   baudaten: { icon: string; title: string; detail: string; url: string }[];
   outbound: boolean;

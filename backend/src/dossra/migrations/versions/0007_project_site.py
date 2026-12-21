@@ -27,7 +27,7 @@ def upgrade() -> None:
     sa.Column('parcel', sa.String(length=40), nullable=True),
     sa.Column('zone', sa.String(length=20), nullable=True),
     sa.Column('es', sa.String(length=5), nullable=True),
-    sa.Column('quake_zone', sa.String(length=10), nullable=True),
+    sa.Column('ground_class', sa.String(length=10), nullable=True, comment='seismic ground class A-F (SIA 261)'),
     sa.Column('data', postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'"), nullable=False),
     sa.Column('error', sa.Text(), nullable=True),
     sa.Column('fetched_at', sa.DateTime(timezone=True), nullable=True),

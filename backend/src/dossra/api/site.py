@@ -59,7 +59,7 @@ def _out(x: Project, row: ProjectSite | None) -> dict:
         "status": status, "query": row.query if row else site.query_for(x), "error": row.error if row else None,
         "fetched_at": row.fetched_at.isoformat() if row and row.fetched_at else None, "data": data or None,
         "search": {"zone": row.zone, "es": row.es, "egrid": row.egrid, "parzelle": row.parcel,
-                   "erdbebenzone": row.quake_zone} if row else None,
+                   "baugrundklasse": row.ground_class} if row else None,
         "oereb_pdf": {"name": row.oereb_pdf_name, "at": row.oereb_pdf_at.isoformat()}
         if row and row.oereb_pdf_name else None,
         "baudaten": baudaten(canton), "outbound": get_settings().outbound_enabled,

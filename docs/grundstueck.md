@@ -14,7 +14,7 @@ tab opened ──> GET /api/projects/{id}/grundstueck
                          1. place:    EGRID (if the project has one) or address  -> LV95 coordinates
                          2. parcel:   cadastral web map (number, EGRID, outline)
                          3. ÖREB:     the canton's service for this place -> extract JSON (zone, ES, themes)
-                         4. GWR, terrain height, solar, earthquake zone, road noise, hazards, Bauzonen Schweiz
+                         4. GWR, terrain height, solar, seismic ground class, Bauzonen Schweiz
                          5. four map pictures (Zonen, Luftbild, Lärm, Gefahren), kept on disk
                        ──> table project_site (one row per project, data as JSON + search columns)
 ```
@@ -41,7 +41,7 @@ search term (`zone:W3 Brandschutz`):
 | `es:` / `empfindlichkeitsstufe:` | `es:II` (also `es:2`) | ÖREB extract, noise sensitivity level |
 | `egrid:` | `egrid:CH123456789012` | cadastral web map |
 | `parzelle:` | `parzelle:1234` | cadastral web map |
-| `erdbebenzone:` | `erdbebenzone:Z1b` | earthquake zones (BAFU) |
+| `baugrundklasse:` | `baugrundklasse:C` | seismic ground classes SIA 261 (BAFU) |
 
 Code: `SITE_FIELDS` in `search/query.py` and `resolve_field()` in `modules/site.py`. Only projects the person may see
 count.
@@ -50,13 +50,13 @@ count.
 
 | Source | Used for | Terms |
 |---|---|---|
-| geo.admin.ch REST API and WMS (`api3.geo.admin.ch`, `wms.geo.admin.ch`) | address search, parcel, GWR, height, solar, earthquake zones, noise, hazards, Bauzonen, map pictures | [General terms of use FSDI](https://www.geo.admin.ch/en/general-terms-of-use-fsdi): free, no key, fair use (~20'000 users a day is fair use), no high-intensity automated querying, cite the source. Dossra asks once per project and caches. |
+| geo.admin.ch REST API and WMS (`api3.geo.admin.ch`, `wms.geo.admin.ch`) | address search, parcel, GWR, height, solar, seismic ground class, Bauzonen, map pictures (also noise and hazards) | [General terms of use FSDI](https://www.geo.admin.ch/en/general-terms-of-use-fsdi): free, no key, fair use (~20'000 users a day is fair use), no high-intensity automated querying, cite the source. Dossra asks once per project and caches. |
 | Cantonal ÖREB cadastre services (federal extract 2.0) | zone, noise sensitivity level, themes, official PDF | Each canton must offer the service over HTTPS without authentication ([Weisung "Aufruf des Webservice"](https://www.cadastre-manual.admin.ch/dam/de/sd-web/WqC3xqprX0KA/Weisung-OEREB-XML-Aufruf-de.pdf)). The PDF is the official extract. The service for a place is found through the geo.admin.ch layer `ch.swisstopo-vd.stand-oerebkataster` (`oereb_webservice`). |
 | Baudaten links (BFS Baupreisindex, KBOB, Amtsblattportal, simap) | the "Baudaten" box | Links only. No values are fetched yet, so none are shown. |
 
 Layers used (`modules/site.py`): `ch.kantone.cadastralwebmap-farbe`, `ch.bfs.gebaeude_wohnungs_register`,
-`ch.are.bauzonen`, `ch.bfe.solarenergie-eignung-daecher`, `ch.bafu.gefahren-gefaehrdungszonen`,
-`ch.bafu.laerm-strassenlaerm_tag` / `_nacht`, `ch.bafu.gefaehrdungskarte-oberflaechenabfluss`, base maps
+`ch.are.bauzonen`, `ch.bfe.solarenergie-eignung-daecher`, `ch.bafu.gefahren-baugrundklassen`; map pictures only:
+`ch.bafu.laerm-strassenlaerm_tag`, `ch.bafu.gefaehrdungskarte-oberflaechenabfluss`; base maps
 `ch.swisstopo.pixelkarte-grau` and `ch.swisstopo.swissimage`. Field names of any layer:
 `https://api3.geo.admin.ch/rest/services/api/MapServer/<layer>`.
 
@@ -64,14 +64,19 @@ Layers used (`modules/site.py`): `ch.kantone.cadastralwebmap-farbe`, `ch.bfs.geb
 written from the published interfaces and tested with recorded-shape answers (`backend/tests/geo_fake.py`). On the
 first real install, open the tab of one project and check the job log (System › Aufgaben, `site.fetch`): a source
 that says "nichts gefunden" for a place where it should have data needs its layer or field name fixed in
-`modules/site.py`. Noise, earthquake zone and the surface-runoff hazard layer are the least certain: geo.admin.ch
-may not allow point queries on them, in which case they stay "nicht gefunden" and only the map shows them.
+`modules/site.py`.
+
+**Not queryable (checked live 2026-12-21 by another thread):** road noise, earthquake zones
+(`ch.bafu.gefahren-gefaehrdungszonen`) and the surface-runoff hazard map answer a point query with HTTP 400 "No GeoTable
+was found". The tab shows noise and hazards as map pictures only, and the seismic ground class instead of the
+earthquake zone. Cantonal hazard maps, rail noise, ISOS and contaminated sites come from the data modules
+(docs on Daten aus Bund und Kantonen).
 
 ## Known gaps
 
 - Ausnützung (AZ) and building height are set in the municipality's building rules, not in the ÖREB data. The tab
   links the rules document from the extract instead of a value.
-- Cantonal hazard maps (Gefahrenkarten) are not queried yet; the federal surface-runoff map is used.
+- Noise levels and the earthquake zone are not shown as values (see above); cantonal hazard maps come from the data modules.
 - Baudaten values (index figures, nearby building applications, tenders) are links for now.
 
 ## Tests

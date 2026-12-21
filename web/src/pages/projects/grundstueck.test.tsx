@@ -31,11 +31,11 @@ function site(over: Partial<SiteInfo> = {}): SiteInfo {
         ],
       },
       buildings: [{ egid: '190123456', address: 'Lindenweg 4', year: 1962, flats: 6, floors: 4, category: 'Wohngebäude', heating: 'Öl' }],
-      height: 742.3, solar: { class: 4, label: 'sehr gut', mwh: 21 }, quake_zone: 'Z1b', noise: { day: 58, night: 49 }, hazard: null,
+      height: null, solar: { class: 4, label: 'sehr gut', mwh: 21 }, ground_class: 'C',
       map: { bbox: [2687100, 1220355, 2687400, 1220505], credits: { zonen: '© swisstopo, ARE, Kantone' }, layers: ['zonen', 'luftbild'] },
       notes: [],
     },
-    search: { zone: 'W3', es: 'II', egrid: 'CH123456789012', parzelle: '1234', erdbebenzone: 'Z1b' },
+    search: { zone: 'W3', es: 'II', egrid: 'CH123456789012', parzelle: '1234', baugrundklasse: 'C' },
     oereb_pdf: null,
     baudaten: [{ icon: '₣', title: 'Baupreisindex', detail: 'BFS, halbjährlich', url: 'https://www.bfs.admin.ch' }],
     outbound: true,
@@ -89,8 +89,8 @@ describe('Grundstück tab', () => {
     expect(screen.getByText("1'240 m²")).toBeInTheDocument();
     expect(screen.getByText('1234, Oberägeri ZG')).toBeInTheDocument();
     expect(screen.getByText('EGID 190 123 456 · Baujahr 1962 · 6 Wohnungen')).toBeInTheDocument();
-    expect(screen.getByText('Tag 58 dB · Nacht 49 dB')).toBeInTheDocument();
-    expect(screen.getByText('Z1b (SIA 261)')).toBeInTheDocument();
+    expect(screen.getByText('auf der Karte «Lärm»')).toBeInTheDocument();
+    expect(screen.getByText('Baugrundklasse C (SIA 261)')).toBeInTheDocument();
     expect(screen.getByText('CH 1234 5678 9012')).toBeInTheDocument();
     expect(screen.getByText('Dach: sehr gut, 21 MWh/Jahr')).toBeInTheDocument();
     expect(screen.getByText('betroffen: W3')).toBeInTheDocument();
