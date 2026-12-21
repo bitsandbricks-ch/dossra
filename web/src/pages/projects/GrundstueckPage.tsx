@@ -60,6 +60,8 @@ export function GrundstueckPage() {
   if (p === undefined) return <div className="label">Lädt …</div>;
   if (p === null) return <NotFoundPage />;
 
+  // The type has no Grundstück part (e.g. Tech): the server answers 404, so say why instead of showing that error.
+  const hasPart = p.type_info.parts.includes('grundstueck');
   const address = [p.address, p.municipality].filter(Boolean).join(', ');
   return (
     <div className="gs">
@@ -68,16 +70,29 @@ export function GrundstueckPage() {
         <h1>{p.name}</h1>
         {address && <span className="gs-addr">{address}</span>}
         <span style={{ flex: 1 }} />
-        <ProjectTabs projectId={p.id} />
+        <ProjectTabs projectId={p.id} parts={p.type_info.parts} />
       </div>
 
-      {error && (
+      {!hasPart && (
+        <div className="notice">
+          <b>Kein Grundstück</b>
+          <span>Projekte vom Typ {p.type_info.label} haben keinen Grundstück-Reiter. Den Typ änderst du unter «Bearbeiten».</span>
+        </div>
+      )}
+
+      {hasPart && error && (
         <div className="notice error" role="alert">
           {error}
         </div>
       )}
 
-      {site && <Body projectId={p.id} site={site} busy={busy} onRefresh={act(() => refreshSite(p.id))} onPdf={act(() => fetchOerebPdf(p.id))} />}
+      {hasPart && site && !site.writable && site.data && (
+        <div className="warn-note" role="status">
+          Modul {p.type_info.label} abgelaufen: die Grundstücksdaten bleiben lesbar, neu abrufen geht nicht mehr.
+        </div>
+      )}
+
+      {hasPart && site && <Body projectId={p.id} site={site} busy={busy} onRefresh={act(() => refreshSite(p.id))} onPdf={act(() => fetchOerebPdf(p.id))} />}
     </div>
   );
 }
@@ -88,6 +103,13 @@ function Body({ projectId, site, busy, onRefresh, onPdf }: { projectId: string; 
       <div className="notice">
         <b>Keine Adresse</b>
         <span>Trag beim Projekt unter «Bearbeiten» eine Adresse oder ein E-GRID ein. Dann holt Dossra die Grundstücksdaten.</span>
+      </div>
+    );
+  if (site.status === 'modul_aus')
+    return (
+      <div className="notice">
+        <b>Modul abgelaufen</b>
+        <span>Für diesen Projekttyp ruft Dossra keine Grundstücksdaten mehr ab. Was schon geholt war, bleibt lesbar.</span>
       </div>
     );
   if (site.status === 'aus')
@@ -104,11 +126,13 @@ function Body({ projectId, site, busy, onRefresh, onPdf }: { projectId: string; 
         <span>
           {site.error ?? 'Unbekannter Fehler'} (gesucht: {site.query}). Prüf die Adresse beim Projekt oder trag das E-GRID ein.
         </span>
-        <div>
-          <button type="button" className="open-button" onClick={onRefresh} disabled={busy}>
-            Nochmals versuchen
-          </button>
-        </div>
+        {site.writable && (
+          <div>
+            <button type="button" className="open-button" onClick={onRefresh} disabled={busy}>
+              Nochmals versuchen
+            </button>
+          </div>
+        )}
       </div>
     );
   if (!site.data)
@@ -193,9 +217,11 @@ function Body({ projectId, site, busy, onRefresh, onPdf }: { projectId: string; 
       <div className="gs-foot">
         Alles aus freien Quellen, beim ersten Öffnen geholt und mit Stand {stand} gespeichert. Nur Adresse und Koordinaten verlassen das Büro.
         Angaben ohne Gewähr; eine Recherchehilfe, keine Prüfung.{' '}
-        <button type="button" className="gs-link" onClick={onRefresh} disabled={busy || site.status === 'laeuft'}>
-          {site.status === 'laeuft' ? 'Wird aktualisiert …' : 'Jetzt aktualisieren'}
-        </button>
+        {site.writable && (
+          <button type="button" className="gs-link" onClick={onRefresh} disabled={busy || site.status === 'laeuft'}>
+            {site.status === 'laeuft' ? 'Wird aktualisiert …' : 'Jetzt aktualisieren'}
+          </button>
+        )}
       </div>
     </>
   );
@@ -345,14 +371,18 @@ function Oereb({ projectId, site, busy, onPdf }: { projectId: string; site: Site
               <a className="open-button" href={oerebPdfUrl(projectId)} download={site.oereb_pdf.name}>
                 Auszug vom {formatDate(site.oereb_pdf.at)} öffnen
               </a>
-              <button type="button" className="open-button" onClick={onPdf} disabled={busy}>
-                Neu holen
-              </button>
+              {site.writable && (
+                <button type="button" className="open-button" onClick={onPdf} disabled={busy}>
+                  Neu holen
+                </button>
+              )}
             </>
           ) : (
-            <button type="button" className="open-button" onClick={onPdf} disabled={busy}>
-              {busy ? 'Auszug wird geholt …' : 'Amtlichen Auszug als PDF ablegen'}
-            </button>
+            site.writable && (
+              <button type="button" className="open-button" onClick={onPdf} disabled={busy}>
+                {busy ? 'Auszug wird geholt …' : 'Amtlichen Auszug als PDF ablegen'}
+              </button>
+            )
           )}
         </div>
       )}

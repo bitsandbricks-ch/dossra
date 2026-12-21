@@ -169,6 +169,8 @@ class Project(Base):
     id: Mapped[uuid.UUID] = pk()
     number: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String(300), nullable=False)
+    # Project type (modules/project_types.py): decides which module parts (tabs) the project shows.
+    type: Mapped[str] = mapped_column(String(20), nullable=False, default="allgemein", server_default="allgemein")
     phase: Mapped[str | None] = mapped_column(String(100), comment="SIA 112 phase, e.g. Ausführung")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="aktiv")
     address: Mapped[str | None] = mapped_column(String(300))

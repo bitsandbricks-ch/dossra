@@ -4,6 +4,8 @@ A project groups what belongs to one job: its NAS folders, the people working on
 to, and alerts when one of those editions is replaced. Linking folders is optional; a project without folders still
 holds members and norms.
 
+Every project has a type that decides its module tabs (Grundstück and later others): see [project-types.md](project-types.md).
+
 ## Who may do what
 
 | Role                          | See the project | Search in it | Change it, link folders, members, norms | Create, delete, change visibility |
