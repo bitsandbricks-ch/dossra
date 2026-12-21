@@ -71,7 +71,7 @@ The audit log records who asked, the provider and how many pieces were sent, not
 | Text | Rule |
 |---|---|
 | Office files | switch, on. Only with the asker's NAS groups (checked in the index and again in the database), without member-only projects they are not in, and without files hidden by System > Ausschlüsse |
-| Laws (packs Recht CH, EU-Recht) | switch, on |
+| Laws (packs Recht CH, Recht EU) | switch, on |
 | VKF rules | switch, off: free to read, but no reuse licence |
 | Paid standards (SIA, SN, EN, ISO, DIN, VSS) | **never**, and no switch, until the SIA agrees in writing |
 | Other public texts (Lignum, MuKEn) | never: nobody has checked their terms |
