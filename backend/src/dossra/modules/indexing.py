@@ -410,6 +410,11 @@ def process_pending(ctx: JobContext) -> dict:
         if not indexing_allowed(s):
             log.warning("no valid licence: indexing paused, pending files wait")
             return {"skipped": "licence"}
+        # Only one reading job runs at a time (dedupe key "all"), so a file still "processing" now was left by a run
+        # that stopped mid-batch (server restart, crash): it is read again.
+        left = s.execute(update(Document).where(Document.status == DOC_PROCESSING).values(status=DOC_PENDING)).rowcount
+        if left:
+            log.info("%s Dateien aus einem abgebrochenen Lauf werden neu gelesen", swiss(left))
         meta_ids = set(s.scalars(select(Document.id).where(Document.status == "meta")))
     ids = _claim_pending(BATCH)
     joblog.step("Dateien lesen und indexieren")
