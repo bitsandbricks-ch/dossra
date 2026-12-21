@@ -30,7 +30,7 @@ from ..core.models import DataItem, DataSetting, Project
 from ..modules import projects as proj
 from . import catalog, sites
 from .catalog import MODULE_BY_KEY, MODULE_OF, MODULES, PARTS, Part
-from .fetchers import FETCHERS, NOTES, FetchError
+from .fetchers import FETCHERS, NOTES, REPLACE, FetchError
 
 # Every part that a job fetches: feeds (regular lists) and site checks (per project).
 FETCHED = set(FETCHERS) | set(sites.CHECKS)
@@ -159,7 +159,7 @@ def fetch_part(ctx: JobContext) -> dict:
     with session_scope() as s:
         if not is_enabled(s, key):  # switched off while we were fetching: store nothing
             return {"skipped": "ausgeschaltet"}
-        total = store(s, key, entries, replace=key in sites.CHECKS)
+        total = store(s, key, entries, replace=key in sites.CHECKS or key in REPLACE)
     _record(key, True, f"{status}, {total} gespeichert")
     return {"fetched": len(entries), "stored": total}
 
