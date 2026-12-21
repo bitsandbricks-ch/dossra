@@ -1,0 +1,136 @@
+/**
+ * Calls for the Grundstücke pages (/api/grundstuecke*), and the filters as they live in the address:
+ *
+ *   /grundstuecke?q=Lindenstrasse&kanton=ZG,SZ&gemeinde=Oberägeri&zone=W2,W3&flaeche=800-2000&baujahr=1950-1980
+ *                 &projekt=mit|ohne&sel=<parcel id>&ansicht=karte
+ *
+ * Public data only. The server never sends owner names: the Grundbuch card links to the canton's own lookup.
+ */
+import { get, post, withParams } from '../../api';
+
+export interface ParcelProject {
+  id: string;
+  number: string;
+  name: string;
+}
+
+export interface ParcelRow {
+  id: string;
+  egrid: string;
+  canton: string;
+  municipality: string;
+  number: string;
+  /** "Oberägeri 1234" */
+  label: string;
+  address: string | null;
+  zone: string | null;
+  area_m2: number | null;
+  /** Construction year of the oldest building. */
+  year: number | null;
+  lat: number | null;
+  lon: number | null;
+  project: ParcelProject | null;
+}
+
+export interface ParcelSearch {
+  total: number;
+  items: ParcelRow[];
+  query: { kind: 'egrid' | 'egid' | 'coord' | 'text'; text: string };
+  /** Set when nothing was in the register and the server looked online. */
+  online: { found: boolean; note: string | null } | null;
+}
+
+export interface Building {
+  egid: number;
+  address: string | null;
+  year: number | null;
+  dwellings: number | null;
+  category: string | null;
+  heating: string | null;
+}
+
+export interface ParcelDetail extends ParcelRow {
+  bfs_nr: number | null;
+  zone_text: string | null;
+  noise_level: string | null;
+  oereb_note: string | null;
+  source: string;
+  fetched_at: string | null;
+  buildings: Building[];
+  projects: (ParcelProject & { status: string })[];
+  grundbuch: {
+    blatt: string;
+    owner_lookup: { label: string; url: string; note: string | null } | null;
+    extracts: { id: string; name: string; path: string; mtime: string | null }[];
+  };
+}
+
+export interface ParcelOptions {
+  cantons: { value: string; count: number }[];
+  municipalities: { value: string; canton: string; count: number }[];
+  zones: { value: string; count: number }[];
+}
+
+export interface ParcelFilters {
+  kanton: string[];
+  gemeinde: string[];
+  zone: string[];
+  flaeche: string | null;
+  baujahr: string | null;
+  projekt: 'mit' | 'ohne' | null;
+}
+
+const list = (v: string | null) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : []);
+
+export function readParcelFilters(p: URLSearchParams): ParcelFilters {
+  const projekt = p.get('projekt');
+  return {
+    kanton: list(p.get('kanton')),
+    gemeinde: list(p.get('gemeinde')),
+    zone: list(p.get('zone')),
+    flaeche: p.get('flaeche'),
+    baujahr: p.get('baujahr'),
+    projekt: projekt === 'mit' || projekt === 'ohne' ? projekt : null,
+  };
+}
+
+/** Filters as address values; empty ones become null (removed). */
+export function parcelFilterParams(f: Partial<ParcelFilters>): Record<string, string | null> {
+  const out: Record<string, string | null> = {};
+  for (const [k, v] of Object.entries(f)) out[k] = Array.isArray(v) ? (v.length ? v.join(',') : null) : (v ?? null);
+  return out;
+}
+
+function apiParams(q: string, f: ParcelFilters) {
+  return { q, ...parcelFilterParams(f) };
+}
+
+export const searchParcels = (q: string, f: ParcelFilters, limit = 50, signal?: AbortSignal) =>
+  get<ParcelSearch>('/api/grundstuecke', { ...apiParams(q, f), limit }, signal);
+export const parcelOptions = () => get<ParcelOptions>('/api/grundstuecke/optionen');
+export const parcelDetail = (id: string) => get<ParcelDetail>(`/api/grundstuecke/${id}`);
+export const refreshParcel = (id: string) => post<ParcelDetail>(`/api/grundstuecke/${id}/aktualisieren`);
+export const exportUrl = (q: string, f: ParcelFilters) => withParams('/api/grundstuecke/export.xlsx', apiParams(q, f));
+
+/** 1240 -> "1'240" (Swiss thousands separator). */
+export function swiss(n: number | null | undefined): string {
+  if (n === null || n === undefined) return '–';
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+}
+
+/** 190123456 -> "190 123 456", as printed on GWR extracts. */
+export function egid(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+}
+
+/** "800-2000" -> "800–2000 m²"; "1950-" -> "ab 1950". Plain numbers, as on the board. */
+export function rangeLabel(v: string | null, unit = ''): string | null {
+  if (!v) return null;
+  const [lo, hi] = v.includes('-') ? v.split('-') : [v, v];
+  const u = unit ? ` ${unit}` : '';
+  if (lo && hi && lo === hi) return `${lo}${u}`;
+  if (lo && hi) return `${lo}–${hi}${u}`;
+  if (lo) return `ab ${lo}${u}`;
+  if (hi) return `bis ${hi}${u}`;
+  return null;
+}

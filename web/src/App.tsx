@@ -15,6 +15,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import AdminRoutes from './pages/admin/routes';
 import AlertsRoutes from './pages/alerts/routes';
 import NormsRoutes from './pages/norms/routes';
+import ParcelsRoutes from './pages/parcels/routes';
 import ProjectsRoutes from './pages/projects/routes';
 import SavedRoutes from './pages/saved/routes';
 import { SearchPage } from './pages/search/SearchPage';
@@ -47,6 +48,7 @@ function AppRoutes() {
         <Route path="/" element={<SearchPage />} />
         <Route path="/projekte/*" element={<ProjectsRoutes />} />
         <Route path="/normen/*" element={<NormsRoutes />} />
+        <Route path="/grundstuecke/*" element={<ParcelsRoutes />} />
         <Route path="/gespeichert/*" element={<SavedRoutes />} />
         <Route path="/meldungen/*" element={<AlertsRoutes />} />
         <Route path="/dateien/*" element={<Suspense fallback={<Loader color="dark" size="sm" aria-label="Lädt" />}><FilesRoutes /></Suspense>} />

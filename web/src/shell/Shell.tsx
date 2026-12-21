@@ -10,6 +10,7 @@ import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { LogoMark, Wordmark } from './Logo';
 import { SECTIONS, sectionFor } from './nav';
+import { ParcelSearchBar } from '../pages/parcels/ParcelSearchBar';
 import { SearchBar } from './SearchBar';
 import { StatusBar, useOverview } from './StatusBar';
 import type { Overview } from '../api';
@@ -76,7 +77,8 @@ export function Shell({ children }: { children: ReactNode }) {
           {sections.filter((s) => s.bottom).map(railLink)}
         </nav>
         <div className="main">
-          <SearchBar />
+          {/* Grundstücke searches parcels, with its own filter pills. */}
+          {pathname.startsWith('/grundstuecke') ? <ParcelSearchBar /> : <SearchBar />}
           <LicenceBanner />
           <main className="page">{children}</main>
         </div>
