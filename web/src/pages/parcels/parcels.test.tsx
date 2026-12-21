@@ -103,10 +103,15 @@ describe('Grundstücke', () => {
 
   it('selects another parcel; "Alle Daten" also works without a project', async () => {
     show('/grundstuecke');
-    await userEvent.click(await screen.findByText('Ingenbohl 3155'));
+    await userEvent.click(await screen.findByText('Gersauerstrasse 22'));
     expect(await screen.findByText('Ingenbohl 3155 · Gersauerstrasse 22')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Alle Daten' })).toHaveAttribute('href', '/grundstuecke/b');
     expect(screen.getByTestId('where').textContent).toContain('sel=b');
+  });
+
+  it('opens the details page from the parcel name', async () => {
+    show('/grundstuecke');
+    expect(await screen.findByRole('link', { name: 'Ingenbohl 3155' })).toHaveAttribute('href', '/grundstuecke/b');
   });
 
   it('lists the parcels of a place and stores one when it is opened', async () => {
@@ -119,9 +124,25 @@ describe('Grundstücke', () => {
     show('/grundstuecke?q=Brunnen');
     expect(await screen.findByText(/rund um das Zentrum von Brunnen \(Ingenbohl SZ\)/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Brunnen VS' })).toHaveAttribute('href', '/grundstuecke?q=Brunnen%20VS');
-    await userEvent.click(screen.getByText('Ingenbohl 3155'));
+    const searches = () => calls.filter((u) => u.pathname === '/api/grundstuecke').length;
+    expect(searches()).toBe(1);
+    await userEvent.click(screen.getByText('Gersauerstrasse 22'));
     expect(await screen.findByText('Ingenbohl 3155 · Gersauerstrasse 22')).toBeInTheDocument();
     expect(screen.getByTestId('where').textContent).toContain('sel=b');
+    // The list is searched again, so the stored parcel shows without reloading the page.
+    await waitFor(() => expect(searches()).toBe(2));
+  });
+
+  it('stores a parcel of a place and opens its page when its name is clicked', async () => {
+    const free = { ...ROWS[1], id: null, zone: null };
+    routes['GET /api/grundstuecke'] = () => ({
+      total: 2, items: [ROWS[0], free], query: { kind: 'text', text: 'Brunnen' }, online: { found: false, note: null },
+      place: { name: 'Brunnen', canton: 'SZ', of: 'Ingenbohl', size_m: 800, others: [], truncated: false },
+    });
+    routes['POST /api/grundstuecke/holen'] = () => detail(ROWS[1]);
+    show('/grundstuecke?q=Brunnen');
+    await userEvent.click(await screen.findByRole('button', { name: 'Ingenbohl 3155' }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/grundstuecke/b'));
   });
 
   it('offers parcels with the same number in other cantons', async () => {
