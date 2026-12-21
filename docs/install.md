@@ -31,6 +31,8 @@ From this repository, copy into `docker/dossra`:
 | `DOSSRA_ADMIN_EMAIL`, `DOSSRA_ADMIN_PASSWORD` | the first admin. Change the password after the first sign-in. |
 | `DOSSRA_SECRET_KEY` | output of `openssl rand -base64 32`. It seals the NAS passwords; keep a copy in the password manager. |
 | `DOSSRA_OFFICE_NAME` | the office name for the header |
+| `DOSSRA_MODE` | `buero` (default) or `privat` for a family NAS at home ([privat.md](privat.md)) |
+| `DOSSRA_HOME_ADDRESS`, `DOSSRA_HOME_CANTON` | privat mode only: the home address for "Mein Zuhause" and the canton for the tax links (`SZ`) |
 | `DOSSRA_TIMEZONE` | time zone for schedules at fixed times, default `Europe/Zurich` |
 | `DOSSRA_HASH_MAX_MB` | largest file read to find duplicates, default `4096`; `0` = only files read for their text anyway |
 | `DOSSRA_PORT` | the port on the NAS, default `8000` |

@@ -1,0 +1,54 @@
+/* Privat mode (Idee 18), measured from the mock board "Idee 18: Privat-Modus" and soft-look-spec.md. */
+.page:has(> .home-start) { padding: 20px 28px 20px 42px; gap: 16px; }
+.home-start { display: flex; gap: 16px; align-items: flex-start; }
+.home-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.home-side { width: 380px; flex: 0 0 380px; display: flex; flex-direction: column; gap: 12px; }
+.home-pair { display: flex; gap: 14px; }
+.home-pair > .home-card { flex: 1; min-width: 0; }
+@media (max-width: 1100px) {
+  .home-start { flex-direction: column; align-items: stretch; }
+  .home-side { width: auto; flex: none; }
+}
+@media (max-width: 760px) { .home-pair { flex-direction: column; } }
+
+.home-card { background: #fff; border: 1px solid var(--d-card-line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.home-card.tax { padding: 14px 18px; display: block; }
+.home-card-head { display: flex; align-items: center; gap: 8px; }
+.home-card-head b { font-size: 15px; font-weight: 600; }
+.home-card.tax .home-card-head b { font-size: 16px; }
+.home-card-head .sub { font-size: 13px; color: var(--d-muted); }
+.home-card-head .right { font-size: 12px; color: var(--d-faint); }
+.home-card-head .ready { font-size: 13px; color: var(--d-muted); }
+.home-card-head .spacer { flex: 1; }
+.home-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.home-bars span { width: 5px; border-radius: 1px; background: var(--d-card-line); }
+.home-bars span.on { background: var(--d-waldgruen); }
+
+.home-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #ececef; font-size: 14px; color: inherit; text-decoration: none; }
+a.home-row:hover .home-row-title { color: var(--d-planblau); }
+.home-ico { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 8px; background: #f3f3f5; display: flex; align-items: center; justify-content: center; font-family: var(--bnb-font-mono); font-size: 10px; color: var(--d-muted); }
+.home-row-text { flex: 1; min-width: 0; }
+.home-row-title, .home-row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-row-sub { font-size: 12px; color: var(--d-faint); }
+.home-row-right { font-size: 12px; color: var(--d-faint); white-space: nowrap; }
+.home-badge { font-size: 12px; padding: 1px 9px; border-radius: 999px; font-weight: 500; white-space: nowrap; border: 0; font-family: inherit; line-height: 1.5; }
+.home-badge.warn { background: #fdf6e7; color: #8a5700; }
+.home-badge.ok { background: #e7efe9; color: #234a31; }
+button.home-badge { cursor: pointer; }
+button.home-badge:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.home-foot { font-size: 12px; color: var(--d-faint); }
+.home-note { margin-top: 10px; font-size: 13px; color: #3f3f46; background: #f6f6f7; border-radius: 8px; padding: 8px 12px; }
+.home-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.home-actions .primary-button { height: 34px; padding: 0 14px; font-size: 13px; display: inline-flex; align-items: center; text-decoration: none; }
+.home-actions .hint { font-size: 12px; color: var(--d-faint); align-self: center; }
+.home-empty { font-size: 13px; color: var(--d-faint); padding: 4px 0; }
+
+.home-photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.home-photos a, .home-photos span { aspect-ratio: 1; border-radius: 6px; overflow: hidden; background: #ececef; display: block; }
+.home-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.home-photo-text { font-size: 13px; color: #3f3f46; }
+.home-link { font-size: 13px; }
+
+/* Steuern and Fristen pages */
+.home-page { display: flex; flex-direction: column; gap: 16px; max-width: 980px; }
+.home-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }

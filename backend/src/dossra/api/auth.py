@@ -23,7 +23,7 @@ def _me(s: Session, p: auth.Principal) -> dict:
     # Which areas are on and what they are called (System › Funktionen), so the web app can draw the rail.
     f = features.get(s)
     return {"id": str(p.id), "email": p.email, "name": p.name, "role": p.role, "nas_groups": list(p.nas_groups),
-            "office": get_settings().office_name,
+            "office": get_settings().office_name, "mode": get_settings().mode,
             "features": {"preset": f["preset"], "content": f["content"], "areas": f["areas"], "labels": f["labels"],
                          "setup_done": f["setup_done"]}}
 

@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
         auth,
         features,
         files,
+        home,
         licence,
         projects,
         saved_searches,
@@ -81,7 +82,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Dossra", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
     for r in (auth.router, search.router, projects.router, norms_api.router, admin.router, admin_jobs.router,
               admin_duplicates.router, admin_overview.router, features.router, standort.router, saved_searches.router,
-              files.router, licence.router):
+              files.router, licence.router, home.router):
         app.include_router(r)
 
     @app.get("/api/health")
