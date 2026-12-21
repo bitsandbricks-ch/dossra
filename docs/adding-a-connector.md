@@ -28,6 +28,8 @@ class MyProvider(Provider, FileSource):
     async def read_file(self, ref: str, max_bytes: int) -> bytes: ...
     # Optional, for video metadata: first and last n bytes. Without it, videos over 32 MB stay name-only.
     async def read_ends(self, ref: str, size: int, n: int) -> tuple[bytes, bytes]: ...
+    # Optional, for System › Doppelte Dateien: SHA-256 of the content, read in pieces. The default uses read_file.
+    async def sha256(self, ref: str, max_bytes: int) -> str: ...
 ```
 
 2. Add the class to `BUILTIN` in `providers/builtin/__init__.py`.
@@ -48,4 +50,6 @@ runtime with no container change.
   Otherwise leave `groups=None` and the folder rules decide.
 - If the service can read a byte range (SMB seek, HTTP `Range`), implement `read_ends` so that large videos get their
   metadata indexed. See `local_folder.py` and `smb.py`.
+- If the service can read a file in pieces, implement `sha256` so large files (DWG, PLN, ZIP) are hashed without
+  holding them in memory. If the service already returns a SHA-256 of the content, return that.
 - Skip OS clutter with `DEFAULT_EXCLUDES` from `local_folder.py`.

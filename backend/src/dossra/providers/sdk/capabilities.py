@@ -6,6 +6,7 @@ an incremental listing since a time, and a cheap listing of refs to detect delet
 
 from __future__ import annotations
 
+import hashlib
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -43,6 +44,13 @@ class FileSource(Capability):
         than ``2 * n`` with InvalidData (they stay findable by name)."""
         data = await self.read_file(ref, 2 * n)
         return data, b""
+
+    async def sha256(self, ref: str, max_bytes: int) -> str:
+        """The SHA-256 hex digest of the file's content, for finding duplicates (System › Doppelte Dateien).
+
+        Providers that can read in pieces should override this so a large file is never held in memory whole. The
+        default reads the file with ``read_file`` (InvalidData if it is larger than ``max_bytes``)."""
+        return hashlib.sha256(await self.read_file(ref, max_bytes)).hexdigest()
 
 
 CAPABILITY_BY_CONTRACT: dict[str, type[Capability]] = {c.contract: c for c in (FileSource,)}

@@ -35,6 +35,7 @@ RESULT_WORDS = {
     "files": "Dateien", "new": "neu", "changed": "geändert", "removed": "gelöscht", "regrouped": "Rechte geändert",
     "done": "indexiert", "failed": "mit Fehler", "documents": "Dateien", "norms": "Normen", "checked": "geprüft",
     "alerts": "Meldungen", "jobs": "alte Einträge", "sessions": "Sitzungen", "sources": "Quellen",
+    "hashed": "Prüfsummen",
 }
 
 

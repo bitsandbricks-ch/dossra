@@ -3,7 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Job, JobDetail, Provider, Schedule, Source } from './api';
+import type { DuplicateList, Job, JobDetail, Provider, Schedule, Source } from './api';
+import { formatShare } from './DuplicatesPage';
 import AdminRoutes from './routes';
 import { SMB_SCHEMA } from './fixtures';
 
@@ -156,5 +157,80 @@ describe('Aufgaben', () => {
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
     expect(calls.find((c) => c.method === 'PATCH')!.body).toEqual({ cron: '0 6 * * 1,3', interval_seconds: null });
+  });
+});
+
+describe('Doppelte Dateien', () => {
+  const MB = 1024 * 1024;
+  const LIST: DuplicateList = {
+    totals: { groups: 2, extra_files: 4, wasted: 3 * 18 * MB + 2 * MB, archive: 500 * MB, share: (56 * MB) / (500 * MB) },
+    missing_hash: 0, hashing: false,
+    groups: [
+      {
+        sha256: 'a'.repeat(64), name: 'Baueingabe_Plaene.pdf', ext: 'pdf', size: 18 * MB, count: 4, wasted: 54 * MB,
+        files: [
+          { id: 'd1', source: 'NAS', path: 'Projekte/2401_Muster/Baueingabe/Baueingabe_Plaene.pdf', name: 'Baueingabe_Plaene.pdf', modified: '2023-03-04T10:00:00Z', open_url: null, original: true },
+          { id: 'd2', source: 'NAS', path: 'Archiv/2023/Baueingabe_Plaene Kopie.pdf', name: 'Baueingabe_Plaene Kopie.pdf', modified: '2023-05-01T10:00:00Z', open_url: null, original: false },
+          { id: 'd3', source: 'NAS', path: 'Austausch/Baueingabe.pdf', name: 'Baueingabe.pdf', modified: '2023-06-01T10:00:00Z', open_url: null, original: false },
+          { id: 'd4', source: 'NAS', path: 'Mitarbeitende/lm/Baueingabe.pdf', name: 'Baueingabe.pdf', modified: '2024-01-01T10:00:00Z', open_url: null, original: false },
+        ],
+      },
+      {
+        sha256: 'b'.repeat(64), name: 'Logo.png', ext: 'png', size: 2 * MB, count: 2, wasted: 2 * MB,
+        files: [
+          { id: 'd5', source: 'NAS', path: 'Vorlagen/Logo.png', name: 'Logo.png', modified: '2020-01-01T10:00:00Z', open_url: null, original: true },
+          { id: 'd6', source: 'NAS', path: 'Projekte/2402/Logo.png', name: 'Logo.png', modified: '2021-01-01T10:00:00Z', open_url: null, original: false },
+        ],
+      },
+    ],
+    options: { sources: [{ id: 's1', name: 'NAS' }], types: ['pdf', 'png'], projects: [{ id: 'p1', number: '2401', name: 'Wohnhaus Muster' }] },
+  };
+
+  it('shows totals, the original and the copies, and never offers to delete', async () => {
+    mockServer({ 'GET /api/admin/duplicates': LIST });
+    show('/admin/doppelte');
+    expect(await screen.findByText('Gruppen mit Kopien')).toBeInTheDocument();
+    expect(screen.getByText('54 MB')).toBeInTheDocument(); // wasted space of the first group
+    expect(screen.getByText('11 %')).toBeInTheDocument();
+    // The first group is open: the oldest file is the original.
+    const original = screen.getByText('Projekte/2401_Muster/Baueingabe/Baueingabe_Plaene.pdf').closest('li')!;
+    expect(within(original).getByText('Original (ältestes)')).toBeInTheDocument();
+    expect(screen.getAllByText('Original (ältestes)')).toHaveLength(1);
+    expect(screen.queryByText('Vorlagen/Logo.png')).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /Logo\.png/ }));
+    expect(screen.getByText('Vorlagen/Logo.png')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /löschen/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Dossra löscht nichts/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Liste als Excel' })).toHaveAttribute('href', '/api/admin/duplicates.csv');
+  });
+
+  it('filters by size and type through the URL and the server', async () => {
+    mockServer({ 'GET /api/admin/duplicates': LIST });
+    const user = userEvent.setup();
+    show('/admin/doppelte?typ=pdf');
+    await screen.findByText('Gruppen mit Kopien');
+    await user.click(screen.getByRole('button', { name: 'Grösse' }));
+    await user.click(await screen.findByText('Grösser als 10 MB'));
+    await waitFor(() => expect(calls.at(-1)!.url).toContain('min_mb=10'));
+    expect(calls.at(-1)!.url).toContain('typ=pdf');
+    expect(screen.getByRole('link', { name: 'Liste als Excel' }).getAttribute('href')).toContain('min_mb=10');
+  });
+
+  it('offers to compute missing hashes', async () => {
+    mockServer({
+      'GET /api/admin/duplicates': { ...LIST, missing_hash: 1200 },
+      'POST /api/admin/duplicates/hash': { queued: true, job_id: 'j1' },
+    });
+    show('/admin/doppelte');
+    expect(await screen.findByText(/1'200 Dateien haben noch keine Prüfsumme/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Jetzt nachrechnen' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url === '/api/admin/duplicates/hash')).toBe(true));
+  });
+
+  it('formats the share of the archive', () => {
+    expect(formatShare(0.112)).toBe('11 %');
+    expect(formatShare(0.004)).toBe('0,4 %');
+    expect(formatShare(0.0004)).toBe('< 0,1 %');
+    expect(formatShare(0)).toBe('0 %');
   });
 });

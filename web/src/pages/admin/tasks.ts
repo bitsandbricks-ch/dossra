@@ -10,6 +10,7 @@ export const TASK_NAME: Record<string, string> = {
   'index.process_pending': 'Neue Dateien indexieren',
   'index.refresh_meta': 'Rechte und Projekte aktualisieren',
   'index.rebuild': 'Suchindex neu aufbauen',
+  'index.hash_missing': 'Prüfsummen für Doppelte nachrechnen',
   'norms.reindex': 'Normenregister indexieren',
   'norms.check_watches': 'Normen- und Gesetzesseiten prüfen',
   'norms.check_replacements': 'Ersetzte Normen melden',
@@ -22,6 +23,7 @@ export const taskName = (kind: string) => TASK_NAME[kind] ?? kind;
 export const TASK_STEPS: Record<string, string[]> = {
   'sources.sync': ['Verbindung zur Quelle', 'Dateien auflisten', 'Dateien vergleichen', 'Neue Dateien zum Indexieren einplanen'],
   'index.process_pending': ['Dateien lesen und indexieren'],
+  'index.hash_missing': ['Prüfsummen berechnen'],
   'index.rebuild': ['Suchindex leeren', 'Dateien neu eintragen', 'Normenregister eintragen'],
 };
 
