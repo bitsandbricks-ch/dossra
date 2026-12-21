@@ -43,7 +43,8 @@ def result_text(result: dict | None) -> str | None:
         return None
     if isinstance(result.get("skipped"), str):
         return f"Übersprungen: {result['skipped']}"
-    parts = [f"{v} {RESULT_WORDS[k]}" for k, v in result.items() if k in RESULT_WORDS and isinstance(v, int)]
+    parts = [f"{v:,} {RESULT_WORDS[k]}".replace(",", "'") for k, v in result.items()
+             if k in RESULT_WORDS and isinstance(v, int)]
     return ", ".join(parts) or None
 
 
@@ -102,7 +103,7 @@ def stand_of(j: Job, state: str, c: _Context) -> str | None:
     if state == "retry":
         return f"Versuch {j.attempts} von {j.max_attempts}: {j.last_error}"
     if state == "waiting":
-        return j.last_error  # a deferral says why; otherwise nothing to add
+        return j.last_error or "Wartet auf einen freien Platz."  # a deferral says why
     if state == "succeeded_hints":
         return c.first_warning.get(j.id) or result_text(j.result)
     if state == "succeeded":
@@ -140,7 +141,8 @@ def job_row(j: Job, c: _Context, now: datetime) -> dict:
     p = j.progress or {}
     return {
         "id": str(j.id), "kind": j.kind, "status": j.status, "state": state, "stand": stand_of(j, state, c),
-        "target": target_of(j, c), "by": by_of(j, c), "attempts": j.attempts, "max_attempts": j.max_attempts,
+        "target": target_of(j, c), "source_id": (j.payload or {}).get("source_id"), "by": by_of(j, c),
+        "attempts": j.attempts, "max_attempts": j.max_attempts,
         "merged": j.merged, "warnings": j.warnings, "done": p.get("done"), "total": p.get("total"),
         "steps": p.get("steps", []), "created": j.created_at.isoformat(), "run_after": j.run_after.isoformat(),
         "started": j.started_at.isoformat() if j.started_at else None,

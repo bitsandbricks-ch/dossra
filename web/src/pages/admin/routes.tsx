@@ -2,15 +2,14 @@
  * Routes under the System section (/admin/*). App.tsx shows them to admins only; the server checks again
  * (403 for everyone else). Paths here are relative to /admin.
  */
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { LicencePage } from '../licence/LicencePage';
 import { NotFoundPage } from '../NotFoundPage';
 import './admin.css';
 import { AdminHome } from './AdminHome';
-import { JobsPage } from './JobsPage';
-import { SchedulesPage } from './SchedulesPage';
 import { SourceDetailPage } from './SourceDetailPage';
 import { NewSourcePage, SourcesPage } from './SourcesPage';
+import { TasksPage } from './TasksPage';
 import { UsersPage } from './UsersPage';
 
 export default function AdminRoutes() {
@@ -22,8 +21,10 @@ export default function AdminRoutes() {
         <Route path="quellen/neu" element={<NewSourcePage />} />
         <Route path="quellen/:id" element={<SourceDetailPage />} />
         <Route path="personen" element={<UsersPage />} />
-        <Route path="auftraege" element={<JobsPage />} />
-        <Route path="zeitplaene" element={<SchedulesPage />} />
+        <Route path="aufgaben" element={<TasksPage />} />
+        {/* Old addresses from before the Aufgaben page. */}
+        <Route path="auftraege" element={<Navigate to="/admin/aufgaben" replace />} />
+        <Route path="zeitplaene" element={<Navigate to="/admin/aufgaben?ansicht=zeitplan" replace />} />
         <Route path="lizenz" element={<LicencePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

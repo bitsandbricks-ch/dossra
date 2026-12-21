@@ -1,17 +1,16 @@
 # System pages (/admin)
 
 The System section is for admins only. `App.tsx` shows it to admins, and every `/api/admin/*` call checks again
-(403 for everyone else). The code lives in `web/src/pages/admin/`; the API is `backend/src/dossra/api/admin.py`.
+(403 for everyone else). The code lives in `web/src/pages/admin/`; the API is `backend/src/dossra/api/admin.py` (jobs: `api/admin_jobs.py`).
 
 | Page | Path | What it does |
 |---|---|---|
 | Übersicht | `/admin` | Sources, documents in the index, job counts, "Index neu aufbauen" |
-| Quellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
+| Datenquellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
 | Quelle hinzufügen | `/admin/quellen/neu` | Pick a connector, fill in its form, "Verbindung testen", save |
 | Quelle | `/admin/quellen/:id` | Test, "Jetzt lesen", folder rules, edit connection, unreadable files, remove |
-| Personen | `/admin/personen` | People, role (Admin / Mitglied), NAS groups, password, active |
-| Aufträge | `/admin/auftraege` | Job queue with status filter, errors, cancel; refreshes every 10 s |
-| Zeitpläne | `/admin/zeitplaene` | Built-in schedules: on/off, every N minutes or cron (UTC), run now |
+| Personen und Rechte | `/admin/personen` | People, role (Admin / Mitglied), NAS groups, password, active |
+| Aufgaben | `/admin/aufgaben` | Jobs now (live), history and schedules (weekdays + time, Swiss time); side panel with steps and log; start a task. Details: [jobs.md](jobs.md) |
 | Lizenz | `/admin/lizenz` | Licence key: state, licensee, dates, limits; paste a new key. Without a valid key indexing pauses ([licensing.md](licensing.md)) |
 
 ## Adding a source on the fly

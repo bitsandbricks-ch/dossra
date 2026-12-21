@@ -137,15 +137,53 @@ export const deleteRule = (id: string) => del<void>(`/api/admin/rules/${id}`);
 
 // ── Jobs, schedules, index ──────────────────────────────────────────────────
 
+export interface JobStep {
+  name: string;
+  state: 'running' | 'done' | 'failed';
+}
+
+/** One job as the Aufgaben page shows it (backend: api/admin_jobs.py). */
 export interface Job {
   id: string;
   kind: string;
   status: string;
+  /** running, waiting, waiting_same, waiting_rebuild, retry, succeeded, succeeded_hints, dead, cancelled, merged */
+  state: string;
+  /** One line about where the job is (German). */
+  stand: string | null;
+  target: string | null;
+  source_id: string | null;
+  by: string;
   attempts: number;
+  max_attempts: number;
+  merged: number;
+  warnings: number;
+  done: number | null;
+  total: number | null;
+  steps: JobStep[];
   created: string;
+  run_after: string;
+  started: string | null;
   finished: string | null;
-  result: unknown;
   error: string | null;
+  result: unknown;
+}
+
+export interface JobLogLine {
+  ts: string;
+  attempt: number;
+  level: 'info' | 'warning' | 'error';
+  event: string | null;
+  message: string;
+}
+
+export interface JobDetail extends Job {
+  log: JobLogLine[];
+}
+
+export interface JobList {
+  jobs: Job[];
+  counts: { running: number; waiting: number; retry: number; dead: number };
 }
 
 export interface Schedule {
@@ -153,7 +191,9 @@ export interface Schedule {
   operation: string;
   label: string;
   interval_seconds: number | null;
+  /** Read in `timezone` (the office's, Europe/Zurich). */
   cron: string | null;
+  timezone: string;
   enabled: boolean;
   next_run: string;
   last_run: string | null;
@@ -166,8 +206,12 @@ export interface SystemStatus {
   handlers: string[];
 }
 
-export const listJobs = (status?: string) => get<Job[]>('/api/admin/jobs', { status, limit: 200 });
+export const listJobs = (view: 'now' | 'history', status?: string) =>
+  get<JobList>('/api/admin/jobs', { view, status, limit: 200 });
+export const getJob = (id: string) => get<JobDetail>(`/api/admin/jobs/${id}`);
+export const jobLogUrl = (id: string) => `/api/admin/jobs/${id}/log.txt`;
 export const cancelJob = (id: string) => post<{ ok: boolean }>(`/api/admin/jobs/${id}/cancel`);
+export const retryJob = (id: string) => post<{ ok: boolean }>(`/api/admin/jobs/${id}/retry`);
 export const listSchedules = () => get<Schedule[]>('/api/admin/schedules');
 export const updateSchedule = (id: string, body: { enabled?: boolean; interval_seconds?: number | null; cron?: string | null }) =>
   patch<Schedule>(`/api/admin/schedules/${id}`, body);

@@ -7,7 +7,7 @@ functions, which use SQLAlchemy sessions directly.
 
 | Folder | What it holds |
 | --- | --- |
-| `core/` | config, database, tables (`models.py`), sign-in (`auth.py`), secrets (`crypto.py`), audit, access rules (`access.py`), job queue (`jobs.py`, `queue.py`), scheduler (`scheduler.py`, `cron.py`) |
+| `core/` | config, database, tables (`models.py`), sign-in (`auth.py`), secrets (`crypto.py`), audit, access rules (`access.py`), job queue (`jobs.py`, `joblog.py`, `queue.py`), scheduler (`scheduler.py`, `cron.py`) |
 | `providers/` | the connector SDK (`sdk/`) and built-in connectors (`builtin/`: `smb.share`, `local.folder`) |
 | `extract/` | text from PDF (with OCR), Word, Excel, PowerPoint, IFC, text and images, page by page ([extraction.md](extraction.md)) |
 | `search/` | the Tantivy index (`index.py`), the query language (`query.py`), search with snippets (`service.py`) |
@@ -39,9 +39,11 @@ def norms_reindex(ctx: JobContext) -> dict:
     return {"norms": reindex_norms()}
 ```
 
-Raise `RetryLater(seconds)` to try again, `PermanentJobError` to give up. Schedules live in `schedule`; system
-schedules are listed in `core/scheduler.py` (`SYSTEM_SCHEDULES`). One scheduler leads at a time (Postgres advisory
-lock), and each slot is enqueued once (idempotency key `sched:<id>:<slot>`).
+Raise `RetryLater(seconds)` to try again, `PermanentJobError` to give up. Per kind and `dedupe_key` at most one job
+runs and one waits; later requests merge into the waiting one. Every job keeps a log (`job_log`) with steps and
+progress for the Aufgaben page. Schedules live in `schedule` (cron lines in Swiss time); system schedules are listed
+in `core/scheduler.py` (`SYSTEM_SCHEDULES`). One scheduler leads at a time (Postgres advisory lock). Everything about
+jobs, how to add one and the Aufgaben page: [jobs.md](jobs.md).
 
 ## Permissions: rules that must hold
 
