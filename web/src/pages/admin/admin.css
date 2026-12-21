@@ -1,74 +1,43 @@
 /*
- * System pages in the soft look of the approved mock (canvas "Final: Suche (weich)"): white cards with 1 px #e0e0e4
- * lines and 12 px corners, 8 px corners on buttons and inputs, pill chips, no ink-black borders, shadows only on
- * dialogs. Scoped to .admin so the shared classes in src/styles.css are not changed for other pages. Once
- * styles.css carries the soft look itself, the overrides below the first block can go.
+ * System pages: only what the shared classes in src/styles.css (.card, .planliste, .schild, buttons, .tag) and the
+ * Mantine theme (8 px inputs) do not cover. Same soft look: 12 px cards, 8 px controls, light lines.
  */
-.admin { display: flex; flex-direction: column; gap: 20px; --a-line: #e0e0e4; --a-line-soft: #ececef; }
+.admin { display: flex; flex-direction: column; gap: 20px; }
 
 /* Tabs: a white card with rounded highlights, like the rail. */
-.admin-tabs { display: flex; gap: 4px; padding: 4px; background: #fff; border: 1px solid var(--a-line); border-radius: 12px; flex-wrap: wrap; align-self: flex-start; }
+.admin-tabs { display: flex; gap: 4px; padding: 4px; background: #fff; border: 1px solid var(--d-card-line); border-radius: 12px; flex-wrap: wrap; align-self: flex-start; }
 .admin-tabs a { padding: 6px 14px; border-radius: 8px; text-decoration: none; color: var(--d-muted); font-size: 13px; font-weight: 500; }
 .admin-tabs a:hover { color: var(--d-ink); background: #f4f4f5; }
 .admin-tabs a.active { color: var(--d-planblau); background: #e8edf4; }
 
-/* Cards */
-.admin-panel, .admin .schild, .admin .notice, .admin .planliste-wrap { background: #fff; border: 1px solid var(--a-line); border-radius: 12px; overflow: hidden; }
-.admin-panel-head, .admin .schild-head { padding: 12px 18px; border-bottom: 1px solid var(--a-line-soft); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.admin-panel-body, .admin .schild-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
-.admin .notice { padding: 18px 20px; }
-.admin .notice.error { border-color: #f1c4c4; background: #fdf4f4; }
+/* A card with a head and a body (used with .card). */
+.admin-panel-head { padding: 12px 18px; border-bottom: 1px solid var(--d-line-soft); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.admin-panel-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.card > .planliste { width: calc(100% - 36px); margin: 4px 18px 0; }
 .admin-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 18px; }
 .admin-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .admin-intro { color: var(--d-muted); font-size: 14px; }
 
-/* Stats grid inside a card (title-block cells with soft lines). */
-.admin .schild-grid { font-size: 12px; }
-.admin .schild-grid > div { border-bottom: 1px solid var(--a-line-soft); padding: 10px 18px; }
-.admin .schild-grid > div:nth-child(odd) { border-right: 0; }
+/* Four stat cells in a .schild. */
 .schild-grid.admin-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.admin .schild-grid.admin-stats > div { border-right: 1px solid var(--a-line-soft); }
-.admin .schild-grid.admin-stats > div:last-child { border-right: 0; }
-.admin .schild-grid .value { font-size: 17px; }
+.schild-grid.admin-stats > div { border-right: 1px solid var(--d-line-soft); padding: 10px 18px; }
+.schild-grid.admin-stats > div:last-child { border-right: 0; }
+.schild-grid.admin-stats .value { font-size: 17px; }
 
-/* Tables: inside a card, soft lines. */
-.admin .planliste-wrap { padding: 4px 18px 10px; flex: none; }
-.admin-panel .planliste { margin: 0; }
-.admin-panel > .planliste { width: calc(100% - 36px); margin: 4px 18px 0; }
-.admin .planliste thead tr { border-top: 0; border-bottom: 1px solid var(--a-line); }
-.admin .planliste th { letter-spacing: 0.08em; }
-.admin .planliste tbody tr { border-bottom: 1px solid var(--a-line-soft); }
-.admin .planliste tbody tr:last-child { border-bottom: 0; }
-.admin .planliste tbody tr.static { cursor: default; }
-.admin .planliste tbody tr.static:hover { background: none; }
-.admin .ext { border: 1px solid var(--a-line); border-radius: 4px; background: #fafafb; padding: 0 5px; }
-.admin .tag { border-radius: 4px; background: #f1f5ef; border: 1px solid #d5e2d8; padding: 1px 8px; }
-
-/* Buttons: 8 px corners. */
-.admin .primary-button, .admin .open-button, .danger-button { border-radius: 8px; }
-.admin .primary-button { display: inline-flex; align-items: center; text-decoration: none; }
-.admin .primary-button:hover { color: #fff; }
-.danger-button { height: 32px; padding: 0 12px; border: 1px solid #e3a7a7; background: #fff; color: var(--bnb-err, #b91c1c); font: inherit; font-size: 13px; cursor: pointer; }
-.danger-button:hover { background: #fef2f2; border-color: var(--bnb-err, #b91c1c); }
-
-/* Inputs: 8 px corners (Mantine). */
-.admin .mantine-Input-input, .admin .mantine-PillsInput-input { border-radius: 8px; border-color: #d4d4d8; }
-.admin .mantine-Input-input:focus, .admin .mantine-Input-input:focus-within { border-color: var(--d-planblau); }
-.admin .mantine-SegmentedControl-root { border-radius: 10px; }
-.admin .mantine-SegmentedControl-indicator { border-radius: 8px; }
-.admin .mantine-Pill-root { border-radius: 999px; background: #e7efe9; color: #234a31; }
+/* Tables: in a column, not stretched; rows that are not links. */
+.admin .planliste-wrap { flex: none; padding: 4px 18px 10px; }
+.planliste tbody tr.static { cursor: default; }
+.planliste tbody tr.static:hover { background: none; }
 
 /* Connector picker */
-.admin-provider { display: block; width: 100%; text-align: left; border: 1px solid var(--a-line); border-radius: 10px; background: #fff; padding: 12px 14px; cursor: pointer; font: inherit; }
+.admin-provider { display: block; width: 100%; text-align: left; border: 1px solid var(--d-card-line); border-radius: 10px; background: #fff; padding: 12px 14px; cursor: pointer; font: inherit; }
 .admin-provider:hover { border-color: #b4b4bb; }
 .admin-provider.selected { border-color: var(--d-planblau); background: #f3f6fa; box-shadow: 0 0 0 1px var(--d-planblau); }
 
 /* Test result line */
 .admin-check { font-size: 13px; padding: 8px 12px; border-radius: 8px; }
 .admin-check.ok { background: #ecf6f0; color: #065f46; }
-.admin-check.fail { background: #fdf4f4; color: var(--bnb-err, #b91c1c); }
+.admin-check.fail { background: #fdf3f3; color: var(--bnb-err, #b91c1c); }
 
-/* Dialogs: the only place with a shadow. */
-.admin-modal .mantine-Modal-content { border-radius: 12px; box-shadow: 0 12px 40px rgba(24, 24, 27, 0.16); }
-.admin-modal .mantine-Input-input { border-radius: 8px; }
-.admin-modal .primary-button, .admin-modal .open-button, .admin-modal .danger-button { border-radius: 8px; }
+.danger-button { height: 32px; padding: 0 12px; border: 1px solid #e3a7a7; border-radius: 8px; background: #fff; color: var(--bnb-err, #b91c1c); font: inherit; font-size: 13px; cursor: pointer; }
+.danger-button:hover { background: #fef2f2; border-color: var(--bnb-err, #b91c1c); }

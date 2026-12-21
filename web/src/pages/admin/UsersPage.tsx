@@ -47,7 +47,7 @@ export function UsersPage() {
           </table>
         </div>
       )}
-      <Modal className="admin-modal" opened={editing !== null} onClose={() => setEditing(null)} centered size="lg"
+      <Modal radius="lg" opened={editing !== null} onClose={() => setEditing(null)} centered size="lg"
         title={editing === 'new' ? 'Person hinzufügen' : 'Person bearbeiten'}>
         {editing !== null && (
           <UserForm user={editing === 'new' ? null : editing} groups={groups.data ?? []}

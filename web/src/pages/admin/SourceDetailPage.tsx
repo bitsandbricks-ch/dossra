@@ -78,7 +78,7 @@ export function SourceDetailPage() {
 
       <RulesPanel sourceId={source.id} groups={groups.data ?? []} />
 
-      <div className="admin-panel">
+      <div className="card">
         <div className="admin-panel-head"><span className="label">Verbindung</span></div>
         {provider ? (
           <SourceForm key={source.id + (source.last_sync ?? '')} provider={provider} source={source} groups={groups.data ?? []}
@@ -96,7 +96,7 @@ export function SourceDetailPage() {
 
       {source.errors > 0 && <ErrorsPanel sourceId={source.id} />}
 
-      <Modal className="admin-modal" opened={confirmDelete} onClose={() => setConfirmDelete(false)} title="Quelle entfernen?" centered>
+      <Modal radius="lg" opened={confirmDelete} onClose={() => setConfirmDelete(false)} title="Quelle entfernen?" centered>
         <p style={{ marginTop: 0 }}>
           «{source.name}» und alle {formatNumber(source.files)} Dateien daraus verschwinden aus der Suche. Auf dem NAS
           ändert sich nichts.
@@ -146,7 +146,7 @@ function RulesPanel({ sourceId, groups }: { sourceId: string; groups: string[] }
   }
 
   return (
-    <div className="admin-panel">
+    <div className="card">
       <div className="admin-panel-head">
         <span className="label">Ordnerregeln</span>
         <span style={{ fontSize: 13, color: 'var(--d-muted)' }}>
@@ -200,7 +200,7 @@ function ErrorsPanel({ sourceId }: { sourceId: string }) {
   const { data } = useLoad(() => sourceErrors(sourceId), [sourceId]);
   if (!data) return null;
   return (
-    <div className="admin-panel">
+    <div className="card">
       <div className="admin-panel-head"><span className="label">Nicht lesbare Dateien</span></div>
       <table className="planliste">
         <thead><tr><th>Datei</th><th>Grund</th></tr></thead>

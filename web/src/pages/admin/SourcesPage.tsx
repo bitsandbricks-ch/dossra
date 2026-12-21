@@ -73,7 +73,7 @@ export function NewSourcePage() {
     <>
       <AdminTabs />
       <ErrorBox message={providers.error} />
-      <div className="admin-panel">
+      <div className="card">
         <div className="admin-panel-head">
           <span className="label">1 · Anschluss wählen</span>
         </div>
@@ -89,7 +89,7 @@ export function NewSourcePage() {
         </div>
       </div>
       {picked && (
-        <div className="admin-panel fade">
+        <div className="card fade">
           <div className="admin-panel-head">
             <span className="label">2 · Verbindung · {picked.name}</span>
           </div>
