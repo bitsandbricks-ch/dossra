@@ -58,6 +58,11 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   the field switches to the table. "Sortieren" switches between Relevanz and Neueste (`sort=neu`). The side panel
   shows the selected file's page on a white sheet, the pages with matches, Datei öffnen / Im Finder / Pfad kopieren
   and an info grid.
+- **Search as you type** (spec board "Tippen", Idee 1). On the search page the results follow the field 250 ms after
+  the last key (from 2 characters); the first search gets a history entry, refining it replaces that entry. On every
+  other page typing opens suggestions under the field (`shell/TypeAhead.tsx`): counts per kind, recent searches (kept
+  in the browser's localStorage only), words to complete from the results, the best three files, projects and norms.
+  ↑ ↓ choose, Enter opens the chosen one or all results, Tab takes the word, Esc closes. The field is an ARIA combobox.
 - **Load more, no page numbers.** Scrolling to the end, or "Weitere Treffer laden", appends the next 20 results. `anzahl=40` records how many
   are shown (replacing the history entry, so Back still leaves the search). Opening a file keeps it; a new search or
   filter drops it. On return the page asks `/api/search` for `limit=anzahl` at once (at most 1000).
