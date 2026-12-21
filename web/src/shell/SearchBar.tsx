@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
+import { useArtCounts } from '../pages/search/counts';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
 
 /** Pages that show the search field without the filter pills. */
@@ -31,6 +32,9 @@ export function SearchBar() {
   const [draft, setDraft] = useState(q);
   const [options, setOptions] = useState<SearchOptions | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const counts = useArtCounts();
+  // Karten (default) or Liste, on the search page only; kept in the address as ansicht=liste.
+  const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
 
   useEffect(() => setDraft(q), [q]); // back button, links, another page
   useEffect(() => {
@@ -74,9 +78,24 @@ export function SearchBar() {
           <SyntaxHelp />
           <kbd className="searchbar-kbd" aria-hidden>⌘K</kbd>
         </div>
+        {onSearchPage && (
+          <div className="view-toggle" role="group" aria-label="Ansicht">
+            {(['karten', 'liste'] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} className={view === v ? 'on' : undefined}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  if (v === 'liste') next.set('ansicht', 'liste');
+                  else next.delete('ansicht');
+                  setParams(next, { replace: true });
+                }}>
+                {v === 'karten' ? 'Karten' : 'Liste'}
+              </button>
+            ))}
+          </div>
+        )}
       </form>
       {!fieldOnly && (
-        <FilterBar filters={filters} options={options}
+        <FilterBar filters={filters} options={options} counts={onSearchPage ? counts : null}
           onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
       )}
     </div>
