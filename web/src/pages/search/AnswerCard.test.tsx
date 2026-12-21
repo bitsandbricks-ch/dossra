@@ -21,7 +21,7 @@ const FILE: AnswerSource = {
   date: '15.03.2025', project: '2503 MFH Obstgarten', document_id: 'd1', page_no: 1, text: 'TEST 901 Kapitel 5', marks: [[0, 8]],
 };
 const ANSWER: Answer = {
-  question: QUESTION, words: ['Abbrand', 'TEST 901'], found: true, dropped: 0, more: false, provider: 'Infomaniak', nearest: [],
+  question: QUESTION, words: ['Abbrand', 'TEST 901'], found: true, dropped: 0, more: false, provider: 'Infomaniak', place: 'Schweiz', nearest: [],
   claims: [{ text: 'Es sind **0.7 mm** pro Minute.', sources: [1] }, { text: 'Das Konzept stützt sich darauf.', sources: [2] }],
   not_found: ['Welche Ausgabe das Konzept meint.'], sources: [NORM, FILE],
   unread: [{ id: 'n2', code: 'SIA 265', title: 'Holzbau', edition: '2021', publisher: 'SIA', viewer_url: 'https://example.org/v', has_text: false }],
@@ -63,7 +63,7 @@ describe('KI-Antwort', () => {
     show();
     const card = await screen.findByRole('region', { name: 'Antwort der KI' });
     await within(card).findByText('0.7 mm');
-    await userEvent.click(within(within(card).getByText(/gesendet: deine Frage und 2 Textstellen/)).getByRole('button', { name: 'Ansehen' }));
+    await userEvent.click(within(within(card).getByText(/Infomaniak, Schweiz. Gesendet: deine Frage und 2 Textstellen/)).getByRole('button', { name: 'Ansehen' }));
     expect(await screen.findByText('An die KI gesendet')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await userEvent.click(within(card).getByRole('button', { name: 'Ausblenden' }));

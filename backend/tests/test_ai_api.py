@@ -158,7 +158,8 @@ def test_settings_are_for_admins_and_never_return_the_key(env):
     assert admin.put("/api/admin/ai", json={"reads": {"paid": True}}).status_code == 422  # no switch for paid standards
 
     st = _switch_on(env)
-    assert st["enabled"] and st["has_key"] == {"infomaniak": True, "proton": False} and "geheimer-key" not in json.dumps(st)
+    assert st["enabled"] and [k for k, on in st["has_key"].items() if on] == ["infomaniak"]
+    assert "geheimer-key" not in json.dumps(st)
     from dossra.core.db import session_scope
     from dossra.core.models import AppSetting, AuditEvent
 

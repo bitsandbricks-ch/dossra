@@ -8,12 +8,26 @@ import { getAi, saveAi, testAi, type AiInput, type AiProvider, type AiRead, type
 import { AdminTabs, CheckLine, ErrorBox, Loading, useLoad } from './common';
 
 /** What the providers say about themselves (checked 21.12.2026, docs/ai-answers.md). */
-const PROVIDERS: { key: AiProvider; name: string; standard?: boolean; where: string; data: string; help: string }[] = [
+const PROVIDERS: { key: AiProvider; name: string; standard?: boolean; test?: boolean; where: string; data: string; help: string }[] = [
   { key: 'infomaniak', name: 'Infomaniak', standard: true, where: 'Schweiz', data: 'Laut Anbieter nicht gespeichert und nicht fürs Training genutzt',
     help: 'Im Infomaniak Manager unter «AI Services»: Produktnummer und API-Token.' },
   { key: 'proton', name: 'Proton (Lumo)', where: 'Schweiz und EU', data: 'Laut Anbieter nicht fürs Training genutzt',
     help: 'In Lumo unter «API keys» erstellen. Braucht ein passendes Abo und Guthaben.' },
+  { key: 'openai', name: 'OpenAI (ChatGPT)', test: true, where: 'USA', data: 'Laut Anbieter nicht fürs Training genutzt, bis 30 Tage gespeichert',
+    help: 'Auf platform.openai.com unter «API keys». Ein ChatGPT-Abo reicht nicht, die API hat eigenes Guthaben.' },
+  { key: 'anthropic', name: 'Anthropic (Claude)', test: true, where: 'USA', data: 'Laut Anbieter nicht fürs Training genutzt, bis 30 Tage gespeichert',
+    help: 'Auf platform.claude.com unter «API keys». Ein Claude-Abo reicht nicht, die API hat eigenes Guthaben.' },
 ];
+
+/** What the suggested models are good for. */
+const MODELS: Record<string, string> = {
+  'gpt-6.2-sol': 'ausgewogen, guter Start',
+  'gpt-6.3-astra': 'stärkstes, teurer',
+  'gpt-6-luna': 'schnell und günstig',
+  'claude-sonnet-5-6': 'ausgewogen, guter Start',
+  'claude-opus-5-6': 'stärker, teurer',
+  'claude-haiku-5-5': 'schnell und günstig',
+};
 
 const READS: { key: AiRead; label: string; help: string }[] = [
   { key: 'files', label: 'Bürodateien', help: 'Immer nur mit den NAS-Rechten der fragenden Person' },
@@ -47,7 +61,7 @@ export function AiPage() {
           <section className="card fx-card" aria-labelledby="ai-who">
             <div className="ai-head">
               <h2 id="ai-who">Welche KI antwortet</h2>
-              <span className="ai-help">Schweizer Anbieter. Die Wahl entscheidet, wohin Textstellen aus dem Büro gehen.</span>
+              <span className="ai-help">Die Wahl entscheidet, wohin Textstellen aus dem Büro gehen.</span>
               <span style={{ flex: 1 }} />
               <span id="ai-on">KI-Antworten</span>
               <Switch on={data.enabled} labelledBy="ai-on" onChange={(enabled) => void save({ enabled })} />
@@ -57,7 +71,7 @@ export function AiPage() {
                 <label key={p.key} className={p.key === data.provider ? 'ai-provider selected' : 'ai-provider'}>
                   <input type="radio" name="provider" checked={p.key === data.provider} onChange={() => void save({ provider: p.key })} />
                   <div>
-                    <b>{p.name}</b> {p.standard && <span className="tag">Standard</span>}
+                    <b>{p.name}</b> {p.standard && <span className="tag">Standard</span>}{p.test && <span className="tag">Zum Testen</span>}
                     <dl>
                       <dt>Rechenzentrum</dt><dd>{p.where}</dd>
                       <dt>Eure Daten</dt><dd>{p.data}</dd>
@@ -68,6 +82,11 @@ export function AiPage() {
             </div>
             {!data.outbound && (
               <div className="warn-note"><b>Kein Internet:</b> Verbindungen nach aussen sind auf diesem Server ausgeschaltet.</div>
+            )}
+            {PROVIDERS.find((p) => p.key === data.provider)?.test && (
+              <div className="warn-note">
+                <b>Zum Testen:</b> Fragen und Textstellen gehen in die USA, auch aus Kundendateien. Für den Alltag ist eine Schweizer KI gedacht.
+              </div>
             )}
             <Access key={data.provider} state={data} save={save} />
             <div className="ai-stays">
@@ -118,6 +137,7 @@ function Access({ state, save }: { state: AiState; save: (c: AiInput) => Promise
   const [key, setKey] = useState('');
   const [product, setProduct] = useState(state.product_id);
   const [model, setModel] = useState(state.models[state.provider]);
+  const suggested = state.suggested[state.provider];
   const [models, setModels] = useState<string[]>([]);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,7 +169,9 @@ function Access({ state, save }: { state: AiState; save: (c: AiInput) => Promise
         {state.needs_product[state.provider] && (
           <TextInput label="Produktnummer" value={product} onChange={(e) => setProduct(e.currentTarget.value)} inputMode="numeric" />
         )}
-        <Autocomplete label="Modell" value={model} onChange={setModel} data={models} />
+        <Autocomplete label="Modell" value={model} onChange={setModel} maxDropdownHeight={300}
+          data={suggested.length ? [{ group: 'Vorschläge', items: suggested }, { group: 'Alle Modelle', items: models.filter((m) => !suggested.includes(m)) }] : models}
+          renderOption={({ option }) => <span>{option.value}{MODELS[option.value] && <span className="ai-help"> · {MODELS[option.value]}</span>}</span>} />
       </div>
       <div className="admin-actions">
         <button type="submit" className="primary-button" disabled={busy}>{busy ? 'Prüft …' : 'Speichern und prüfen'}</button>
