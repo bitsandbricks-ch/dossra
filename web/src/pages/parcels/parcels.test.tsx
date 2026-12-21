@@ -286,7 +286,6 @@ describe('Importe vom Kanton', () => {
       id: 'i1', name: 'zonen.geojson', size: 10, source: 'Kanton SZ', uploaded_by: 'Lea Muster', created_at: '2026-12-21T10:00:00Z',
       can_delete: true, egrid_found: true, facts: [], features: [{ layer: 'Zonenplan', values: { zone: 'W3' } }],
     }] });
-    routes['POST /api/grundstuecke/b/importe'] = routes['GET /api/grundstuecke/b/importe']; // the mock matches by method
     await userEvent.upload(input, new File(['{}'], 'zonen.geojson'));
     expect(await screen.findByRole('link', { name: 'zonen.geojson' })).toHaveAttribute('href', '/api/grundstuecke/b/importe/i1');
     expect(screen.getByText('W3')).toBeInTheDocument();
