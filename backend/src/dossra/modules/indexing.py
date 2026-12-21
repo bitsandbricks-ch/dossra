@@ -1,0 +1,327 @@
+"""Jobs that keep the index in step with the sources.
+
+- ``sources.sync_all`` (schedule) enqueues ``sources.sync`` for every enabled source.
+- ``sources.sync`` lists the source through its provider, records new, changed and deleted files, and enqueues
+  ``index.process_pending``.
+- ``index.process_pending`` reads pending files (text, OCR), stores their pages and writes them to the index, in
+  batches; it re-enqueues itself while work is left.
+- ``index.refresh_meta`` re-applies groups and project labels after folder rules or project folders change, from the
+  stored text, without reading the NAS again.
+- ``index.rebuild`` rebuilds the whole index from the database (after an upgrade or a lost volume).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import delete, select, text, update
+from sqlalchemy.orm import Session
+
+from ..core import jobs
+from ..core.access import groups_for, under
+from ..core.config import get_settings
+from ..core.db import session_scope
+from ..core.jobs import JobContext, PermanentJobError
+from ..core.models import (
+    DOC_ERROR,
+    DOC_INDEXED,
+    DOC_PENDING,
+    AccessRule,
+    Document,
+    DocumentPage,
+    Norm,
+    Project,
+    ProjectFolder,
+    Source,
+)
+from ..extract import SUPPORTED, ExtractError, extract
+from ..providers.runtime import instance
+from ..providers.sdk import NotFound, ProviderError
+from ..search.index import IndexDoc, get_index
+
+log = logging.getLogger("dossra.indexing")
+
+BATCH = 25
+DOC_PROCESSING = "processing"
+
+
+# --- helpers ------------------------------------------------------------------------------------------------------
+
+class SourceMeta:
+    """Rules and project folders of one source, loaded once per batch."""
+
+    def __init__(self, s: Session, source: Source) -> None:
+        self.source = source
+        self.rules = list(s.scalars(select(AccessRule).where(AccessRule.source_id == source.id)))
+        self.folders = list(s.execute(select(ProjectFolder.path_prefix, Project.number)
+                                      .join(Project, Project.id == ProjectFolder.project_id)
+                                      .where(ProjectFolder.source_id == source.id)))
+
+    def groups(self, rel_path: str) -> list[str]:
+        return groups_for(rel_path, self.source.default_groups, self.rules)
+
+    def projects(self, rel_path: str) -> list[str]:
+        return sorted({num.lower() for prefix, num in self.folders if under(rel_path, prefix)})
+
+
+def _index_docs(doc: Document, pages: list[DocumentPage], meta: SourceMeta) -> list[IndexDoc]:
+    folder = doc.rel_path.rsplit("/", 1)[0] if "/" in doc.rel_path else ""
+    base = {"kind": "file", "doc_id": str(doc.id), "title": doc.title or doc.name.rsplit(".", 1)[0].replace("_", " "),
+            "name": doc.name, "path": folder, "groups": doc.groups, "mtime": doc.mtime, "ext": doc.ext,
+            "source": str(doc.source_id), "projects": meta.projects(doc.rel_path)}
+    if not pages:
+        return [IndexDoc(key=f"{doc.id}:0", content="", **base)]
+    return [IndexDoc(key=f"{doc.id}:{p.page_no}", content=p.text, page=p.page_no, page_label=p.label, **base)
+            for p in pages]
+
+
+def push_documents(s: Session, doc_ids: Iterable[uuid.UUID]) -> int:
+    """Write documents to the index from their stored pages."""
+    ids = list(doc_ids)
+    if not ids:
+        return 0
+    docs = list(s.scalars(select(Document).where(Document.id.in_(ids))))
+    metas: dict[uuid.UUID, SourceMeta] = {}
+    batch: dict[str, list[IndexDoc]] = {}
+    for d in docs:
+        if d.source_id not in metas:
+            metas[d.source_id] = SourceMeta(s, s.get(Source, d.source_id))
+        pages = list(s.scalars(select(DocumentPage).where(DocumentPage.document_id == d.id)
+                               .order_by(DocumentPage.page_no)))
+        batch[str(d.id)] = _index_docs(d, pages, metas[d.source_id])
+    get_index().replace_many(batch)
+    return len(batch)
+
+
+# --- sync ---------------------------------------------------------------------------------------------------------
+
+@jobs.handler("sources.sync_all")
+def sync_all(ctx: JobContext) -> dict:
+    with session_scope() as s:
+        ids = list(s.scalars(select(Source.id).where(Source.enabled)))
+        for sid in ids:
+            jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(sid)},
+                         idempotency_key=f"sync:{sid}:{ctx.job_id}")
+    return {"sources": len(ids)}
+
+
+async def _list_all(provider) -> dict[str, object]:
+    files: dict[str, object] = {}
+    cursor = None
+    while True:
+        page = await provider.list_files(cursor=cursor)
+        for f in page.items:
+            files[f.ref] = f
+        cursor = page.next_cursor
+        if not cursor:
+            return files
+
+
+@jobs.handler("sources.sync")
+def sync_source(ctx: JobContext) -> dict:
+    sid = uuid.UUID(ctx.payload["source_id"])
+    with session_scope() as s:
+        src = s.get(Source, sid)
+        if src is None:
+            raise PermanentJobError("Quelle gelöscht")
+        provider = instance(src)
+    health = asyncio.run(provider.test_connection())
+    if not health.ok:
+        with session_scope() as s:
+            src = s.get(Source, sid)
+            src.last_status = f"Fehler: {health.detail}"[:500]
+        return {"skipped": health.detail}
+    try:
+        files = asyncio.run(_list_all(provider))
+    except ProviderError as exc:
+        with session_scope() as s:
+            s.get(Source, sid).last_status = f"Fehler: {exc}"[:500]
+        raise
+    new = changed = removed = regrouped = 0
+    with session_scope() as s:
+        src = s.get(Source, sid)
+        meta = SourceMeta(s, src)
+        existing = {d.ref: d for d in s.scalars(select(Document).where(Document.source_id == sid))}
+        for ref, f in files.items():
+            groups = f.groups if f.groups is not None else meta.groups(f.path)
+            d = existing.get(ref)
+            status = DOC_PENDING
+            if d is None:
+                s.add(Document(source_id=sid, ref=ref, rel_path=f.path, name=f.name, ext=f.ext, size=f.size,
+                               mtime=f.modified_at, open_url=f.open_url, status=status, groups=groups))
+                new += 1
+            elif d.size != f.size or abs((d.mtime - f.modified_at).total_seconds()) > 1 or d.status == DOC_ERROR:
+                d.size, d.mtime, d.rel_path, d.name, d.ext = f.size, f.modified_at, f.path, f.name, f.ext
+                d.open_url, d.groups, d.status, d.error = f.open_url, groups, status, None
+                changed += 1
+            elif sorted(d.groups) != groups or d.rel_path != f.path:
+                d.groups, d.rel_path, d.open_url = groups, f.path, f.open_url
+                regrouped += 1
+                if d.status == DOC_INDEXED:
+                    d.status = "meta"
+        gone = [d.id for ref, d in existing.items() if ref not in files]
+        if gone:
+            s.execute(delete(Document).where(Document.id.in_(gone)))
+            removed = len(gone)
+        # Files left in "processing" by a crashed worker go back to the queue.
+        s.execute(update(Document).where(Document.source_id == sid, Document.status == DOC_PROCESSING,
+                                         Document.indexed_at.is_(None) | (Document.indexed_at < datetime.now(UTC)
+                                                                          - timedelta(hours=1)))
+                  .values(status=DOC_PENDING))
+        src.last_sync_at = datetime.now(UTC)
+        src.last_status = f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht"
+        jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}")
+    for doc_id in gone:
+        get_index().delete_document(str(doc_id))
+    return {"files": len(files), "new": new, "changed": changed, "removed": removed, "regrouped": regrouped}
+
+
+# --- reading files ------------------------------------------------------------------------------------------------
+
+def _claim_pending(limit: int) -> list[uuid.UUID]:
+    with session_scope() as s:
+        rows = s.execute(text(
+            "UPDATE document SET status = 'processing' WHERE id IN (SELECT id FROM document WHERE status IN "
+            "('pending', 'meta') ORDER BY status DESC, mtime DESC FOR UPDATE SKIP LOCKED LIMIT :n) "
+            "RETURNING id"), {"n": limit}).scalars().all()
+    return list(rows)
+
+
+def _process_one(doc_id: uuid.UUID, meta_only: bool) -> None:
+    settings = get_settings()
+    with session_scope() as s:
+        d = s.get(Document, doc_id)
+        if d is None:
+            return
+        src = s.get(Source, d.source_id)
+        if meta_only:
+            d.status = DOC_INDEXED
+            push_documents(s, [d.id])
+            return
+        provider = instance(src)
+        ref, ext, size, ocr = d.ref, d.ext, d.size, src.ocr_enabled
+    pages = []
+    title = note = None
+    ocr_used = False
+    error = None
+    status = DOC_INDEXED
+    if ext in SUPPORTED and size <= settings.extract_max_mb * 1024 * 1024:
+        try:
+            data = asyncio.run(provider.read_file(ref, settings.extract_max_mb * 1024 * 1024))
+            ex = extract(data, ext, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
+                         languages=settings.ocr_languages, max_chars=settings.max_text_chars)
+            pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, ex.note
+        except NotFound:
+            return  # deleted meanwhile; the next sync removes it
+        except ExtractError as exc:
+            error, status = str(exc), DOC_ERROR
+        except ProviderError as exc:
+            error, status = f"Lesen fehlgeschlagen: {exc}", DOC_ERROR
+    elif ext in SUPPORTED:
+        note = "Datei zu gross: nur Name und Ordner durchsuchbar"
+    with session_scope() as s:
+        d = s.get(Document, doc_id)
+        if d is None:
+            return
+        s.execute(delete(DocumentPage).where(DocumentPage.document_id == doc_id))
+        for i, p in enumerate(pages, 1):
+            if p.text:
+                s.add(DocumentPage(document_id=doc_id, page_no=i, label=p.label, text=p.text))
+        d.title = title[:1000] if title else None
+        d.page_count, d.ocr_used = len(pages), ocr_used
+        d.status, d.error = status, error or note
+        d.indexed_at = datetime.now(UTC)
+        s.flush()
+        push_documents(s, [doc_id])
+
+
+@jobs.handler("index.process_pending")
+def process_pending(ctx: JobContext) -> dict:
+    done = failed = 0
+    with session_scope() as s:
+        meta_ids = set(s.scalars(select(Document.id).where(Document.status == "meta")))
+    ids = _claim_pending(BATCH)
+    for doc_id in ids:
+        try:
+            _process_one(doc_id, doc_id in meta_ids)
+            done += 1
+        except Exception as exc:  # noqa: BLE001 - one bad file must not stop the batch
+            log.warning("document %s failed: %s", doc_id, exc)
+            with session_scope() as s:
+                d = s.get(Document, doc_id)
+                if d is not None:
+                    d.status, d.error = DOC_ERROR, f"{type(exc).__name__}: {exc}"[:1000]
+            failed += 1
+    if len(ids) == BATCH:
+        with session_scope() as s:
+            jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:next:{ctx.job_id}")
+    return {"done": done, "failed": failed, "more": len(ids) == BATCH}
+
+
+# --- metadata changes ---------------------------------------------------------------------------------------------
+
+def request_refresh(s: Session, source_id: uuid.UUID | None = None, actor_id: str | None = None) -> None:
+    """After folder rules or project folders change: re-derive groups and labels (job ``index.refresh_meta``)."""
+    jobs.enqueue(s, kind="index.refresh_meta", payload={"source_id": str(source_id) if source_id else None},
+                 actor_id=actor_id)
+
+
+@jobs.handler("index.refresh_meta")
+def refresh_meta(ctx: JobContext) -> dict:
+    sid = ctx.payload.get("source_id")
+    n = 0
+    with session_scope() as s:
+        q = select(Source)
+        if sid:
+            q = q.where(Source.id == uuid.UUID(sid))
+        for src in s.scalars(q):
+            meta = SourceMeta(s, src)
+            ids = []
+            for d in s.scalars(select(Document).where(Document.source_id == src.id)):
+                g = meta.groups(d.rel_path)
+                if sorted(d.groups) != g:
+                    d.groups = g
+                ids.append(d.id)
+            s.flush()
+            for i in range(0, len(ids), 200):
+                n += push_documents(s, ids[i:i + 200])
+    return {"documents": n}
+
+
+@jobs.handler("index.rebuild")
+def rebuild(ctx: JobContext) -> dict:
+    get_index().clear()
+    with session_scope() as s:
+        ids = list(s.scalars(select(Document.id).where(Document.status.in_((DOC_INDEXED, DOC_ERROR)))))
+        n = sum(push_documents(s, ids[i:i + 200]) for i in range(0, len(ids), 200))
+    reindex_norms()
+    return {"documents": n}
+
+
+# --- norms --------------------------------------------------------------------------------------------------------
+
+def norm_index_doc(n: Norm) -> IndexDoc:
+    sections = " ".join(f"{x.get('ziffer', '')} {x.get('titel', '')} {x.get('notiz', '')}" for x in n.sections or [])
+    content = "\n".join(filter(None, [" ".join(n.topics or []), " ".join(n.keywords or []), sections,
+                                      n.office_note or ""]))
+    return IndexDoc(key=f"norm:{n.id}", kind="norm", doc_id=str(n.id), title=f"{n.code} {n.title}", name=n.code,
+                    path=n.edition, content=content, groups=["*"], mtime=n.updated_at or datetime.now(UTC),
+                    ext="norm", source=n.publisher)
+
+
+def reindex_norms() -> int:
+    with session_scope() as s:
+        norms = list(s.scalars(select(Norm)))
+        idx = get_index()
+        idx.delete_kind("norm")
+        idx.replace_many({str(n.id): [norm_index_doc(n)] for n in norms})
+    return len(norms)
+
+
+@jobs.handler("norms.reindex")
+def norms_reindex(ctx: JobContext) -> dict:
+    return {"norms": reindex_norms()}

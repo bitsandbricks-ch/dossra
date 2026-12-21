@@ -1,0 +1,337 @@
+"""Database tables. Created by ``dossra migrate`` (see core/schema.py)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def pk() -> Mapped[uuid.UUID]:
+    return mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+
+
+def created() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+def str_array() -> Mapped[list[str]]:
+    return mapped_column(ARRAY(String(200)), nullable=False, default=list, server_default=text("'{}'"))
+
+
+# --- people ---------------------------------------------------------------------------------------------------------
+
+ROLE_ADMIN = "admin"
+ROLE_MEMBER = "member"
+
+
+class User(Base):
+    __tablename__ = "app_user"
+    id: Mapped[uuid.UUID] = pk()
+    email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(300))
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default=ROLE_MEMBER)
+    # NAS groups this person belongs to. A file is found only if one of its groups is here (core/access.py).
+    nas_groups: Mapped[list[str]] = str_array()
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = created()
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (CheckConstraint("role IN ('admin', 'member')", name="ck_user_role"),)
+
+
+class UserSession(Base):
+    __tablename__ = "user_session"
+    token_hash: Mapped[str] = mapped_column(String(128), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               nullable=False, index=True)
+    created_at: Mapped[datetime] = created()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# --- sources and documents ------------------------------------------------------------------------------------------
+
+class Source(Base):
+    """A provider instance that lists files: a NAS share, later WebDAV, SharePoint, Google Drive (providers/)."""
+
+    __tablename__ = "source"
+    id: Mapped[uuid.UUID] = pk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    provider_id: Mapped[str] = mapped_column(String(100), nullable=False, default="smb.share")
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
+    secrets_enc: Mapped[bytes | None] = mapped_column(LargeBinary, comment="AES-GCM, core/crypto.py")
+    # Groups that may see files here unless an access rule says otherwise. Empty = nobody (safe default).
+    default_groups: Mapped[list[str]] = str_array()
+    ocr_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = created()
+
+
+class AccessRule(Base):
+    """Groups that may see a folder and everything below it. The longest matching prefix wins (core/access.py)."""
+
+    __tablename__ = "access_rule"
+    id: Mapped[uuid.UUID] = pk()
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("source.id", ondelete="CASCADE"),
+                                                 nullable=False, index=True)
+    path_prefix: Mapped[str] = mapped_column(String(1000), nullable=False)
+    groups: Mapped[list[str]] = str_array()
+    note: Mapped[str | None] = mapped_column(String(500))
+    __table_args__ = (UniqueConstraint("source_id", "path_prefix", name="uq_access_rule_prefix"),)
+
+
+DOC_PENDING = "pending"
+DOC_INDEXED = "indexed"
+DOC_ERROR = "error"
+DOC_SKIPPED = "skipped"
+
+
+class Document(Base):
+    __tablename__ = "document"
+    id: Mapped[uuid.UUID] = pk()
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("source.id", ondelete="CASCADE"),
+                                                 nullable=False)
+    ref: Mapped[str] = mapped_column(String(2000), nullable=False, comment="provider's stable id")
+    rel_path: Mapped[str] = mapped_column(String(2000), nullable=False, comment="human path below the source root")
+    open_url: Mapped[str | None] = mapped_column(String(2500))
+    name: Mapped[str] = mapped_column(String(500), nullable=False)
+    ext: Mapped[str] = mapped_column(String(20), nullable=False, default="")
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    mtime: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    title: Mapped[str | None] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default=DOC_PENDING)
+    error: Mapped[str | None] = mapped_column(String(1000))
+    ocr_used: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    page_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    groups: Mapped[list[str]] = str_array()
+    indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created()
+    __table_args__ = (
+        UniqueConstraint("source_id", "ref", name="uq_document_ref"),
+        Index("ix_document_status", "status"),
+    )
+
+
+class DocumentPage(Base):
+    """Extracted text per page (PDF page, slide, sheet). Kept so the index can be rebuilt without re-reading the NAS
+    and so answers can cite a page."""
+
+    __tablename__ = "document_page"
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("document.id", ondelete="CASCADE"),
+                                                   primary_key=True)
+    page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
+    label: Mapped[str] = mapped_column(String(100), nullable=False, comment="S. 4, Folie 3, Blatt Kosten")
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+# --- projects -------------------------------------------------------------------------------------------------------
+
+PROJECT_ROLES = ("leitung", "mitarbeit", "lesen")
+
+
+class Project(Base):
+    __tablename__ = "project"
+    id: Mapped[uuid.UUID] = pk()
+    number: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(300), nullable=False)
+    phase: Mapped[str | None] = mapped_column(String(100), comment="SIA 112 phase, e.g. Ausführung")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="aktiv")
+    address: Mapped[str | None] = mapped_column(String(300))
+    municipality: Mapped[str | None] = mapped_column(String(100))
+    canton: Mapped[str | None] = mapped_column(String(2))
+    egrid: Mapped[str | None] = mapped_column(String(20))
+    tags: Mapped[list[str]] = str_array()
+    # 'buero': everyone sees the project; 'mitglieder': only members and admins.
+    visibility: Mapped[str] = mapped_column(String(20), nullable=False, default="buero")
+    description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created()
+    __table_args__ = (
+        CheckConstraint("visibility IN ('buero', 'mitglieder')", name="ck_project_visibility"),
+        CheckConstraint("status IN ('aktiv', 'abgeschlossen', 'archiviert')", name="ck_project_status"),
+    )
+
+
+class ProjectFolder(Base):
+    """A folder on the NAS that belongs to a project. Files under it get the project's label in the index."""
+
+    __tablename__ = "project_folder"
+    id: Mapped[uuid.UUID] = pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"),
+                                                  nullable=False, index=True)
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("source.id", ondelete="CASCADE"),
+                                                 nullable=False)
+    path_prefix: Mapped[str] = mapped_column(String(1000), nullable=False)
+    __table_args__ = (UniqueConstraint("project_id", "source_id", "path_prefix", name="uq_project_folder"),)
+
+
+class ProjectMember(Base):
+    __tablename__ = "project_member"
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"),
+                                                  primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default="mitarbeit")
+    __table_args__ = (CheckConstraint("role IN ('leitung', 'mitarbeit', 'lesen')", name="ck_member_role"),)
+
+
+# --- norms ----------------------------------------------------------------------------------------------------------
+
+NORM_STATUSES = ("gültig", "ersetzt", "zurückgezogen", "Entwurf")
+
+
+class Norm(Base):
+    """One entry of the office's norm register. Never holds norm text: number, edition, sections and the office's own
+    notes only, plus a link to the publisher's viewer (SIA licence, see docs/norms.md)."""
+
+    __tablename__ = "norm"
+    id: Mapped[uuid.UUID] = pk()
+    code: Mapped[str] = mapped_column(String(60), nullable=False, comment="SIA 358, VKF-BSR 16-15")
+    edition: Mapped[str] = mapped_column(String(40), nullable=False, comment="2010, 2015 (Korrigenda C1)")
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    publisher: Mapped[str] = mapped_column(String(60), nullable=False, default="SIA")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="gültig")
+    valid_from: Mapped[date | None] = mapped_column(Date)
+    replaced_by_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("norm.id", ondelete="SET NULL"))
+    topics: Mapped[list[str]] = str_array()
+    keywords: Mapped[list[str]] = str_array()
+    # [{"ziffer": "3.1", "titel": "Höhe", "notiz": "..."}]: section numbers and the office's own words, never SIA text.
+    sections: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list,
+                                                         server_default=text("'[]'"))
+    viewer_url: Mapped[str | None] = mapped_column(String(1000))
+    office_note: Mapped[str | None] = mapped_column(Text)
+    # False until someone in the office has checked number, edition and status against the publisher's catalogue.
+    verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
+    __table_args__ = (
+        UniqueConstraint("code", "edition", name="uq_norm_edition"),
+        CheckConstraint("status IN ('gültig', 'ersetzt', 'zurückgezogen', 'Entwurf')", name="ck_norm_status"),
+    )
+
+
+class ProjectNorm(Base):
+    """A project works to this norm edition. When the edition is replaced, the project gets an alert."""
+
+    __tablename__ = "project_norm"
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"),
+                                                  primary_key=True)
+    norm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("norm.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    note: Mapped[str | None] = mapped_column(String(500))
+
+
+class Watch(Base):
+    """A public page to watch for changes (VKF fire rules, SIA news, cantonal building law)."""
+
+    __tablename__ = "watch"
+    id: Mapped[uuid.UUID] = pk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    norm_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("norm.id", ondelete="SET NULL"))
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_hash: Mapped[str | None] = mapped_column(String(128))
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = created()
+
+
+class Alert(Base):
+    __tablename__ = "alert"
+    id: Mapped[uuid.UUID] = pk()
+    kind: Mapped[str] = mapped_column(String(40), nullable=False, comment="norm_replaced | watch_changed")
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    body: Mapped[str | None] = mapped_column(Text)
+    norm_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("norm.id", ondelete="CASCADE"))
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"))
+    watch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("watch.id", ondelete="CASCADE"))
+    dedupe_key: Mapped[str] = mapped_column(String(300), nullable=False, unique=True)
+    created_at: Mapped[datetime] = created()
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+# --- jobs and schedules (ported from Vigildex, without tenants) -----------------------------------------------------
+
+class Job(Base):
+    __tablename__ = "job"
+    id: Mapped[uuid.UUID] = pk()
+    kind: Mapped[str] = mapped_column(String(100), nullable=False)
+    queue: Mapped[str] = mapped_column(String(40), nullable=False, default="default")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued",
+                                        comment="queued | running | succeeded | dead | cancelled")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worker_id: Mapped[str | None] = mapped_column(String(200))
+    idempotency_key: Mapped[str | None] = mapped_column(String(300), unique=True)
+    actor_id: Mapped[str | None] = mapped_column(String(100))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        Index("ix_job_claim", "queue", "run_after", postgresql_where=text("status IN ('queued', 'running')")),
+        Index("ix_job_created", "created_at"),
+    )
+
+
+class Schedule(Base):
+    __tablename__ = "schedule"
+    id: Mapped[uuid.UUID] = pk()
+    operation: Mapped[str] = mapped_column(String(100), nullable=False, unique=True, comment="job kind")
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    interval_seconds: Mapped[int | None] = mapped_column(Integer)
+    cron: Mapped[str | None] = mapped_column(String(100), comment="5-field cron, UTC")
+    jitter_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(300))
+    last_job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    __table_args__ = (
+        CheckConstraint("(interval_seconds IS NULL) <> (cron IS NULL)", name="ck_schedule_timing"),
+        CheckConstraint("interval_seconds IS NULL OR interval_seconds >= 60", name="ck_schedule_interval"),
+        Index("ix_schedule_due", "next_run_at", postgresql_where=text("enabled")),
+    )
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_event"
+    id: Mapped[uuid.UUID] = pk()
+    at: Mapped[datetime] = created()
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    target: Mapped[str | None] = mapped_column(String(300))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)

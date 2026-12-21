@@ -1,0 +1,46 @@
+"""Settings from the environment (prefix ``DOSSRA_``), as in Vigildex's core/config.py."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="DOSSRA_", env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://dossra:dossra@localhost:5432/dossra"
+    # Where the Tantivy index, OCR text cache and other local state live (a volume in Docker).
+    data_dir: Path = Path("/var/lib/dossra")
+    # Shown in the UI header.
+    office_name: str = "Mein Büro"
+    # Session cookies: set to true behind HTTPS.
+    secure_cookies: bool = False
+    session_hours: int = 12
+    # First admin, created by ``dossra bootstrap`` when no user exists.
+    admin_email: str = "admin@dossra.local"
+    admin_password: str | None = None
+    # Workers and scheduler run inside the server process by default (two containers: server + db).
+    embedded_workers: int = 2
+    embedded_scheduler: bool = True
+    queue_poll_seconds: float = 2.0
+    # OCR: languages for Tesseract (deu+fra+ita for Swiss offices), and a size limit per file.
+    ocr_languages: str = "deu+fra+ita+eng"
+    ocr_max_mb: int = 200
+    extract_max_mb: int = 200
+    # Text kept per document (characters); the rest is not indexed.
+    max_text_chars: int = 2_000_000
+    # Outbound lookups (geo.admin.ch, norm watch pages). Off = no outbound calls at all.
+    outbound_enabled: bool = True
+    web_dir: Path | None = None  # built web UI; served at / when set
+
+    @property
+    def index_dir(self) -> Path:
+        return self.data_dir / "index"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

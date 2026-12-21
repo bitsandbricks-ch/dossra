@@ -1,0 +1,353 @@
+{
+ "_note": "Register entries only: number, edition, title, topics and search words. No norm text. Editions are from general knowledge and marked unverified: check each against the publisher's catalogue before relying on it.",
+ "norms": [
+  {
+   "code": "SIA 102",
+   "edition": "2020",
+   "title": "Ordnung für Leistungen und Honorare der Architektinnen und Architekten",
+   "publisher": "SIA",
+   "topics": [
+    "Honorar",
+    "Leistungen"
+   ],
+   "keywords": [
+    "LHO",
+    "Honorarordnung",
+    "Teilleistungen",
+    "Phasen"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 112",
+   "edition": "2014",
+   "title": "Modell Bauplanung",
+   "publisher": "SIA",
+   "topics": [
+    "Projektphasen"
+   ],
+   "keywords": [
+    "Phasen",
+    "Vorprojekt",
+    "Bauprojekt",
+    "Ausschreibung",
+    "Realisierung"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 118",
+   "edition": "2013",
+   "title": "Allgemeine Bedingungen für Bauarbeiten",
+   "publisher": "SIA",
+   "topics": [
+    "Werkvertrag"
+   ],
+   "keywords": [
+    "Werkvertrag",
+    "Abnahme",
+    "Mängel",
+    "Garantie",
+    "Rügefrist"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 180",
+   "edition": "2014",
+   "title": "Wärmeschutz, Feuchteschutz und Raumklima in Gebäuden",
+   "publisher": "SIA",
+   "topics": [
+    "Energie",
+    "Bauphysik"
+   ],
+   "keywords": [
+    "Wärmeschutz",
+    "Feuchteschutz",
+    "Kondensat",
+    "sommerlicher Wärmeschutz",
+    "Raumklima"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 181",
+   "edition": "2020",
+   "title": "Schallschutz im Hochbau",
+   "publisher": "SIA",
+   "topics": [
+    "Schall",
+    "Bauphysik"
+   ],
+   "keywords": [
+    "Trittschall",
+    "Luftschall",
+    "Schallschutz",
+    "Haustechnikgeräusche"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 265",
+   "edition": "2021",
+   "title": "Holzbau",
+   "publisher": "SIA",
+   "topics": [
+    "Holzbau",
+    "Tragwerk"
+   ],
+   "keywords": [
+    "Holz",
+    "Brettschichtholz",
+    "Holzelementbau",
+    "Tragwerk",
+    "Bemessung"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 265/1",
+   "edition": "2018",
+   "title": "Holzbau – Ergänzende Festlegungen",
+   "publisher": "SIA",
+   "topics": [
+    "Holzbau"
+   ],
+   "keywords": [
+    "Holz",
+    "Holzwerkstoffe",
+    "Verbindungsmittel"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 271",
+   "edition": "2021",
+   "title": "Abdichtungen von Hochbauten",
+   "publisher": "SIA",
+   "topics": [
+    "Abdichtung"
+   ],
+   "keywords": [
+    "Flachdach",
+    "Abdichtung",
+    "Dach",
+    "Terrasse",
+    "Gefälle"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 358",
+   "edition": "2010",
+   "title": "Geländer und Brüstungen",
+   "publisher": "SIA",
+   "topics": [
+    "Sicherheit"
+   ],
+   "keywords": [
+    "Geländer",
+    "Brüstung",
+    "Absturzsicherung",
+    "Geländerhöhe",
+    "Treppe"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 380/1",
+   "edition": "2016",
+   "title": "Heizwärmebedarf",
+   "publisher": "SIA",
+   "topics": [
+    "Energie"
+   ],
+   "keywords": [
+    "Heizwärmebedarf",
+    "Energienachweis",
+    "Grenzwert",
+    "U-Wert"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 400",
+   "edition": "2000",
+   "title": "Planbearbeitung im Hochbau",
+   "publisher": "SIA",
+   "topics": [
+    "Pläne"
+   ],
+   "keywords": [
+    "Plan",
+    "Planbearbeitung",
+    "Massstab",
+    "Planschild",
+    "Bemassung"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 416",
+   "edition": "2003",
+   "title": "Flächen und Volumen von Gebäuden",
+   "publisher": "SIA",
+   "topics": [
+    "Flächen"
+   ],
+   "keywords": [
+    "Geschossfläche",
+    "Hauptnutzfläche",
+    "Gebäudevolumen",
+    "GF",
+    "HNF"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "SIA 500",
+   "edition": "2009",
+   "title": "Hindernisfreie Bauten",
+   "publisher": "SIA",
+   "topics": [
+    "Hindernisfreiheit"
+   ],
+   "keywords": [
+    "hindernisfrei",
+    "rollstuhlgerecht",
+    "Rampe",
+    "Lift",
+    "Behindertengerecht"
+   ],
+   "viewer_url": "https://shop.sia.ch",
+   "verified": false
+  },
+  {
+   "code": "VKF-BSN 1-15",
+   "edition": "2015",
+   "title": "Brandschutznorm",
+   "publisher": "VKF",
+   "topics": [
+    "Brandschutz"
+   ],
+   "keywords": [
+    "Brandschutz",
+    "Feuerpolizei",
+    "BSV 2015"
+   ],
+   "office_note": "Revision BSV 2026 geplant; Änderungen werden über die Seitenüberwachung gemeldet.",
+   "viewer_url": "https://www.bsvonline.ch",
+   "verified": false
+  },
+  {
+   "code": "VKF-BSR 15-15",
+   "edition": "2015",
+   "title": "Brandschutzabstände, Tragwerke, Brandabschnitte",
+   "publisher": "VKF",
+   "topics": [
+    "Brandschutz",
+    "Holzbau"
+   ],
+   "keywords": [
+    "Brandabschnitt",
+    "Feuerwiderstand",
+    "REI 60",
+    "Brandschutzabstand",
+    "Holzbau"
+   ],
+   "viewer_url": "https://www.bsvonline.ch",
+   "verified": false
+  },
+  {
+   "code": "VKF-BSR 16-15",
+   "edition": "2015",
+   "title": "Flucht- und Rettungswege",
+   "publisher": "VKF",
+   "topics": [
+    "Brandschutz"
+   ],
+   "keywords": [
+    "Fluchtweg",
+    "Rettungsweg",
+    "Treppenhaus",
+    "Fluchtweglänge",
+    "Ausgang"
+   ],
+   "viewer_url": "https://www.bsvonline.ch",
+   "verified": false
+  },
+  {
+   "code": "VKF-BSR 14-15",
+   "edition": "2015",
+   "title": "Verwendung von Baustoffen",
+   "publisher": "VKF",
+   "topics": [
+    "Brandschutz",
+    "Holzbau"
+   ],
+   "keywords": [
+    "RF1",
+    "RF2",
+    "Brennbarkeit",
+    "Baustoffe",
+    "Holzfassade"
+   ],
+   "viewer_url": "https://www.bsvonline.ch",
+   "verified": false
+  },
+  {
+   "code": "Lignum-Dokumentation Brandschutz",
+   "edition": "2015",
+   "title": "Lignum-Dokumentation Brandschutz (Holzbau)",
+   "publisher": "Lignum",
+   "topics": [
+    "Brandschutz",
+    "Holzbau"
+   ],
+   "keywords": [
+    "Holzbau",
+    "Brandschutz",
+    "Lignum",
+    "Bauteile"
+   ],
+   "viewer_url": "https://www.lignum.ch",
+   "verified": false
+  },
+  {
+   "code": "MuKEn",
+   "edition": "2014",
+   "title": "Mustervorschriften der Kantone im Energiebereich",
+   "publisher": "EnDK",
+   "topics": [
+    "Energie"
+   ],
+   "keywords": [
+    "MuKEn",
+    "Energienachweis",
+    "Eigenstromerzeugung",
+    "Gesamtenergieeffizienz"
+   ],
+   "viewer_url": "https://www.endk.ch",
+   "verified": false
+  }
+ ],
+ "watches": [
+  {
+   "name": "VKF Brandschutzvorschriften: Aktuell",
+   "url": "https://www.bsvonline.ch/de/aktuell",
+   "norm": "VKF-BSN 1-15"
+  }
+ ]
+}

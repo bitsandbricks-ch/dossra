@@ -1,0 +1,53 @@
+# Dossra
+
+File and norm search for Swiss architecture offices. Self-hosted: the office's files and the search index stay in
+the office. First pilot: a 15-person office with Macs and a Synology NAS.
+
+Dossra is a research aid, not a compliance check. Every hit names the document, page and edition, and an empty
+result says "nicht gefunden".
+
+## What runs
+
+Two containers: `dossra` (API, web UI, job workers, scheduler, search index) and `db` (Postgres).
+Nothing is mounted from the NAS: Dossra connects to shares with its own SMB client, and new sources are added in the
+admin screen at runtime.
+
+## Develop
+
+Needs Python 3.13, [uv](https://docs.astral.sh/uv/), Postgres 16, and for OCR `tesseract` (deu, fra, ita, eng),
+`ghostscript` and `ocrmypdf`.
+
+```sh
+cd backend
+uv sync
+createdb dossra   # or: CREATE USER dossra PASSWORD 'dossra'; CREATE DATABASE dossra OWNER dossra;
+export DOSSRA_DATA_DIR=/tmp/dossra DOSSRA_ADMIN_EMAIL=admin@example.ch DOSSRA_ADMIN_PASSWORD=change-me-now
+uv run dossra bootstrap          # tables, schedules, first admin, norm register
+uv run dossra serve --port 8000  # API on :8000, docs at /api/docs
+```
+
+Try it with a local folder instead of a NAS:
+
+```sh
+echo "" | uv run dossra add-source Test --provider local.folder --settings '{"root_path": "/path/to/files"}' --groups projekte
+uv run dossra seed ../demo-data/out/seed.json --source Test
+```
+
+Checks: `uv run ruff check src tests` and `uv run pytest`.
+
+## Settings
+
+All settings are environment variables with the prefix `DOSSRA_` (see `backend/src/dossra/core/config.py`).
+The important ones: `DATABASE_URL`, `DATA_DIR` (index and secret key), `SECRET_KEY` (base64, 32 bytes; else a key
+file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABLED` (norm watch, address lookup),
+`EMBEDDED_WORKERS`, `EMBEDDED_SCHEDULER`, `WEB_DIR`.
+
+## Docs
+
+- [docs/architecture.md](docs/architecture.md): how the parts fit, where code lives, rules that must hold
+- [docs/adding-a-connector.md](docs/adding-a-connector.md): write a new file source (Google Drive, SharePoint, ...)
+- [docs/norms.md](docs/norms.md): the norm register and the SIA licence rule
+
+## Licence
+
+Copyright (c) 2026 BitsAndBricks. All rights reserved. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
