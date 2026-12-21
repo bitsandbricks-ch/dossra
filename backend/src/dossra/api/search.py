@@ -16,6 +16,7 @@ from ..core.access import may_see
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
+from ..extract import SUPPORTED
 from ..modules import projects as proj
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
@@ -24,6 +25,8 @@ from ..search.service import Searcher
 from .deps import DB, principal
 
 router = APIRouter(prefix="/api", tags=["search"])
+
+MAX_DOCS = 1000  # the most files one search groups (Searcher MAX_PAGE_HITS)
 
 
 def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
@@ -47,20 +50,28 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
             raise HTTPException(404, "Projekt nicht gefunden.")
         numbers, scope = [pr.number.lower()], {"id": str(pr.id), "number": pr.number, "name": pr.name}
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t))
-    for _attempt in range(3):
-        r = searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers,
-                            hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
-                            year=jahr, offset=offset, limit=limit)
-        ids = [uuid.UUID(h.doc_id) for h in r.hits]
-        docs = {d.id: d for d in s.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
+    def run(off: int, lim: int):
+        return searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers,
+                               hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
+                               year=jahr, offset=off, limit=lim)
+
+    def in_db(hit_ids: list[str]) -> dict[uuid.UUID, Document]:
+        ids = [uuid.UUID(i) for i in hit_ids]
+        return {d.id: d for d in s.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
+
+    r = run(offset, limit)
+    docs = in_db([h.doc_id for h in r.hits])
+    if any(uuid.UUID(h.doc_id) not in docs for h in r.hits):
         # Files in the index that are no longer in the database (deleted, or the database was reset while the
-        # index stayed): remove them and search again, so this page and the counts are right.
-        stale = [h.doc_id for h in r.hits if uuid.UUID(h.doc_id) not in docs]
-        if not stale:
-            break
+        # index stayed): remove all of them that match, then search again, so this page and the counts are right.
+        everything = run(0, MAX_DOCS)
+        known = in_db([h.doc_id for h in everything.hits])
         index = get_index()
-        for doc_id in stale:
-            index.delete_document(doc_id)
+        for h in everything.hits:
+            if uuid.UUID(h.doc_id) not in known:
+                index.delete_document(h.doc_id)
+        r = run(offset, limit)
+        docs = in_db([h.doc_id for h in r.hits])
     sources = {x.id: x.name for x in s.scalars(select(Source))}
     projects = {x.number.lower(): x for x in s.scalars(proj.visible_query(p))}
     hits = []
@@ -91,6 +102,8 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
 
 def _text_note(d: Document) -> str:
     """Why a file was found only by name or folder, for the result line."""
+    if d.ext not in SUPPORTED:  # by file type, also for files read before this note was stored
+        return "Nur Dateiname und Ordner durchsuchbar"
     if d.status in ("pending", "processing"):
         return "Wird noch gelesen"
     return d.error or "Kein Text in der Datei"
