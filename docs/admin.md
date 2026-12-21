@@ -5,13 +5,13 @@ The System section is for admins only. `App.tsx` shows it to admins, and every `
 
 | Page | Path | What it does |
 |---|---|---|
-| Übersicht | `/admin` | Sources; files read / all files (from the database; every file is findable by name from its first sync) and the number of index entries (one per page, slide, sheet and norm, so more than files); job counts; "Index neu aufbauen" |
+| Übersicht | `/admin` | "Was liegt auf meinem NAS?": size, files, share indexed, growth, space by type, formats, data per year, biggest folders, facts; "Index neu aufbauen" at the bottom. Details: [overview.md](overview.md) |
 | Datenquellen | `/admin/quellen` | All file sources with file counts, unreadable files, last read, status |
 | Quelle hinzufügen | `/admin/quellen/neu` | Pick a connector, fill in its form, "Verbindung testen", save |
 | Quelle | `/admin/quellen/:id` | Test, "Jetzt lesen", folder rules, edit connection, unreadable files, remove |
 | Doppelte Dateien | `/admin/doppelte` | Files with identical content (SHA-256): original, copies, space taken twice; filters, list for Excel. Never deletes. Details: [duplicates.md](duplicates.md) |
 | Personen und Rechte | `/admin/personen` | People, role (Admin / Mitglied), NAS groups, password, active |
-| Aufgaben | `/admin/aufgaben` | Jobs now (live), history and schedules (weekdays + time, Swiss time); side panel with steps and log; start a task. Details: [jobs.md](jobs.md) |
+| Aufgaben | `/admin/aufgaben` | Jobs now (live), history and schedules (weekdays + time, Swiss time); side panel with steps and log, and a full page per job (`/admin/aufgaben/<id>`); start a task. Details: [jobs.md](jobs.md) |
 | Lizenz | `/admin/lizenz` | Licence key: state, licensee, dates, limits; paste a new key. Without a valid key indexing pauses ([licensing.md](licensing.md)) |
 
 ## Adding a source on the fly
