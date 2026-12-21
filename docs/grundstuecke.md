@@ -25,6 +25,7 @@ web in `web/src/pages/parcels/`.
   owner fields. The owner lookup is a link per canton in `backend/src/dossra/data/grundbuch_links.json`.
 - Every row says where it comes from (`source`, `fetched_at`). It is a research aid, not a binding extract: the
   land register and the ÖREB extract are binding.
+- System › Funktionen has a switch "Grundstücke und Gebäude" (area `parcels`; on in the presets Architektur, Ingenieur, Immobilien). Off hides the page and the rail item.
 - Only what the person typed (or a point derived from it) leaves the office. `DOSSRA_OUTBOUND_ENABLED=false` turns
   all lookups off; the register keeps working. Once System › Funktionen (Idee 17) is merged, its switches
   (`ch.gwr`, `<kanton>.grundstuecke`) are checked before each lookup.

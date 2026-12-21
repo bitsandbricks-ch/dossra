@@ -186,6 +186,31 @@ class Project(Base):
     )
 
 
+class ProjectSite(Base):
+    """Grundstück tab: what free sources say about the project's parcel, fetched once and kept with its date.
+    ``data`` holds every section shown (modules/site.py); the columns below are copies for search (zone:W3)."""
+
+    __tablename__ = "project_site"
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"),
+                                                  primary_key=True)
+    # What the lookup started from (address or EGRID). When the project's address changes, the data is fetched again.
+    query: Mapped[str] = mapped_column(String(400), nullable=False)
+    # 'laeuft': a job is fetching; 'fertig': data is there (sections may still say "nicht gefunden"); 'fehler'.
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="laeuft")
+    egrid: Mapped[str | None] = mapped_column(String(20), index=True)
+    parcel: Mapped[str | None] = mapped_column(String(40))
+    zone: Mapped[str | None] = mapped_column(String(20), index=True)
+    es: Mapped[str | None] = mapped_column(String(5))
+    ground_class: Mapped[str | None] = mapped_column(String(10), comment="seismic ground class A-F (SIA 261)")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
+    error: Mapped[str | None] = mapped_column(Text)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Official ÖREB extract (PDF), kept in DOSSRA_DATA_DIR/site/<project id>/ (Mike 2026-12-21: never on the NAS).
+    oereb_pdf_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    oereb_pdf_name: Mapped[str | None] = mapped_column(String(200))
+    __table_args__ = (CheckConstraint("status IN ('laeuft', 'fertig', 'fehler')", name="ck_project_site_status"),)
+
+
 class ProjectFolder(Base):
     """A folder on the NAS that belongs to a project. Files under it get the project's label in the index."""
 
@@ -211,7 +236,10 @@ class ProjectMember(Base):
 
 # --- norms ----------------------------------------------------------------------------------------------------------
 
-NORM_STATUSES = ("gültig", "ersetzt", "zurückgezogen", "Entwurf")
+NORM_STATUSES = ("gültig", "wird ersetzt", "ersetzt", "zurückgezogen", "Entwurf")
+
+# The Grundlagen packs (docs/grundlagen.md). Keys are stored; the web UI shows the German names.
+NORM_PACKS = ("bau_ch", "recht_ch", "technik", "eu_recht", "eigene", "vertraege")
 
 
 class Norm(Base):
@@ -234,6 +262,13 @@ class Norm(Base):
                                                          server_default=text("'[]'"))
     viewer_url: Mapped[str | None] = mapped_column(String(1000))
     office_note: Mapped[str | None] = mapped_column(Text)
+    # Grundlagen: which pack the entry belongs to, where its full text is (a public link such as Fedlex, or a file
+    # in the office's archive), and a deadline for contracts. Paid standards (SIA, SN, EN, ISO, DIN) never get a
+    # full text: modules/grundlagen.py refuses it.
+    pack: Mapped[str] = mapped_column(String(20), nullable=False, default="bau_ch", server_default="bau_ch")
+    full_text_url: Mapped[str | None] = mapped_column(String(1000))
+    file_path: Mapped[str | None] = mapped_column(String(1000), comment="Path of the office's own file, e.g. a contract")
+    deadline: Mapped[date | None] = mapped_column(Date, comment="Contracts: last day to give notice or act")
     # False until someone in the office has checked number, edition and status against the publisher's catalogue.
     verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = created()
@@ -241,7 +276,10 @@ class Norm(Base):
                                                  onupdate=func.now(), nullable=False)
     __table_args__ = (
         UniqueConstraint("code", "edition", name="uq_norm_edition"),
-        CheckConstraint("status IN ('gültig', 'ersetzt', 'zurückgezogen', 'Entwurf')", name="ck_norm_status"),
+        CheckConstraint("status IN ('gültig', 'wird ersetzt', 'ersetzt', 'zurückgezogen', 'Entwurf')",
+                        name="ck_norm_status"),
+        CheckConstraint("pack IN ('bau_ch', 'recht_ch', 'technik', 'eu_recht', 'eigene', 'vertraege')",
+                        name="ck_norm_pack"),
     )
 
 
@@ -394,6 +432,20 @@ class AuditEvent(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
 
+# --- settings -------------------------------------------------------------------------------------------------------
+
+class AppSetting(Base):
+    """Office-wide settings that admins change in the web UI, one JSON value per key (modules/features.py uses
+    "features"). Settings from the environment (core/config.py) stay there; this is only for what changes at runtime."""
+
+    __tablename__ = "app_setting"
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
+                                                 nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
 # --- saved searches -------------------------------------------------------------------------------------------------
 
 SAVED_SCOPES = ("privat", "gruppe", "projekt", "buero")
@@ -424,6 +476,56 @@ class SavedSearch(Base):
         CheckConstraint("scope IN ('privat', 'gruppe', 'projekt', 'buero')", name="ck_saved_search_scope"),
         CheckConstraint("(scope = 'gruppe') = (group_name IS NOT NULL)", name="ck_saved_search_group"),
         CheckConstraint("scope <> 'projekt' OR project_id IS NOT NULL", name="ck_saved_search_project"),
+    )
+
+
+# --- privat mode (docs/privat.md) -----------------------------------------------------------------------------------
+
+class TaxItem(Base):
+    """One line of the Steuerordner: a kind of document the tax return needs and the search that finds it. The
+    household can change the search and how many documents it expects (two bank accounts: two statements)."""
+
+    __tablename__ = "tax_item"
+    id: Mapped[uuid.UUID] = pk()
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    detail: Mapped[str | None] = mapped_column(String(200), comment="shown under the label, e.g. Arbeitgeber")
+    query: Mapped[str] = mapped_column(String(500), nullable=False, comment="Dossra search syntax; the tax year is added")
+    expected: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Add up the CHF amounts of the documents found (Säule 3a, donations): shown next to the label.
+    sum_amounts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    __table_args__ = (CheckConstraint("expected >= 1", name="ck_tax_item_expected"),)
+
+
+class BillPayment(Base):
+    """A QR bill someone marked as paid. Dossra never sees payments, so "bezahlt" is always set by hand."""
+
+    __tablename__ = "bill_payment"
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("document.id", ondelete="CASCADE"),
+                                                   primary_key=True)
+    paid_on: Mapped[date] = mapped_column(Date, nullable=False)
+    marked_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+DEADLINE_KINDS = ("ausweis", "vertrag", "versicherung", "garantie")
+
+
+class Deadline(Base):
+    """A date the household must not miss: passport expiry, contract notice, insurance notice, warranty end."""
+
+    __tablename__ = "deadline"
+    id: Mapped[uuid.UUID] = pk()
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    due: Mapped[date] = mapped_column(Date, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300), comment="e.g. Quittung + Anleitung")
+    document_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                          ForeignKey("document.id", ondelete="SET NULL"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = created()
+    __table_args__ = (
+        CheckConstraint("kind IN ('ausweis', 'vertrag', 'versicherung', 'garantie')", name="ck_deadline_kind"),
+        Index("ix_deadline_due", "due"),
     )
 
 

@@ -1,20 +1,25 @@
 /**
- * The search page. Everything that defines a search lives in the address (q, the filters projekt, typ,
- * quelle, jahr and normen, then doc, seite), so a search can be bookmarked, shared and reloaded:
+ * The search page. Everything that defines a search lives in the address (q, the filters art, typ, projekt,
+ * quelle and jahr, then sort, ansicht, doc, seite), so a search can be bookmarked, shared and reloaded:
  *
- *   /?q=holz UND brandschutz&typ=pdf,word&projekt=<id>&jahr=2023&normen=aus&doc=<id>&seite=3
+ *   /?q=holz UND brandschutz&art=dateien,normen&typ=pdf,word&projekt=<id>&jahr=2023&sort=neu&ansicht=liste&doc=<id>
  *
- * The search field and the filter pills are in the shell (shell/SearchBar.tsx), on every page. This page shows the
- * results as one list with norms ranked among the files, and the opened document on the right.
+ * The search field, the Karten/Liste switch and the filter pills are in the shell (shell/SearchBar.tsx), on every
+ * page. This page shows the results as cards (board "Karten") or as a list, with norms and projects among the files,
+ * and the opened file on the right.
  */
+import { Menu } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
+import { useFeatures } from '../../features';
 import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
 import { formatDuration, formatNumber, queryTokens } from '../../format';
 import { DocumentViewer } from './DocumentViewer';
-import { extensionsFor, readFilters } from './filters';
+import { artCounts, setArtCounts } from './counts';
+import { artNorms, artProjects, fileExtensions, readFilters } from './filters';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
+import { ResultCards } from './ResultCards';
 import { ResultsTable } from './ResultsTable';
 
 export const PAGE_SIZE = 20;
@@ -32,7 +37,13 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const filters = readFilters(params);
-  const { projekt, typ: types, quelle, jahr, normen } = filters;
+  const { projekt, typ: types, quelle, jahr } = filters;
+  // Art and Dateityp together decide the file endings; Art also switches norms and project cards on or off.
+  const extensions = fileExtensions(filters);
+  const normen = artNorms(filters);
+  const withProjects = artProjects(filters);
+  const sort = params.get('sort') === 'neu' ? 'neu' : null;
+  const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
   const docId = params.get('doc');
   const pageNo = params.get('seite') ? Number(params.get('seite')) : null;
   // "anzahl" keeps how many results were loaded, so going back to the list keeps your place.
@@ -67,23 +78,25 @@ export function SearchPage() {
     setParams(next);
   }
 
-  const typesKey = types.join(',');
+  const typesKey = extensions.join(',');
   const quelleKey = quelle.join(',');
   useEffect(() => {
     if (!q.trim()) {
       setResult(null);
       setFailure(null);
+      setArtCounts(null);
       return;
     }
     const ctrl = new AbortController();
     setLoading(true);
     setFailure(null);
     search({
-      q, typ: extensionsFor(typesKey ? typesKey.split(',') : []), projekt, quelle: quelleKey ? quelleKey.split(',') : [],
-      jahr, offset: 0, limit: shownRef.current,
+      q, typ: typesKey ? typesKey.split(',') : [], projekt, quelle: quelleKey ? quelleKey.split(',') : [],
+      jahr, sort, offset: 0, limit: shownRef.current,
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
+        setArtCounts(artCounts(r));
         setMore([]);
         setNextOffset(shownRef.current);
       })
@@ -94,12 +107,13 @@ export function SearchPage() {
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [q, typesKey, quelleKey, jahr, projekt]);
+  }, [q, typesKey, quelleKey, jahr, projekt, sort]);
+  useEffect(() => () => setArtCounts(null), []); // leaving the page: the Art menu shows no counts
 
   function loadMore() {
     setLoadingMore(true);
     search({
-      q, typ: extensionsFor(types), projekt, quelle, jahr, offset: nextOffset, limit: PAGE_SIZE,
+      q, typ: extensions, projekt, quelle, jahr, sort, offset: nextOffset, limit: PAGE_SIZE,
     })
       .then((r) => {
         setMore((m) => {
@@ -119,31 +133,49 @@ export function SearchPage() {
   const select = (hit: SearchHit) => update({ doc: hit.id, seite: null });
   const allHits = result ? [...result.hits, ...more] : [];
   const selectedHit = allHits.find((h) => h.id === docId) ?? null;
-  const projectCount = result ? new Set(result.hits.map((h) => h.project?.id).filter(Boolean)).size : 0;
-  const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null;
+  const { areas, labels } = useFeatures();
+  const projects = result && withProjects && areas.projects && !projekt ? result.projects ?? [] : [];
+  const projectCount = !areas.projects ? 0 : result?.projects?.length ?? new Set(allHits.map((h) => h.project?.id).filter(Boolean)).size;
+  const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null || filters.art !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
   const norms = result && normen !== 'aus' ? result.norms : [];
   const hits = normen !== 'nur' ? allHits : [];
   const canLoadMore = result !== null && normen !== 'nur' && nextOffset < result.documents;
 
-  return (
-    <>
-      {(result || loading) && (
+  const metaRow = (
         <div className="search-meta">
           {result && (
-            <span className="mono" style={{ textTransform: 'uppercase', letterSpacing: '0.04em' }} aria-live="polite">
-              <b>{formatNumber(result.documents)}</b> Treffer · <b>{formatNumber(result.pages)}</b> Seiten
-              {projectCount > 0 && <> · <b>{projectCount}</b> {projectCount === 1 ? 'Projekt' : 'Projekte'}</>} ·{' '}
-              <b>{formatDuration(result.took_ms)}</b>
+            <span className="mono meta-counts" aria-live="polite">
+              <b>{formatNumber(result.documents)}</b> Treffer
+              {projectCount > 0 && <> · <b>{projectCount}</b> {projectCount === 1 ? labels.project : labels.projects}</>}
+              {result.norms.length > 0 && <> · <b>{result.norms.length}</b> {result.norms.length === 1 ? 'Norm' : 'Normen'}</>}
+              <span className="meta-took"> · {formatDuration(result.took_ms)}</span>
             </span>
           )}
           {loading && <span className="mono">Sucht …</span>}
           <span style={{ flex: 1 }} />
           {q.trim() && (
-            <button type="button" className="chip-add" onClick={() => setSaving(true)}>Suche speichern</button>
+            <button type="button" className="link-button" onClick={() => setSaving(true)}>Suche speichern</button>
+          )}
+          {result && (
+            <Menu position="bottom-end" radius="md" shadow="md">
+              <Menu.Target>
+                <button type="button" className="sort-button">
+                  Sortieren: <b>{sort === 'neu' ? 'Neueste' : 'Relevanz'} ▾</b>
+                </button>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item onClick={() => update({ sort: null })} rightSection={sort === null ? '✓' : null}>Relevanz</Menu.Item>
+                <Menu.Item onClick={() => update({ sort: 'neu' })} rightSection={sort === 'neu' ? '✓' : null}>Neueste zuerst</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
           )}
         </div>
-      )}
+  );
+
+  return (
+    <>
+      {loading && !result && <div className="search-meta"><span className="mono">Sucht …</span></div>}
       <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt }} />
 
       {!q.trim() && <StartView onProject={(id) => update({ projekt: id })} onExample={(ex) => update({ q: ex })} />}
@@ -171,7 +203,9 @@ export function SearchPage() {
 
       {result && (
         <div className="search-body">
-          <section className="planliste-wrap" aria-label="Planliste">
+          <div className="results-col">
+          {metaRow}
+          <section className={view === 'liste' ? 'planliste-wrap' : 'cards-wrap'} aria-label="Treffer">
             {result.error ? (
               <div className="notice" role="alert">
                 <span className="label">Suchbegriff unklar</span>
@@ -183,7 +217,8 @@ export function SearchPage() {
                 <div>Nichts gefunden. Prüfe die Schreibweise{filtered ? ' oder suche im ganzen Archiv' : ''}.</div>
                 {filtered && (
                   <div>
-                    <button type="button" className="open-button" onClick={() => update({ typ: null, projekt: null, quelle: null, jahr: null })}>
+                    <button type="button" className="open-button"
+                      onClick={() => update({ typ: null, projekt: null, quelle: null, jahr: null, art: null, normen: null })}>
                       Im ganzen Archiv suchen
                     </button>
                   </div>
@@ -191,25 +226,41 @@ export function SearchPage() {
               </div>
             ) : (
               <>
-                <ResultsTable hits={hits} norms={norms} offset={0} selectedId={docId} onSelect={select}
-                  onMoreNorms={() => update({ normen: 'nur' })} />
-                <div className="list-foot">
+                {view === 'liste' ? (
+                  <ResultsTable hits={hits} norms={norms} offset={0} selectedId={docId} onSelect={select}
+                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={q}
+                    onClosePreview={() => update({ doc: null, seite: null })}
+                    onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
+                    onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
+                ) : (
+                  <ResultCards hits={hits} norms={norms} projects={projects} selectedId={docId} onSelect={select}
+                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={q}
+                    onClosePreview={() => update({ doc: null, seite: null })}
+                    onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
+                    onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
+                )}
+                <div className="list-foot load-foot">
+                  {canLoadMore && <LoadOnScroll onVisible={loadMore} busy={loadingMore} />}
                   {canLoadMore && (
-                    <button type="button" className="open-button" onClick={loadMore} disabled={loadingMore}>
-                      {loadingMore ? 'Lädt …' : 'Weitere Treffer laden'}
+                    <button type="button" className="outline-button" onClick={loadMore} disabled={loadingMore}>
+                      Weitere Treffer laden
                     </button>
                   )}
                   {result.documents > 0 && normen !== 'nur' && (
-                    <span className="mono">{formatNumber(hits.length)} von {formatNumber(result.documents)} angezeigt</span>
+                    <span>
+                      {formatNumber(hits.length)} von {formatNumber(result.documents)} angezeigt
+                      {canLoadMore ? ' · Position bleibt beim Zurückgehen erhalten' : ''}
+                    </span>
                   )}
                   <span>Treffer nur aus Ordnern, für die du auf dem NAS Rechte hast. Dossra ist eine Recherchehilfe, keine Prüfung.</span>
                 </div>
               </>
             )}
           </section>
+          </div>
 
           {docId && (
-            <aside className="aside">
+            <aside className="aside panel-dock">
               <DocumentViewer id={docId} hit={selectedHit} query={q} page={pageNo}
                 onPage={(no) => update({ seite: String(no) })} onClose={() => update({ doc: null, seite: null })} />
             </aside>
@@ -220,6 +271,29 @@ export function SearchPage() {
   );
 }
 
+/**
+ * Loads the next results when the end of the list scrolls into view ("Lädt beim Scrollen weitere 20 …").
+ * The button below stays for keyboards and for browsers without IntersectionObserver.
+ */
+function LoadOnScroll({ onVisible, busy }: { onVisible: () => void; busy: boolean }) {
+  const el = useRef<HTMLDivElement>(null);
+  const latest = useRef(onVisible);
+  latest.current = onVisible;
+  useEffect(() => {
+    if (busy || !el.current || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) latest.current();
+    }, { rootMargin: '200px' });
+    io.observe(el.current);
+    return () => io.disconnect();
+  }, [busy]);
+  return (
+    <div ref={el} className="load-hint" aria-hidden={!busy}>
+      {busy && <><span className="spinner" />Lädt weitere {PAGE_SIZE} …</>}
+    </div>
+  );
+}
+
 /** With nothing typed: recent projects to search in, and a few examples of the search language. */
 function StartView({ onProject, onExample }: { onProject: (id: string) => void; onExample: (q: string) => void }) {
   const [data, setData] = useState<Overview | null>(null);
@@ -227,14 +301,15 @@ function StartView({ onProject, onExample }: { onProject: (id: string) => void; 
     overview().then(setData, () => setData(null));
   }, []);
   const examples = ['Brandschutz UND Holzbau', '"Geländerhöhe"', 'Fenster* NICHT Offerte', 'typ:pdf Baubewilligung'];
+  const { areas, labels } = useFeatures();
 
   return (
     <div className="search-body fade">
-      <section className="planliste-wrap" aria-label="Aktive Projekte">
+      {areas.projects && <section className="planliste-wrap" aria-label={`Aktive ${labels.projects}`}>
         <table className="planliste">
           <thead>
             <tr>
-              <th style={{ width: 80 }}>Projekt</th>
+              <th style={{ width: 80 }}>{labels.project}</th>
               <th>Name</th>
               <th>Phase</th>
             </tr>
@@ -253,13 +328,13 @@ function StartView({ onProject, onExample }: { onProject: (id: string) => void; 
             ))}
             {data && data.projects.length === 0 && (
               <tr>
-                <td colSpan={3} style={{ color: 'var(--d-muted)' }}>Noch keine aktiven Projekte.</td>
+                <td colSpan={3} style={{ color: 'var(--d-muted)' }}>Noch keine aktiven {labels.projects}.</td>
               </tr>
             )}
           </tbody>
         </table>
-        <div className="list-foot">Projekt wählen, um nur darin zu suchen.</div>
-      </section>
+        <div className="list-foot">{labels.project} wählen, um nur darin zu suchen.</div>
+      </section>}
       <aside className="aside">
         <section className="schild">
           <div className="schild-head">

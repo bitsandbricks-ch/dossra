@@ -362,3 +362,19 @@ def test_index_without_version_file_is_rebuilt(tmp_path):
     (tmp_path / "schema_version").unlink()
     assert SearchIndex(tmp_path).needs_rebuild
     assert not SearchIndex(tmp_path).needs_rebuild  # once rebuilt, the version is recorded
+
+
+def test_grundstueck_fields_find_files_of_matching_projects(tmp_path):
+    """zone:W3, es:II … (modules/site.py): files of projects whose parcel matches; unknown values find nothing."""
+    index = SearchIndex(tmp_path / "index")
+    by_doc: dict[str, list[IndexDoc]] = {}
+    for d in CORPUS:
+        by_doc.setdefault(d.doc_id, []).append(d)
+    index.replace_many(by_doc)
+    site = {("zone", "w3"): ["2503"], ("es", "ii"): ["2104", "2503"]}
+    s = Searcher(index, site_resolver=lambda f, v: site.get((f, v.lower()), []))
+    assert set(ids(s, "zone:W3")) == {"brandschutz", "protokoll", "ausfuehrung"}
+    assert ids(s, "zone:W3 Brandschutz") == ["brandschutz"]
+    assert "gelaender" in ids(s, "es:II") and "haeuser" not in ids(s, "es:II")
+    assert ids(s, "zone:K") == []
+    assert ids(Searcher(index), "zone:W3") == []  # without a resolver: nothing, never everything

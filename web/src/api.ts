@@ -5,6 +5,7 @@
  * `pages/projects/api.ts`, built on `get`, `post`, `put` and `del` from here. That way each page
  * owns its own code and this file stays short. The server's full contract is at /api/docs.
  */
+import type { Features } from './features';
 
 /** An answer the server refused. `status` is the HTTP status; `message` is the server's German text. */
 export class ApiError extends Error {
@@ -78,6 +79,10 @@ export interface Me {
   role: string;
   nas_groups: string[];
   office: string;
+  /** buero (default) or privat: Dossra at home (docs/privat.md). */
+  mode?: 'buero' | 'privat';
+  /** System › Funktionen: switches, areas and labels (src/features.ts). */
+  features?: Features;
 }
 
 export const login = (email: string, password: string) => post<Me>('/api/auth/login', { email, password });
@@ -118,6 +123,11 @@ export interface SearchHit {
   text_searched?: boolean;
   /** Why the text was not searched ("Wird noch gelesen", the reading error, ...). */
   text_note?: string | null;
+  /** Relevance meter: matching pages or entries in the file ("12 Stellen"). */
+  places?: number;
+  /** Relevance meter: search words found in the file, of `words` ("beide Begriffe", "1 von 2 Begriffen"). */
+  words_found?: number;
+  words?: number;
 }
 
 export interface NormSection {
@@ -155,6 +165,19 @@ export interface SearchResult {
   scope: { id: string; number: string; name: string } | null;
   offset: number;
   limit: number;
+  /** Matching files per extension, over all matches: counts for the "Art" filter. */
+  ext_counts?: Record<string, number>;
+  /** Visible projects with matching files, most matches first: the project cards among the results. */
+  projects?: ProjectHitCard[];
+}
+
+export interface ProjectHitCard {
+  id: string;
+  number: string;
+  name: string;
+  phase: string | null;
+  /** Matching files in this project. */
+  hits: number;
 }
 
 export interface SearchParams {
@@ -165,13 +188,16 @@ export interface SearchParams {
   quelle?: string[];
   /** File year: "2023" or "2020-2023". */
   jahr?: string | null;
+  /** "neu": newest first instead of by relevance. */
+  sort?: 'neu' | null;
   offset?: number;
   limit?: number;
 }
 
 export const search = (p: SearchParams, signal?: AbortSignal) =>
   get<SearchResult>('/api/search', {
-    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, offset: p.offset, limit: p.limit,
+    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, sort: p.sort ?? undefined, offset: p.offset,
+    limit: p.limit,
   }, signal);
 
 /** Choices for the filter dropdowns: only projects, sources and years this person can see. */

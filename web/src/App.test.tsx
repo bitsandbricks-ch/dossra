@@ -99,22 +99,22 @@ describe('shell', () => {
 
   it('has the search bar on every page; Enter there opens the search page', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW, '/api/projects': [], '/api/search': { query: 'Holz', documents: 0, pages: 0, took_ms: 1, error: null, hits: [], norms: [], scope: null, offset: 0, limit: 20 } });
-    renderApp('/normen');
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Suche im Büroarchiv' }), 'Holz{Enter}');
+    renderApp('/grundlagen');
+    await userEvent.type(await screen.findByRole('combobox', { name: 'Suche im Büroarchiv' }), 'Holz{Enter}');
     expect(await screen.findByText('Nicht gefunden')).toBeInTheDocument();
   });
 
   it('shows only the search field, no filter pills, on Meldungen', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
     renderApp('/meldungen');
-    expect(await screen.findByRole('textbox', { name: 'Suche im Büroarchiv' })).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: 'Suche im Büroarchiv' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Filter' })).not.toBeInTheDocument();
   });
 
   it('puts the cursor in the search field with ⌘K', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
     renderApp('/projekte');
-    const field = await screen.findByRole('textbox', { name: 'Suche im Büroarchiv' });
+    const field = await screen.findByRole('combobox', { name: 'Suche im Büroarchiv' });
     expect(field).not.toHaveFocus();
     await userEvent.keyboard('{Meta>}k{/Meta}');
     expect(field).toHaveFocus();
@@ -124,5 +124,25 @@ describe('shell', () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
     renderApp('/gibt-es-nicht');
     expect(await screen.findByText(/Diese Seite gibt es nicht/)).toBeInTheDocument();
+  });
+});
+
+describe('privat mode', () => {
+  it('shows the home rail and the Start page at /', async () => {
+    mockFetch({
+      '/api/auth/me': { ...ME, office: 'Zuhause · Familien-NAS', mode: 'privat' },
+      '/api/overview': OVERVIEW,
+      '/api/home/start': () => new Response('{"detail":"x"}', { status: 500 }),
+      '/api/home/zuhause': { address: null, found: false, facts: [], note: null },
+    });
+    renderApp('/');
+    const rail = await screen.findByRole('navigation', { name: 'Bereiche' });
+    for (const label of ['Start', 'Suche', 'Dateien', 'Fotos', 'Steuern', 'Fristen', 'Grundlagen']) {
+      expect(rail).toHaveTextContent(label);
+    }
+    expect(rail).not.toHaveTextContent('Normen');
+    expect(screen.getByText('Zuhause · Familien-NAS')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Datei, Foto, Rechnung oder Stichwort')).toBeInTheDocument();
+    expect(await screen.findByText('Dossra · Privat')).toBeInTheDocument();
   });
 });

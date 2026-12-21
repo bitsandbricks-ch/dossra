@@ -11,7 +11,7 @@ functions, which use SQLAlchemy sessions directly.
 | `providers/` | the connector SDK (`sdk/`) and built-in connectors (`builtin/`: `smb.share`, `local.folder`) |
 | `extract/` | text from PDF (with OCR), Word, Excel, PowerPoint, IFC, text and images, page by page ([extraction.md](extraction.md)) |
 | `search/` | the Tantivy index (`index.py`), the query language (`query.py`), search with snippets (`service.py`) |
-| `modules/` | the work: syncing and indexing (`indexing.py`), norms and alerts (`norms.py`), projects, seed loader, housekeeping |
+| `modules/` | the work: syncing and indexing (`indexing.py`), norms and alerts (`norms.py`), projects, seed loader, housekeeping, privat mode (`home.py`, `zuhause.py`, [privat.md](privat.md)) |
 | `api/` | HTTP routers, one file per area; `deps.py` has the session and sign-in dependencies |
 | `migrations/` | Alembic migrations for the tables in `core/models.py` ([migrations.md](migrations.md)) |
 | `app.py` | builds the FastAPI app; starts the embedded workers and scheduler |
@@ -27,8 +27,9 @@ functions, which use SQLAlchemy sessions directly.
    time (default 2), extracts text per page (OCR when a PDF has no text layer), stores the pages in
    `document_page`, and writes the whole batch to the Tantivy index with one commit.
 
-A file whose size and modified time are unchanged since the last sync is not read again; only files with an error
-are retried on every sync. To measure a full run on the demo share, see `tools/bench_indexing.py`.
+A file whose size and modified time are unchanged since the last sync is not read again. A file that could not be
+read is tried again when it changes, or once a day (`indexing.ERROR_RETRY`). The sync result and the source's status
+line say how many files were new, changed and unchanged. To measure a full run on the demo share, see `tools/bench_indexing.py`.
 
 Postgres is the source of truth. The index can always be rebuilt from it (`index.rebuild`), without reading the NAS.
 

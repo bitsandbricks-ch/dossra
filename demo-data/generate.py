@@ -1125,20 +1125,44 @@ def write_seed() -> None:
 
 
 def write_register() -> None:
+    """norm-register.csv for `dossra seed-norms`: register rows for every Grundlagen pack (no norm text). Laws link
+    to their free full text; the office's own rule and a contract point to files in the demo share."""
+    fed = "https://www.fedlex.admin.ch/eli/cc/"
     with (OUT / "norm-register.csv").open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["code", "edition", "title", "publisher", "status", "viewer_url", "topics", "keywords"])
+        w.writerow(["code", "edition", "title", "publisher", "status", "viewer_url", "topics", "keywords", "pack",
+                    "full_text_url", "file_path", "deadline"])
         for code, ed, title, pub, topics in C.REGISTER:
             url = "https://www.bsvonline.ch/" if pub == "VKF" else ""
-            w.writerow([code, ed, title, pub, "ungeprüft", url, ";".join(topics), ""])
+            w.writerow([code, ed, title, pub, "ungeprüft", url, ";".join(topics), "", "bau_ch", url, "", ""])
         for n in C.TEST_NORMS:
             w.writerow([n["code"], n["edition"], n["title"], "Dossra Demo (fiktiv)", "gültig",
                         f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['edition']}.pdf",
-                        ";".join(n["topics"]), ";".join(n["keywords"])])
+                        ";".join(n["topics"]), ";".join(n["keywords"]), "bau_ch", "",
+                        f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['edition']}.pdf", ""])
             if n["previous"]:
                 w.writerow([n["code"], n["previous"], n["title"], "Dossra Demo (fiktiv)", "ersetzt",
                             f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['previous']}.pdf",
-                            ";".join(n["topics"]), ";".join(n["keywords"])])
+                            ";".join(n["topics"]), ";".join(n["keywords"]), "bau_ch", "",
+                            f"Normen/TEST-Normen/{n['code'].replace(' ', '_')}_{n['previous']}.pdf", ""])
+        laws = [
+            ("SR 235.1", "01.09.2023", "Bundesgesetz über den Datenschutz (DSG)", "Fedlex", "recht_ch", fed + "2022/491/de"),
+            ("SR 220", "1911", "Obligationenrecht (OR)", "Fedlex", "recht_ch", fed + "27/317_321_377/de"),
+            ("SN EN 1995-1-1", "2004+A2", "Eurocode 5: Holzbau", "SNV", "technik", ""),
+            ("ISO 19650-2", "2018", "BIM: Informationsmanagement", "ISO", "technik", ""),
+            ("EU 2016/679", "2016", "Datenschutz-Grundverordnung (DSGVO)", "EU", "eu_recht",
+             "https://eur-lex.europa.eu/eli/reg/2016/679/oj"),
+        ]
+        for code, ed, title, pub, pack, url in laws:
+            w.writerow([code, ed, title, pub, "ungeprüft", "", "", "", pack, url, "", ""])
+        # The office's own rule and one contract with a deadline (files from build_office and the projects).
+        w.writerow(["MA-03", "Version 2", "Checkliste Baueingabe Kanton Schwyz (intern)", "Büro", "gültig", "",
+                    "Baueingabe", "Checkliste", "eigene", "", "_Office/Vorlagen/Checkliste_Baueingabe_Kanton_SZ.docx", ""])
+        contract = next(iter(sorted(SHARE.glob("Projekte/*/05_Ausschreibung/Werkvertrag *.docx"))), None)
+        if contract is not None:
+            number = contract.relative_to(SHARE).parts[1].split("_")[0]
+            w.writerow([f"V-{number}-01", "Rügefrist", contract.stem, "Büro", "gültig", "", "Werkvertrag", "Rügefrist",
+                        "vertraege", "", contract.relative_to(SHARE).as_posix(), "2027-03-29"])
 
 
 def write_readme() -> None:

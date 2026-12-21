@@ -1,24 +1,32 @@
 /**
- * The filter dropdowns under the search bar: Dateityp, Projekt, Quelle, Geändert (year) and Normen. Each is a pill that opens a
+ * The filter dropdowns under the search bar: Art (files, norms, 3D, images, projects, plans; spec board "Karten"),
+ * Dateityp, Projekt, Quelle and Geändert (year). Each is a pill that opens a
  * menu. An applied filter turns the pill green (Waldgrün = what is applied) and names its value.
+ *
+ * Projekt and Normen are left out when their area is switched off under System › Funktionen; Projekt takes the
+ * office's name for projects (Mandant, Liegenschaft …).
  *
  * The choices come from /api/search/options, which lists only what the person may see. The values live in the
  * address (see filters.ts), so the page passes them in and gets changes back through `onChange`.
  */
-import { Menu, TextInput } from '@mantine/core';
+import { Checkbox, Menu, Popover, TextInput } from '@mantine/core';
 import { useState, type ReactNode } from 'react';
 import type { SearchOptions } from '../../api';
-import { NORM_MODES, TYPE_FILTERS, type Filters } from './filters';
+import { useFeatures, type Labels } from '../../features';
+import { ART_KINDS, TYPE_FILTERS, type Filters } from './filters';
 
 /** More projects than this: the menu gets a search box. */
 const PROJECT_SEARCH_FROM = 8;
 
-export function FilterBar({ filters, options, onChange }: {
+export function FilterBar({ filters, options, onChange, counts }: {
   filters: Filters;
   options: SearchOptions | null;
+  /** Results per Art kind in the current answer, for the Art menu. */
+  counts?: Record<string, number> | null;
   /** Changed values only; null removes a filter. */
   onChange: (changes: Partial<Filters>) => void;
 }) {
+  const { areas, labels } = useFeatures();
   const projects = options?.projects ?? [];
   const sources = options?.sources ?? [];
   const years = options?.years ?? [];
@@ -26,10 +34,13 @@ export function FilterBar({ filters, options, onChange }: {
   const typeLabels = TYPE_FILTERS.filter((f) => filters.typ.includes(f.key)).map((f) => f.label);
   const sourceNames = sources.filter((x) => filters.quelle.includes(x.id)).map((x) => x.name);
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
-  const any = filters.projekt || filters.typ.length || filters.quelle.length || filters.jahr || filters.normen;
+  const any = filters.projekt || filters.typ.length || filters.quelle.length || filters.jahr || filters.normen || filters.art;
 
   return (
     <div className="filter-bar" role="group" aria-label="Filter">
+      <ArtMenu value={filters.art} legacyNorms={filters.normen} counts={counts ?? null}
+        onApply={(art) => onChange({ art, normen: null })} />
+
       <FilterMenu name="Dateityp" value={summary(typeLabels)} keepOpen>
         <Menu.Item onClick={() => onChange({ typ: [] })} rightSection={filters.typ.length === 0 ? '✓' : null}>Alle Typen</Menu.Item>
         <Menu.Divider />
@@ -41,8 +52,10 @@ export function FilterBar({ filters, options, onChange }: {
         ))}
       </FilterMenu>
 
-      <ProjectMenu value={filters.projekt} label={project ? `${project.number} ${project.name}` : filters.projekt ? 'Projekt' : null}
-        projects={projects} onChange={(projekt) => onChange({ projekt })} />
+      {areas.projects && (
+        <ProjectMenu value={filters.projekt} label={project ? `${project.number} ${project.name}` : filters.projekt ? labels.project : null}
+          projects={projects} labels={labels} onChange={(projekt) => onChange({ projekt })} />
+      )}
 
       {(
         <FilterMenu name="Quelle" value={summary(sourceNames) ?? (filters.quelle.length ? `${filters.quelle.length}` : null)} keepOpen>
@@ -78,19 +91,9 @@ export function FilterBar({ filters, options, onChange }: {
         </FilterMenu>
       )}
 
-      <FilterMenu name="Normen" value={filters.normen ? NORM_MODES.find((m) => m.key === filters.normen)!.label : null}>
-        {NORM_MODES.map((m) => (
-          <Menu.Item key={m.key ?? 'alle'} onClick={() => onChange({ normen: m.key })}
-            rightSection={filters.normen === m.key ? '✓' : null}>
-            {m.label}
-          </Menu.Item>
-        ))}
-        <Menu.Label>Normen sind nur als Verweis im Register.</Menu.Label>
-      </FilterMenu>
-
       {any ? (
         <button type="button" className="filter-reset"
-          onClick={() => onChange({ projekt: null, typ: [], quelle: [], jahr: null, normen: null })}>
+          onClick={() => onChange({ projekt: null, typ: [], quelle: [], jahr: null, normen: null, art: null })}>
           Filter zurücksetzen
         </button>
       ) : null}
@@ -126,22 +129,23 @@ function FilterMenu({ name, value, keepOpen = false, children }: {
   );
 }
 
-function ProjectMenu({ value, label, projects, onChange }: {
+function ProjectMenu({ value, label, projects, labels, onChange }: {
   value: string | null;
   label: string | null;
   projects: SearchOptions['projects'];
+  labels: Labels;
   onChange: (id: string | null) => void;
 }) {
   const [find, setFind] = useState('');
   const f = find.trim().toLowerCase();
   const shown = f ? projects.filter((p) => `${p.number} ${p.name}`.toLowerCase().includes(f)) : projects;
   return (
-    <FilterMenu name="Projekt" value={label}>
+    <FilterMenu name={labels.project} value={label}>
       {projects.length > PROJECT_SEARCH_FROM && (
-        <TextInput size="xs" placeholder="Projekt suchen" value={find} aria-label="Projekt suchen"
+        <TextInput size="xs" placeholder={`${labels.project} suchen`} value={find} aria-label={`${labels.project} suchen`}
           onChange={(e) => setFind(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} mb={4} />
       )}
-      <Menu.Item onClick={() => onChange(null)} rightSection={!value ? '✓' : null}>Alle Projekte</Menu.Item>
+      <Menu.Item onClick={() => onChange(null)} rightSection={!value ? '✓' : null}>Alle {labels.projects}</Menu.Item>
       <Menu.Divider />
       <div style={{ maxHeight: 300, overflowY: 'auto' }}>
         {shown.map((p) => (
@@ -150,8 +154,82 @@ function ProjectMenu({ value, label, projects, onChange }: {
             {p.status !== 'aktiv' && <span style={{ color: 'var(--d-faint)' }}> · {p.status}</span>}
           </Menu.Item>
         ))}
-        {shown.length === 0 && <Menu.Label>{projects.length ? 'Kein Projekt gefunden' : 'Keine Projekte'}</Menu.Label>}
+        {shown.length === 0 && <Menu.Label>{projects.length ? 'Nichts gefunden' : `Keine ${labels.projects}`}</Menu.Label>}
       </div>
     </FilterMenu>
+  );
+}
+
+/**
+ * Art: tick kinds, then "Anwenden" (board "Karten"). Counts are the results of each kind in the current answer.
+ * All ticked is the same as no filter.
+ */
+function ArtMenu({ value, legacyNorms, counts, onApply }: {
+  value: string[] | null;
+  /** An older address with normen=aus or nur and no art: shown as the matching ticks. */
+  legacyNorms: Filters['normen'];
+  counts: Record<string, number> | null;
+  onApply: (art: string[] | null) => void;
+}) {
+  // System › Funktionen: no Normen or Projekte kind when that area is off; Projekte takes the office's name.
+  const { areas, labels: names } = useFeatures();
+  const kinds = ART_KINDS.filter((k) => (k.key !== 'normen' || areas.norms) && (k.key !== 'projekte' || areas.projects))
+    .map((k) => (k.key === 'projekte' ? { ...k, label: names.projects } : k));
+  const all = kinds.map((k) => k.key);
+  const current = value ?? (legacyNorms === 'aus' ? all.filter((k) => k !== 'normen') : legacyNorms === 'nur' ? ['normen'] : all);
+  const [opened, setOpened] = useState(false);
+  const [draft, setDraft] = useState<string[]>(current);
+  const [find, setFind] = useState('');
+  const applied = current.length < all.length;
+  const labels = kinds.filter((k) => current.includes(k.key)).map((k) => k.label.replace('3D-Modelle', '3D').replace(/en$/, ''));
+  const shown = kinds.filter((k) => k.label.toLowerCase().includes(find.trim().toLowerCase()));
+  const open = (o: boolean) => {
+    if (o) {
+      setDraft(current);
+      setFind('');
+    }
+    setOpened(o);
+  };
+  return (
+    <Popover opened={opened} onChange={open} position="bottom-start" shadow="md" radius="md" width={340} trapFocus hideDetached={false}>
+      <Popover.Target>
+        <button type="button" className={applied ? 'filter-pill on' : 'filter-pill'} onClick={() => open(!opened)}
+          aria-label={applied ? `Art: ${labels.join(', ')}` : 'Art'} aria-expanded={opened}>
+          {applied ? <>Art: <b>{summary(labels)}</b></> : 'Art'}
+          <span className="caret" aria-hidden>{opened ? '▴' : '▾'}</span>
+        </button>
+      </Popover.Target>
+      <Popover.Dropdown p={0} className="art-menu">
+        <div style={{ padding: '10px 12px 6px' }}>
+          <TextInput size="sm" placeholder="Art suchen …" aria-label="Art suchen" value={find}
+            onChange={(e) => setFind(e.currentTarget.value)} />
+        </div>
+        <div style={{ padding: '2px 4px' }}>
+          {shown.map((k) => (
+            <label key={k.key} className="art-row">
+              <Checkbox size="sm" checked={draft.includes(k.key)} aria-label={k.label}
+                onChange={() => setDraft((d) => (d.includes(k.key) ? d.filter((x) => x !== k.key) : [...d, k.key]))} />
+              <span style={{ flex: 1 }}>
+                {k.label}
+                {k.hint && <span className="art-hint">{k.hint}</span>}
+              </span>
+              {counts && <span className="art-count">{counts[k.key] ?? 0}</span>}
+            </label>
+          ))}
+        </div>
+        <div className="art-foot">
+          <button type="button" className="link-button" onClick={() => setDraft(all)}>Alle</button>
+          <button type="button" className="link-button" onClick={() => setDraft([])}>Keine</button>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="primary-button" disabled={draft.length === 0}
+            onClick={() => {
+              onApply(draft.length === all.length ? null : ART_KINDS.map((k) => k.key).filter((k) => draft.includes(k)));
+              setOpened(false);
+            }}>
+            Anwenden
+          </button>
+        </div>
+      </Popover.Dropdown>
+    </Popover>
   );
 }

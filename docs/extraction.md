@@ -29,9 +29,30 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | `office.py` | Word (straight from the XML), Excel (openpyxl), PowerPoint (python-pptx) |
 | `image.py` | EXIF (date, camera, lens, author, description, GPS), IPTC (title, caption, keywords, place), pixel size, OCR |
 | `video.py` | Video metadata with `ffprobe`: duration, resolution, frame rate, codecs, date, camera, GPS, title tags |
+| `audio.py` | Music and audiobook tags with `ffprobe`: title, album, artist, genre, year, track, duration |
 | `ifc.py` | IFC (STEP text): names and property values, no geometry |
 | `dxf.py` | DXF plans with ezdxf: texts, attributes, dimension texts, layer names |
 | `text.py` | txt, csv, md, xml, json, html with encoding detection |
+| `filetype.py` | what a file really is, from its first 8 KB (libmagic, as the Linux `file` command; signatures and a text check without it) |
+
+## File type from the content
+
+The extension is only a hint. `modules/indexing.py` reads the start of every file (the whole file for types Dossra
+reads) and `filetype.resolve()` decides how to read it:
+
+- Text is text, whatever the name: a log without an extension or a `.bak` with text in it is read as text.
+- A PDF, Office file or image with a wrong or missing extension is read as what it is, with a note when the
+  extension was wrong ("Endung .txt, Inhalt ist PDF: als PDF gelesen").
+- A file whose content does not fit its extension and cannot be read (a binary `.txt`, a `.pdf` that is a ZIP)
+  gets the status `error` with the reason ("Endung .pdf passt nicht zum Inhalt (ZIP-Archiv)"). Errors are the
+  "Probleme" in the source browser.
+
+libmagic comes from the `libmagic1` system package (Docker image and CI install it) and the `python-magic` package.
+Without libmagic the built-in signatures (PDF, ZIP/Office, old Office, JPEG, PNG, TIFF, MP4) and the text check
+(no NUL bytes, UTF-8 or Windows text) are used.
+
+Files are read in this order, quick ones first, newest first within each: name only (nothing to read),
+plain text, Office/IFC/DXF, PDF, images and videos (`indexing.read_order()`).
 
 ## What each format gives
 
@@ -43,6 +64,7 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | PowerPoint (.pptx) | `Folie 1`, ... | Text boxes, grouped shapes, tables, speaker notes. |
 | Images (.jpg, .png, .tif) | `Bildinfo`, `Bild` (or `S. n` for multi-page TIFF) | EXIF and IPTC as text ("Aufgenommen: 20.09.2025", "GPS: 47.0, 8.6", "Objektiv: ...", "Stichwörter: Holzbau, Fassade", "Ort: Schwyz", "Grösse: 4032 x 3024 Pixel"). OCR for text in the image; junk from photos is dropped. No face recognition. |
 | Videos (.mp4, .m4v, .mov, .mkv, .avi) | `Videoinfo` | Metadata only, see [Videos](#videos). No speech-to-text, no image analysis. |
+| Music, audiobooks (.mp3, .m4a, .m4b, .aac, .flac, .ogg, .opus, .wav, .aiff, .wma) | `Audioinfo` | Tags only, read at both ends like videos. Off by default: System › Funktionen › Musik und Hörbücher. |
 | IFC | `Modell` | `IfcSpace: 0.01 · Gruppenraum`, `IfcPropertySingleValue: FireRating · EI 30`, project, site, storeys, zones, materials, addresses, classifications. |
 | DXF | `Modell`, `Layout <name>` | TEXT, MTEXT, block attributes, changed dimension texts, layer names. Damaged files are repaired where ezdxf can. |
 | Text, CSV, HTML | `Text` | UTF-8, Windows-1252, UTF-16 (Excel "Unicode text"). HTML without tags. |
@@ -56,6 +78,8 @@ letters, soft hyphens go, and words split at a line end ("Brand-␤schutz") are 
 | Case | Result |
 | --- | --- |
 | Empty file | note "Leere Datei" |
+| Extension does not match the content | read as the real type with a note, or error with the reason |
+| Type Dossra does not read (DWG, PLN, ZIP, ...) | note "Nur Dateiname und Ordner durchsuchbar" |
 | Office lock file `~$Plan.docx`, macOS `._Plan.pdf`, `.DS_Store` | note, not an error |
 | Password-protected PDF, Word, Excel, PowerPoint | error "... ist passwortgeschützt: nur Name und Ordner durchsuchbar" |
 | Broken or half-copied file | error "... nicht lesbar: Datei ist beschädigt" |
@@ -141,3 +165,9 @@ DOSSRA_DEMO_DIR=../demo-data/out/ARDE-Demo uv run pytest tests/test_extract_demo
    another Office format). Raise `ExtractError` with a German message for files that cannot be read.
 2. Add the extension to `SUPPORTED` in `__init__.py` and a branch in `_dispatch()`.
 3. Add tests to `tests/test_extract.py` that build a small file in the test, plus a broken one.
+
+## Switched off under System › Funktionen
+
+Each content switch (see [features.md](features.md)) decides whether a file type is read. A file whose switch is off
+is found by name and folder only, with the note "Inhalt ausgeschaltet (System › Funktionen): nur Name und Ordner
+durchsuchbar". With "Fotos" off but OCR on, images are still read for text; only the `Bildinfo` page is dropped.
