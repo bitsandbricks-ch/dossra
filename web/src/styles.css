@@ -429,7 +429,7 @@ img.panel-media { background: transparent; }
 .talk-form button:hover { background: var(--d-planblau-hover); }
 .talk-form button:disabled { background: var(--d-chip); color: var(--d-muted); cursor: default; }
 .answer-open { align-self: center; }
-.answer-col { width: 100%; max-width: 860px; }
+.answer-col { width: 100%; }
 .answer-empty { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 36px 18px; }
 .result-tabs { display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid #c9c9cf; overflow-x: auto; overflow-y: hidden; }
 .result-tabs button { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 42px; padding: 0 16px; border: 1px solid transparent; border-bottom: 0; border-radius: 10px 10px 0 0; background: none; font: inherit; font-size: 15px; color: var(--d-muted); cursor: pointer; }

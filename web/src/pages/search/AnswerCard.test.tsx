@@ -167,6 +167,29 @@ describe('KI-Antwort', () => {
     }
   });
 
+  it('asks by itself when the KI tab is opened, once, also for plain words', async () => {
+    const calls = mockFetch({ '/api/search': result({ query: 'Abbrand', question: false }), '/api/ai/answer': { ...ANSWER, question: 'Abbrand' } });
+    show('Abbrand');
+    await userEvent.click(await screen.findByRole('button', { name: 'KI-Antwort' }));
+    expect(await screen.findByRole('region', { name: 'Antwort der KI' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Alle' }));
+    await userEvent.click(screen.getByRole('button', { name: 'KI-Antwort' }));
+    expect(asks(calls)).toHaveLength(1);
+  });
+
+  it('while typing on the KI tab, asks only once the text has rested', async () => {
+    const calls = mockFetch({
+      '/api/search': (url: URL) => result({ query: url.searchParams.get('q') ?? '', question: false }), '/api/ai/answer': ANSWER,
+    });
+    show('Abbrand', KI);
+    await waitFor(() => expect(asks(calls)).toHaveLength(1));
+    await userEvent.type(screen.getByLabelText('Suche im Büroarchiv'), ' Holz');
+    await waitFor(() => expect(calls.some((c) => c.url.pathname === '/api/search' && c.url.searchParams.get('q') === 'Abbrand Holz')).toBe(true));
+    expect(asks(calls)).toHaveLength(1);
+    await waitFor(() => expect(asks(calls)).toHaveLength(2), { timeout: 4000 });
+    expect(bodyOf(asks(calls)[1]).q).toBe('Abbrand Holz');
+  });
+
   it('never asks when the office has no AI', async () => {
     const calls = mockFetch({ '/api/search': result({ ai: false }), '/api/ai/answer': ANSWER });
     show();

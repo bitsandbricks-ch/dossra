@@ -44,6 +44,8 @@ thinking included, so the balanced models cost roughly 3 to 5 US cents per quest
 
 - A question that ends with "?" is asked by itself. Search follows every key, so an unfinished question is never sent.
 - Everything else (plain words, a question without "?") shows the button "Mit KI beantworten".
+- Opening the tab KI-Antwort asks by itself, plain words too. While typing on that tab, it asks once the text has not
+  changed for 1.5 seconds.
 - `search/question.py` decides what a question is and which words to search. This works without AI too: a question is
   searched by its words, all of them or, if no file has them all, any of them.
 

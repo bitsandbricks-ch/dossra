@@ -25,7 +25,8 @@ Du kannst auch eine Frage stellen: `Welcher Abbrand gilt nach TEST 901?` Dossra 
 daraus (Abbrand, TEST 901). Hat dein Büro KI-Antworten eingeschaltet, steht über den Treffern eine kurze Antwort. Die ganze
 Antwort findest du im Reiter «KI-Antwort»:
 
-- Endet die Frage mit einem Fragezeichen, kommt die Antwort von selbst. Sonst klickst du auf «Mit KI beantworten».
+- Endet die Frage mit einem Fragezeichen, kommt die Antwort von selbst. Sonst klickst du auf «Mit KI beantworten»
+  oder öffnest den Reiter «KI-Antwort», dort kommt sie immer von selbst.
 - Jede Aussage nennt ihre Quelle mit Seite und Ausgabe oder Datum. Ein Klick zeigt rechts die Stelle, auf die sie sich
   stützt. Steht nichts dazu in den Dateien, erscheint keine Antwort.
 - Unter der Antwort kannst du weiter fragen, zum Beispiel «Und bei Stützen?» oder «Fass das als Tabelle zusammen». Die KI
