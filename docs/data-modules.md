@@ -9,6 +9,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 | --- | --- |
 | **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR); per project: Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO), Naturgefahren und Baugrund (Gefahrenkarten, Baugrundklassen), Belastete Standorte (Kantone, öV, Militär, Flugplätze), Zonen und Überlagerungen (Nutzungsplanung), Bahnlärm; Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
 | **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, eigene Auszüge vom Kanton (upload per parcel, [grundstuecke.md](grundstuecke.md)), Amtsblatt, Förderung (off); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand, Planungszonen), Denkmal und Archäologie |
+| **Kanton Uri** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed, PDF only); per project: Umwelt (Gewässerschutz, Waldabstand, Planungszonen), Denkmal und Archäologie |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
@@ -122,7 +123,7 @@ canton offers at <https://geodienste.ch/info/services.json> (fields `publication
 | Canton | Building applications | Geodata terms | Umwelt topics on geodienste.ch |
 | --- | --- | --- | --- |
 | SZ | Amtsblattportal `kabsz`, `BA-SZ05` | [Open data licence](https://geodienste.ch/pdfs/SZ/planerischer_gewaesserschutz/portrayal/Open%20Data%20Lizenz%20AFU.pdf): also commercial, cite the source | all four |
-| UR | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht"; hazard maps: commercial use only with permission. [Full terms](https://www.lisag.ch/nutzungsbestimmungen-gis-uri) still to be read | no Gewässerraum yet |
+| UR | not on the portal, gazette is PDF only | [GIS Uri terms, June 2024](https://documents.lisag.ch/PDF/Nutzungsbestimmungen/Nutzungsbestimmungen_GIS_Uri.pdf): open government data, also commercial, "Quelle: Lisag AG". geodienste.ch still restricts the **hazard maps** of UR to non-commercial use, so they are not queried | no Gewässerraum yet |
 | LU | not on the portal | [Terms](https://geoportal.lu.ch/geodaten/nutzungsbedingungen): open data also commercial, cite "© <Jahr>, rawi Kanton Luzern"; restricted data needs a permit | no Gewässerraum, no Waldabstandslinien |
 | OW, NW | `kabow` `BA-OW05`, `kabnw` `BA-NW05` | [GIS Daten AG](https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf): commercial use needs written permission, no continuous automated extraction. **Not queried** until they agree | (all four) |
 | ZH | `kabzh`, `BP-ZH01` | "Freie Nutzung"; [full terms](https://geo.zh.ch/terms-of-use) still to be read | all four |
@@ -135,6 +136,10 @@ The Schwyz heritage check reads the canton's WFS (`https://map.geo.sz.ch/mapserv
 `ch.sz.a133a.kantonales_schutzinventar` and `ch.sz.a152a.archaeologische_fundstellen.flaeche`). `wfs.geo.sz.ch` only
 redirects to the list of layers. The inventory gives a number and a PDF sheet, no name of the building.
 
+The Uri heritage check reads the canton's WFS (`https://geo.ur.ch/wfs`): the inventory UR063 as points, lines and
+areas, plus `weitere:archaeologische_funderwartungsgebiete`. The server takes one type per request. `wfs_features()`
+in `geodata/sites.py` is the shared reader for such services.
+
 ## Adding a part or a canton
 
 1. Read the source's terms. Write down in one or two sentences what they allow and where you read it.
@@ -144,7 +149,7 @@ redirects to the list of layers. The inventory gives a number and a PDF sheet, n
 3. For `mode="feed"`: write `fetch_<name>(cantons) -> list[Entry]` in `geodata/fetchers.py`, register it in
    `FETCHERS`, and add a note to `NOTES` if the terms ask for one. Send only what the source needs.
    For `mode="site"`: write `check_<name>(client, place, pause) -> list[Entry]` in `geodata/sites.py` (use
-   `identify()` for geo.admin.ch layers, `feature_info()` for geodienste.ch), build entries with `_entry()`, and
+   `identify()` for geo.admin.ch layers, `feature_info()` for geodienste.ch, `wfs_features()` for a canton's own WFS), build entries with `_entry()`, and
    register it in `CHECKS` and `NOTES`. Store no names of people.
 4. Tests in `backend/tests/test_geodata.py` (feeds) and `test_geodata_sites.py` (site parts): feed a recorded
    answer (`backend/tests/data/geodata/`) through `httpx.MockTransport`; never call the real source in tests.

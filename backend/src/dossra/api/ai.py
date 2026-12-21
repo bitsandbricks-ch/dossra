@@ -35,7 +35,7 @@ class Question(BaseModel):
     the talk so far (`verlauf`, oldest first) and the pages its answers cited (`belege`)."""
 
     q: str = Field(min_length=2, max_length=500)
-    projekt: uuid.UUID | None = None
+    projekt: list[uuid.UUID] = []
     typ: list[str] = []
     quelle: list[uuid.UUID] = []
     jahr: str | None = Field(None, max_length=9)
@@ -51,11 +51,11 @@ def ask(body: Question, s: Session = DB, p: Principal = Depends(principal)) -> d
     if not ai_settings.available(s):
         raise HTTPException(409, "KI-Antworten sind ausgeschaltet.")
     numbers = None
-    if body.projekt is not None:
-        project = proj.get_visible(s, p, body.projekt)
-        if project is None:
+    if body.projekt:
+        projects = [proj.get_visible(s, p, x) for x in body.projekt]
+        if None in projects:
             raise HTTPException(404, "Projekt nicht gefunden.")
-        numbers = [project.number.lower()]
+        numbers = [x.number.lower() for x in projects]
     if not ai_answers.count_question(p.id):
         raise HTTPException(429, f"Höchstens {ai_answers.MAX_PER_HOUR} Fragen pro Stunde. Versuch es später nochmals.")
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t), lambda f, v: site.resolve_field(s, p, f, v))

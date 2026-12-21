@@ -338,3 +338,38 @@ def test_umwelt_sz_asks_each_topic_with_a_pause():
         ("Gewässerraum", "Verzicht auf Gewässerraum: Ännet Aa", "in Kraft · Kanton SZ"),
         ("Waldabstand", "Waldabstandslinie", "in Kraft · Kanton SZ"),
         ("Planungszone", "Planungszone KTN 17 und KTN 18", "in Kraft · bis 08.11.2027 · Kanton SZ")}
+
+
+# --- Kanton Uri -------------------------------------------------------------------------------------------------------
+
+ALTDORF = sites.Place(str(uuid.UUID(int=2)), "2026-02", "Fremdenspital", 2691677, 1193145, "UR")
+
+
+def test_denkmal_ur_reads_inventory_and_archaeology():
+    calls: list[httpx.Request] = []
+    routes = {sites.UR_INVENTORY.replace(":", "%3A") + shape: recorded(f"ur_denkmal_{shape}.xml")
+              for shape in ("punkte", "linien", "flaechen")}
+    routes["archaeologische"] = recorded("ur_denkmal_archaeologie.xml")
+    with httpx.Client(transport=transport(routes, calls)) as c:
+        hits = sites.CHECKS["ur.denkmal"](c, ALTDORF, no_pause)
+        assert sites.CHECKS["ur.denkmal"](c, SCHWYZ, no_pause) == []  # another canton: not asked
+    assert len(calls) == 4
+    assert len(hits) == 8
+    assert ("Fremdenspital mit Kapelle", "Schutzinventar Uri Nr. KE.1201.04 · Bedeutung national · in Kraft") in {
+        (h.title, h.summary) for h in hits}
+    assert hits[-1].title == "Archäologisches Funderwartungsgebiet: Ortszentrum Altdorf"
+
+
+def test_umwelt_ur_leaves_out_the_topic_the_canton_does_not_offer():
+    calls: list[httpx.Request] = []
+    empty = b"<msGMLOutput></msGMLOutput>"
+    with httpx.Client(transport=transport({"geodienste.ch": empty}, calls)) as c:
+        assert sites.CHECKS["ur.umwelt"](c, ALTDORF, no_pause) == []
+    assert len(calls) == 3
+    assert not any("gewaesserraum" in str(r.url) for r in calls)
+
+
+def test_a_wfs_that_refuses_the_query_is_an_error_not_an_empty_answer():
+    refused = b'<ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1"/>'
+    with httpx.Client(transport=transport({"geo.ur.ch": refused})) as c, pytest.raises(FetchError):
+        sites.CHECKS["ur.denkmal"](c, ALTDORF, no_pause)

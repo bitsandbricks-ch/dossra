@@ -2,7 +2,7 @@
  * The search page. Everything that defines a search lives in the address (q, the filters art, typ, projekt,
  * quelle and jahr, then tab, sort, ansicht, doc, seite), so a search can be bookmarked, shared and reloaded:
  *
- *   /?q=holz UND brandschutz&art=dateien,normen&typ=pdf,word&projekt=<id>&jahr=2023&sort=neu&ansicht=liste&doc=<id>
+ *   /?q=holz UND brandschutz&art=dateien,normen&typ=pdf,word&projekt=<id>,<id>&jahr=2023&sort=neu&ansicht=liste&doc=<id>
  *
  * The search field, the Karten/Liste switch and the filter pills are in the shell (shell/SearchBar.tsx), on every
  * page. This page shows tabs (Alle, KI-Antwort, Dateien …) and under them the results as cards (board "Karten") or as
@@ -22,6 +22,7 @@ import { DocumentViewer } from './DocumentViewer';
 import { artCounts } from './counts';
 import { DataGroups } from './DataGroups';
 import { artNorms, artProjects, dataKinds, extensionsFor, fileExtensions, readFilters, wantsData } from './filters';
+import { setFound } from './found';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { rememberLastSearch } from './lastSearch';
 import { ResultCards } from './ResultCards';
@@ -97,9 +98,11 @@ export function SearchPage() {
 
   const typesKey = extensions.join(',');
   const quelleKey = quelle.join(',');
+  const projektKey = projekt.join(',');
   useEffect(() => {
     if (!q.trim()) {
       setResult(null);
+      setFound(null);
       setFailure(null);
       return;
     }
@@ -107,11 +110,12 @@ export function SearchPage() {
     setLoading(true);
     setFailure(null);
     search({
-      q, typ: typesKey ? typesKey.split(',') : [], projekt, quelle: quelleKey ? quelleKey.split(',') : [],
+      q, typ: typesKey ? typesKey.split(',') : [], projekt: projektKey ? projektKey.split(',') : [], quelle: quelleKey ? quelleKey.split(',') : [],
       jahr, sort, ausschluss, ordner, unterordner, offset: 0, limit: shownRef.current,
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
+        setFound(r.choices ?? null);
         setMore([]);
         setNextOffset(shownRef.current);
       })
@@ -122,7 +126,8 @@ export function SearchPage() {
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [q, typesKey, quelleKey, jahr, projekt, sort, ausschluss, ordner, unterordner]);
+  }, [q, typesKey, quelleKey, jahr, projektKey, sort, ausschluss, ordner, unterordner]);
+  useEffect(() => () => setFound(null), []); // other pages offer everything again
 
   function loadMore() {
     setLoadingMore(true);
@@ -186,8 +191,8 @@ export function SearchPage() {
   const allHits = result ? [...result.hits, ...more] : [];
   const selectedHit = allHits.find((h) => h.id === docId) ?? null;
   const { areas } = useFeatures();
-  const projects = result && withProjects && areas.projects && !projekt ? result.projects ?? [] : [];
-  const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null || filters.art !== null || ordner !== null;
+  const projects = result && withProjects && areas.projects && projekt.length === 0 ? result.projects ?? [] : [];
+  const filtered = types.length > 0 || projekt.length > 0 || quelle.length > 0 || jahr !== null || filters.art !== null || ordner !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
   const norms = result && normen !== 'aus' ? result.norms : [];
   const hits = normen !== 'nur' ? allHits : [];
@@ -249,7 +254,8 @@ export function SearchPage() {
   return (
     <>
       {loading && !result && <div className="search-meta"><span className="mono">Sucht …</span></div>}
-      <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt }} />
+      <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt.length === 1 ? projekt[0] : null }}
+        note={projekt.length > 1 ? 'Eine gespeicherte Suche kann nur ein Projekt enthalten. Diese wird ohne Projektfilter gespeichert.' : undefined} />
 
       {!q.trim() && <StartView onProject={(id) => update({ projekt: id })} onExample={(ex) => update({ q: ex })} />}
 

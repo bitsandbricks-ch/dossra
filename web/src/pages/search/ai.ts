@@ -93,7 +93,7 @@ export interface Turn {
 
 export interface AskInput {
   q: string;
-  projekt: string | null;
+  projekt: string[];
   typ: string[];
   quelle: string[];
   jahr: string | null;
