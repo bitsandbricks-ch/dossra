@@ -1,0 +1,43 @@
+/*
+ * System pages: only what the shared classes in src/styles.css (.card, .planliste, .schild, buttons, .tag) and the
+ * Mantine theme (8 px inputs) do not cover. Same soft look: 12 px cards, 8 px controls, light lines.
+ */
+.admin { display: flex; flex-direction: column; gap: 20px; }
+
+/* Tabs: a white card with rounded highlights, like the rail. */
+.admin-tabs { display: flex; gap: 4px; padding: 4px; background: #fff; border: 1px solid var(--d-card-line); border-radius: 12px; flex-wrap: wrap; align-self: flex-start; }
+.admin-tabs a { padding: 6px 14px; border-radius: 8px; text-decoration: none; color: var(--d-muted); font-size: 13px; font-weight: 500; }
+.admin-tabs a:hover { color: var(--d-ink); background: #f4f4f5; }
+.admin-tabs a.active { color: var(--d-planblau); background: #e8edf4; }
+
+/* A card with a head and a body (used with .card). */
+.admin-panel-head { padding: 12px 18px; border-bottom: 1px solid var(--d-line-soft); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.admin-panel-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+.card > .planliste { width: calc(100% - 36px); margin: 4px 18px 0; }
+.admin-form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 18px; }
+.admin-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.admin-intro { color: var(--d-muted); font-size: 14px; }
+
+/* Four stat cells in a .schild. */
+.schild-grid.admin-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.schild-grid.admin-stats > div { border-right: 1px solid var(--d-line-soft); padding: 10px 18px; }
+.schild-grid.admin-stats > div:last-child { border-right: 0; }
+.schild-grid.admin-stats .value { font-size: 17px; }
+
+/* Tables: in a column, not stretched; rows that are not links. */
+.admin .planliste-wrap { flex: none; padding: 4px 18px 10px; }
+.planliste tbody tr.static { cursor: default; }
+.planliste tbody tr.static:hover { background: none; }
+
+/* Connector picker */
+.admin-provider { display: block; width: 100%; text-align: left; border: 1px solid var(--d-card-line); border-radius: 10px; background: #fff; padding: 12px 14px; cursor: pointer; font: inherit; }
+.admin-provider:hover { border-color: #b4b4bb; }
+.admin-provider.selected { border-color: var(--d-planblau); background: #f3f6fa; box-shadow: 0 0 0 1px var(--d-planblau); }
+
+/* Test result line */
+.admin-check { font-size: 13px; padding: 8px 12px; border-radius: 8px; }
+.admin-check.ok { background: #ecf6f0; color: #065f46; }
+.admin-check.fail { background: #fdf3f3; color: var(--bnb-err, #b91c1c); }
+
+.danger-button { height: 32px; padding: 0 12px; border: 1px solid #e3a7a7; border-radius: 8px; background: #fff; color: var(--bnb-err, #b91c1c); font: inherit; font-size: 13px; cursor: pointer; }
+.danger-button:hover { background: #fef2f2; border-color: var(--bnb-err, #b91c1c); }
