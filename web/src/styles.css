@@ -139,3 +139,11 @@ mark { background: none; color: var(--d-ink); box-shadow: inset 0 -6px 0 var(--d
   .where, .axes { display: none; }
   .search-input { font-size: 28px; }
 }
+
+/* Licence: banner above every page, and System › Lizenz (pages/licence/). */
+.licence-banner { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 8px 40px; font-size: 13px; background: var(--d-waldgruen-tint); border-bottom: 1px solid var(--d-waldgruen-line); color: var(--d-ink); }
+.licence-banner.paused { background: #fdf6ec; border-bottom-color: #ecd9b8; }
+.licence-page { display: flex; flex-direction: column; gap: 20px; max-width: 760px; }
+.licence-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 20px; margin: 8px 0 0; font-size: 14px; }
+.licence-facts dt { color: var(--d-muted); }
+.licence-facts dd { margin: 0; }

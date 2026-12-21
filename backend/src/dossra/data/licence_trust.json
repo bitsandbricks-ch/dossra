@@ -1,0 +1,4 @@
+{
+  "comment": "Public keys allowed to issue Dossra licences (docs/licensing.md). Create a key offline with tools/licensing/dossra_licence.py keygen and add only the printed public entry here. Keys marked dev are accepted only with DOSSRA_ENV=development.",
+  "keys": []
+}

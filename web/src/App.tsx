@@ -14,6 +14,7 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import AdminRoutes from './pages/admin/routes';
 import AlertsRoutes from './pages/alerts/routes';
+import { LicencePage } from './pages/licence/LicencePage';
 import NormsRoutes from './pages/norms/routes';
 import ProjectsRoutes from './pages/projects/routes';
 import SavedRoutes from './pages/saved/routes';
@@ -55,6 +56,7 @@ function AppRoutes() {
         <Route path="/gespeichert/*" element={<SavedRoutes />} />
         <Route path="/meldungen/*" element={<AlertsRoutes />} />
         <Route path="/dateien/*" element={<Suspense fallback={<Loader color="dark" size="sm" aria-label="Lädt" />}><FilesRoutes /></Suspense>} />
+        <Route path="/admin/lizenz" element={isAdmin(user) ? <LicencePage /> : <NotFoundPage />} />
         <Route path="/admin/*" element={isAdmin(user) ? <AdminRoutes /> : <NotFoundPage />} />
         <Route path="/suche" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFoundPage />} />

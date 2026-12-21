@@ -7,6 +7,7 @@ import { Menu } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { isAdmin, useAuth, useMe } from '../auth';
+import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { CommandMenu, openCommandMenu } from './CommandMenu';
 import { LogoMark, Wordmark } from './Logo';
 import { SECTIONS, sectionFor } from './nav';
@@ -84,6 +85,7 @@ export function Shell({ children }: { children: ReactNode }) {
           ))}
         </div>
 
+        <LicenceBanner />
         <main className="page">{children}</main>
         <StatusBar />
       </div>

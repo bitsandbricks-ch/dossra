@@ -46,7 +46,18 @@ Tip: on a Mac, Finder hides files starting with a dot. Upload the file as `env.t
 
 Check `http://<nas-address>:8000/api/health`: it answers `{"ok": true, ...}` when the server runs.
 
-## 4. Add the NAS as a source
+## 4. Install the licence key
+
+Without a licence key Dossra does not index (search works, but finds nothing new). Open **System > Lizenz** and
+paste the key you received, including the `BEGIN` and `END` lines. Command-line alternative:
+
+```sh
+sudo docker compose exec -T dossra dossra licence --install /dev/stdin < muster.licence
+```
+
+A test install can run without a key with `DOSSRA_ENV=lab` in `.env`. Details: [licensing.md](licensing.md).
+
+## 5. Add the NAS as a source
 
 Sign in as admin, open **Admin > Quellen**, add an SMB source with the NAS's LAN address (not `localhost`, which is
 the container itself), the share name, and the `dossra-leser` account. Set the folder rules and NAS groups, then

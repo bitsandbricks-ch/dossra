@@ -327,6 +327,23 @@ class Schedule(Base):
     )
 
 
+# --- licence --------------------------------------------------------------------------------------------------------
+
+class Licence(Base):
+    """Every installed licence key is kept (history). The one that applies is chosen when read (modules/licence.py).
+    The signed text is stored as installed and checked again on use, so editing a row does not extend a licence."""
+
+    __tablename__ = "licence"
+    id: Mapped[uuid.UUID] = pk()
+    licence_id: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    key_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    installed_at: Mapped[datetime] = created()
+    installed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
 class AuditEvent(Base):
     __tablename__ = "audit_event"
     id: Mapped[uuid.UUID] = pk()
