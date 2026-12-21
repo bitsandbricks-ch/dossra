@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 
 def _handlers() -> None:
-    from .modules import housekeeping, indexing, norms  # noqa: F401  (registers job handlers)
+    from .modules import grundlagen, housekeeping, indexing, norms  # noqa: F401  (registers job handlers)
 
 
 def cmd_migrate(_: argparse.Namespace) -> None:

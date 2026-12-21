@@ -67,7 +67,7 @@ export function StatusBar({ data, failed }: { data: Overview | null; failed: boo
         </>
       )}
       <span style={{ flex: 1 }} />
-      <span>Dossra · by BitsAndBricks</span>
+      <span>{me.mode === 'privat' ? 'Dossra · Privat' : 'Dossra · by BitsAndBricks'}</span>
     </footer>
   );
 }

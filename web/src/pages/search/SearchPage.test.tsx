@@ -280,7 +280,7 @@ describe('search page', () => {
     page('/?q=Holzelementbau');
     await screen.findByText('Brandschutzkonzept Kindergarten');
     await userEvent.click(screen.getByRole('button', { name: 'Weitere Treffer laden' }));
-    // findBy returns as soon as the element exists; wait for the address to change.
+    // The address changes only once the next results have arrived, so wait for it.
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('anzahl=40'));
     // Opening a result keeps the count; a new filter or search starts over.
     await userEvent.click(screen.getByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ }).querySelector('.card-snippet')!);

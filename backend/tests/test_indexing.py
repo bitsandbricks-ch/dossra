@@ -85,7 +85,12 @@ def env(monkeypatch, tmp_path):
         with session_scope() as s:
             return {d.name: d.status for d in s.scalars(select(Document))}
 
-    yield {"share": share, "run": run, "calls": calls, "statuses": statuses}
+    def ctx(payload=None):
+        from dossra.core.jobs import JobContext
+
+        return JobContext(job_id=uuid.uuid4(), kind="", payload=payload or {}, attempt=1, actor_id=None)
+
+    yield {"share": share, "run": run, "calls": calls, "statuses": statuses, "ctx": ctx, "source_id": sid}
     reset_index()
     reset_engine()
     get_settings.cache_clear()
@@ -150,10 +155,49 @@ def test_sync_leaves_files_of_a_running_reading_job_alone(env):
         jobs.enqueue(s, kind="index.process_pending", dedupe_key=jobs.ALL)  # merged into the waiting one, if any
         job_id = s.scalar(text("UPDATE job SET status = 'running', lease_until = now() + interval '5 minutes' "
                                "WHERE kind = 'index.process_pending' AND status = 'queued' RETURNING id"))
-    env["run"]()
+    from dossra.modules import indexing
+
+    indexing.sync_source(env["ctx"]({"source_id": env["source_id"]}))  # only the sync: the reading job is busy
     assert env["statuses"]()["notiz1.txt"] == "processing"
     with session_scope() as s:
         s.execute(text("UPDATE job SET status = 'dead' WHERE id = :id"), {"id": job_id})
     env["run"]()  # the sync puts it back, the reading job reads it
     assert env["statuses"]()["notiz1.txt"] == "indexed"
     assert env["calls"]["extract"] == ["Projekte/notiz1.txt"]
+
+
+def test_restart_mid_batch_reads_the_files_again_and_the_counts_add_up(env):
+    """A server restart while a batch is being read leaves its files "processing" (they are only marked indexed with
+    the batch's index commit). The next reading job reads them again, and the System page counts files, not index
+    entries, so read + in progress + errors always add up to all files."""
+    from fastapi.testclient import TestClient
+
+    from dossra.api.deps import principal
+    from dossra.app import create_app
+    from dossra.core.auth import Principal
+    from dossra.modules import indexing
+
+    for i in range(3):  # three pages: three index entries for one file
+        (env["share"] / f"Projekte/seite{i}.txt").write_text(f"Seite {i}")
+    app = create_app()
+    app.dependency_overrides[principal] = lambda: Principal(id=uuid.uuid4(), email="a@example.ch", name="Admin",
+                                                            role="admin", nas_groups=("*",))
+    client = TestClient(app)
+
+    def files() -> dict:
+        return client.get("/api/admin/status").json()["files"]
+
+    # The sync lists the files, a reading job claims them, and then the server stops before the index commit.
+    indexing.sync_source(env["ctx"]({"source_id": env["source_id"]}))
+    claimed = indexing._claim_pending(indexing.BATCH)
+    assert len(claimed) == 9
+    assert files() == {"total": 9, "indexed": 0, "pending": 9, "error": 0}
+
+    # After the restart the next reading job picks them up again.
+    env["calls"]["extract"].clear()
+    while indexing.process_pending(env["ctx"]()).get("more"):
+        pass
+    assert len(env["calls"]["extract"]) == 9
+    status = client.get("/api/admin/status").json()
+    assert status["files"] == {"total": 9, "indexed": 8, "pending": 0, "error": 1}
+    assert status["index_docs"] >= 9  # entries, not files

@@ -18,17 +18,22 @@ import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
 import { useArtCounts } from '../pages/search/counts';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
+import { useOptionalUser } from '../auth';
+import { searchPathFor } from './nav';
 import {
   choiceId, choicesFor, complete, MIN_CHARS, rememberSearch, TYPE_DELAY_MS, TypeAheadPanel, useTypeAhead, type Choice,
 } from './TypeAhead';
 
 /** Pages that show the search field without the filter pills. */
-const FIELD_ONLY = ['/admin', '/meldungen'];
+const FIELD_ONLY = ['/admin', '/meldungen', '/einrichtung', '/grundlagen', '/normen'];
 
 export function SearchBar() {
   const { pathname } = useLocation();
-  const onSearchPage = pathname === '/';
-  const fieldOnly = FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const mode = useOptionalUser()?.mode;
+  const searchPath = searchPathFor(mode);
+  const onSearchPage = pathname === searchPath;
+  // At home (privat mode) the pills show on the search page only; elsewhere they would crowd the Start page.
+  const fieldOnly = (mode === 'privat' && !onSearchPage) || FIELD_ONLY.some((p) => pathname === p || pathname.startsWith(`${p}/`));
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const q = onSearchPage ? params.get('q') ?? '' : '';
@@ -91,7 +96,7 @@ export function SearchBar() {
     next.delete('offset');
     next.delete('anzahl'); // a new search or filter starts at the first results
     if (onSearchPage) setParams(next, { replace });
-    else navigate(`/?${next.toString()}`);
+    else navigate(`${searchPath}?${next.toString()}`);
   }
 
   function submit(e: FormEvent) {
@@ -153,7 +158,8 @@ export function SearchBar() {
             role="combobox" aria-expanded={showPanel} aria-controls={showPanel ? 'ta-list' : undefined}
             aria-autocomplete="list"
             aria-activedescendant={showPanel && choices[active] ? choiceId(choices[active]) : undefined}
-            placeholder="Projekt, Norm, Adresse oder Stichwort" aria-label="Suche im Büroarchiv" autoComplete="off"
+            placeholder={mode === 'privat' ? 'Datei, Foto, Rechnung oder Stichwort' : 'Projekt, Norm, Adresse oder Stichwort'}
+            aria-label={mode === 'privat' ? 'Suche' : 'Suche im Büroarchiv'} autoComplete="off"
             spellCheck={false} autoFocus={onSearchPage && !q} />
           <SyntaxHelp />
           <kbd className="searchbar-kbd" aria-hidden>⌘K</kbd>
