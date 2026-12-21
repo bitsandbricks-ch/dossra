@@ -3,7 +3,7 @@
  *
  * Each area owns its own folder and its own routes file, so pages can be built without touching
  * this file: pages/projects/routes.tsx, pages/norms/routes.tsx, pages/alerts/routes.tsx,
- * pages/admin/routes.tsx. See docs/web.md.
+ * pages/admin/routes.tsx, pages/saved/routes.tsx. See docs/web.md.
  */
 import { BnbProvider } from '@bitsandbricks/ui';
 import { Center, Loader, MantineProvider } from '@mantine/core';
@@ -15,6 +15,7 @@ import AdminRoutes from './pages/admin/routes';
 import AlertsRoutes from './pages/alerts/routes';
 import NormsRoutes from './pages/norms/routes';
 import ProjectsRoutes from './pages/projects/routes';
+import SavedRoutes from './pages/saved/routes';
 import { SearchPage } from './pages/search/SearchPage';
 import { Shell } from './shell/Shell';
 import { theme } from './theme';
@@ -47,6 +48,7 @@ function AppRoutes() {
         <Route path="/" element={<SearchPage />} />
         <Route path="/projekte/*" element={<ProjectsRoutes />} />
         <Route path="/normen/*" element={<NormsRoutes />} />
+        <Route path="/gespeichert/*" element={<SavedRoutes />} />
         <Route path="/meldungen/*" element={<AlertsRoutes />} />
         <Route path="/admin/*" element={isAdmin(user) ? <AdminRoutes /> : <NotFoundPage />} />
         <Route path="/suche" element={<Navigate to="/" replace />} />

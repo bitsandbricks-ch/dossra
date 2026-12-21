@@ -335,3 +335,36 @@ class AuditEvent(Base):
     action: Mapped[str] = mapped_column(String(100), nullable=False)
     target: Mapped[str | None] = mapped_column(String(300))
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+# --- saved searches -------------------------------------------------------------------------------------------------
+
+SAVED_SCOPES = ("privat", "gruppe", "projekt", "buero")
+
+
+class SavedSearch(Base):
+    """A search someone saved, with its filters. Only the query is shared, never results: whoever opens it runs the
+    search with their own NAS groups (modules/saved_searches.py has the rules)."""
+
+    __tablename__ = "saved_search"
+    id: Mapped[uuid.UUID] = pk()
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    query: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    # Filters, the same as /api/search: file types and a project. With scope 'projekt' the project is also the scope.
+    types: Mapped[list[str]] = str_array()
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"),
+                                                         index=True)
+    # privat: only the owner. gruppe: everyone in the NAS group `group_name` (a team). projekt: everyone who may see
+    # the project. buero: everyone in the office.
+    scope: Mapped[str] = mapped_column(String(20), nullable=False, default="privat")
+    group_name: Mapped[str | None] = mapped_column(String(200))
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="SET NULL"),
+                                                       index=True)
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
+    __table_args__ = (
+        CheckConstraint("scope IN ('privat', 'gruppe', 'projekt', 'buero')", name="ck_saved_search_scope"),
+        CheckConstraint("(scope = 'gruppe') = (group_name IS NOT NULL)", name="ck_saved_search_group"),
+        CheckConstraint("scope <> 'projekt' OR project_id IS NOT NULL", name="ck_saved_search_project"),
+    )
