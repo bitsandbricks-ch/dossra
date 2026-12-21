@@ -10,6 +10,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 | **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR); per project: Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO), Naturgefahren und Baugrund (Gefahrenkarten, Baugrundklassen), Belastete Standorte (Kantone, öV, Militär, Flugplätze), Zonen und Überlagerungen (Nutzungsplanung), Bahnlärm; Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
 | **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, eigene Auszüge vom Kanton (upload per parcel, [grundstuecke.md](grundstuecke.md)), Amtsblatt, Förderung (off); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand, Planungszonen), Denkmal und Archäologie |
 | **Kanton Uri** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed, PDF only); per project: Umwelt (Gewässerschutz, Waldabstand, Planungszonen), Denkmal und Archäologie |
+| **Kanton Luzern** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Planungszonen), Denkmal und Archäologie |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
@@ -139,6 +140,13 @@ redirects to the list of layers. The inventory gives a number and a PDF sheet, n
 The Uri heritage check reads the canton's WFS (`https://geo.ur.ch/wfs`): the inventory UR063 as points, lines and
 areas, plus `weitere:archaeologische_funderwartungsgebiete`. The server takes one type per request. `wfs_features()`
 in `geodata/sites.py` is the shared reader for such services.
+
+The Luzern heritage check asks the canton's open ArcGIS server (`https://public.geo.lu.ch/ogd/rest/services/managed`):
+`BILUKDVX_COL_V4_MP` (Denkmalverzeichnis and Bauinventar) and `ARCHFSTL_DS_V1_MP` (archaeology). The number in the
+service name is its version: when the canton publishes a new one, change `LU_INVENTORY` in `geodata/sites.py`.
+
+A new canton starts with `_canton(...)` in `catalog.py`: it adds the parts every canton has (parcels, own exports,
+Umwelt), and `extra` takes the rest.
 
 ## Adding a part or a canton
 

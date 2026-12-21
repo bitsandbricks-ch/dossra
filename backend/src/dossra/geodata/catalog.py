@@ -185,40 +185,67 @@ SCHWYZ = Module(
     ),
 )
 
-UR_TERMS = "https://documents.lisag.ch/PDF/Nutzungsbestimmungen/Nutzungsbestimmungen_GIS_Uri.pdf"
 
-URI = Module(
-    key="ur",
-    name="Kanton Uri",
-    subtitle="UR",
-    canton="UR",
-    parts=(
-        Part("ur.grundstuecke", "Grundstücke", "Parzellen suchen, Link zur Grundbuchauskunft",
-             "geo.admin.ch, Kanton Uri", MAP_SERVICE,
-             "Offene Verwaltungsdaten des GIS Uri: frei, auch gewerblich, Quelle «Lisag AG». Grundbuchauszug beim Amt "
-             "für das Grundbuch; Dossra speichert keine Eigentümer.", UR_TERMS, mode="link", own_search=True,
-             link_label="In Grundstücke suchen", link_url="/grundstuecke?q={q}"),
-        Part("ur.importe", "Eigene Auszüge vom Kanton", "Exporte des Kantons beim Grundstück hochladen",
-             "Kanton Uri, eigene Dateien", DOWNLOAD,
-             "Offene Verwaltungsdaten des GIS Uri: frei, auch gewerblich, Quelle «Lisag AG». Für bestellte Daten "
-             "gelten zusätzlich die Bedingungen der Lieferung. Keine Eigentümerdaten.", UR_TERMS, mode="later"),
-        Part("ur.umwelt", "Umwelt", "Gewässerschutz, Waldabstand und Planungszonen an der Projektadresse",
-             "Kanton Uri (geodienste.ch)", FAIR_USE,
-             "Freie Nutzung, Quellenangabe Pflicht; höchstens 10 Abfragen pro Minute. Der Gewässerraum ist in Uri "
-             "noch im Aufbau.", GEODIENSTE_TERMS, mode="site", own_search=True),
+def _canton(code: str, name: str, *, free: str, terms_url: str, umwelt: str, umwelt_terms: str = "",
+            extra: tuple[Part, ...] = ()) -> Module:
+    """A canton with the parts every canton has: parcels, own exports and Umwelt; ``extra`` holds the rest (heritage,
+    gazette). ``free``: one sentence on what the canton's terms allow. ``umwelt``: the topics it offers."""
+    kt = code.lower()
+    return Module(
+        key=kt, name=f"Kanton {name}", subtitle=code, canton=code,
+        parts=(
+            Part(f"{kt}.grundstuecke", "Grundstücke", "Parzellen suchen, Link zur Grundbuchauskunft",
+                 f"geo.admin.ch, Kanton {name}", MAP_SERVICE,
+                 f"{free} Auskunft über Eigentümer nur beim Grundbuch; Dossra speichert keine Eigentümer.", terms_url,
+                 mode="link", own_search=True, link_label="In Grundstücke suchen",
+                 link_url="/grundstuecke?q={q}"),
+            Part(f"{kt}.importe", "Eigene Auszüge vom Kanton", "Exporte des Kantons beim Grundstück hochladen",
+                 f"Kanton {name}, eigene Dateien", DOWNLOAD,
+                 f"{free} Für bestellte Daten gelten zusätzlich die Bedingungen der Lieferung. Keine Eigentümerdaten.",
+                 terms_url, mode="later"),
+            Part(f"{kt}.umwelt", "Umwelt", f"{umwelt} an der Projektadresse", f"Kanton {name} (geodienste.ch)",
+                 FAIR_USE, " ".join(x for x in (free, "Über geodienste.ch höchstens 10 Abfragen pro Minute.",
+                                                umwelt_terms) if x),
+                 GEODIENSTE_TERMS, mode="site", own_search=True),
+            *extra,
+        ),
+    )
+
+
+def _gazette(code: str, terms: str, url: str) -> Part:
+    return Part(f"{code.lower()}.amtsblatt", "Amtsblatt", "Baugesuche, Planauflagen", f"Amtsblatt {code}", ON_REQUEST,
+                terms, url, mode="pending", own_search=True)
+
+
+UR_TERMS = "https://documents.lisag.ch/PDF/Nutzungsbestimmungen/Nutzungsbestimmungen_GIS_Uri.pdf"
+UR_FREE = "Offene Verwaltungsdaten des GIS Uri: frei, auch gewerblich, Quelle «Lisag AG»."
+URI = _canton(
+    "UR", "Uri", free=UR_FREE, terms_url=UR_TERMS, umwelt="Gewässerschutz, Waldabstand und Planungszonen",
+    umwelt_terms="Der Gewässerraum ist in Uri noch im Aufbau.",
+    extra=(
         Part("ur.denkmal", "Denkmal und Archäologie",
              "Kantonales Schutzinventar und archäologische Funderwartungsgebiete an der Projektadresse",
-             "GIS Uri (Lisag AG)", MAP_SERVICE,
-             "Offene Verwaltungsdaten: frei, auch gewerblich, Quelle «Lisag AG».", UR_TERMS, mode="site",
-             own_search=True),
-        Part("ur.amtsblatt", "Amtsblatt", "Baugesuche, Planauflagen", "Amtsblatt UR", ON_REQUEST,
-             "Das Amtsblatt Uri erscheint als PDF und ist nicht auf dem Amtsblattportal. Automatische Abfrage erst nach "
-             "Rückfrage bei der Standeskanzlei Uri.", "https://www.ur.ch/amtsblatt",
-             mode="pending", own_search=True),
+             "GIS Uri (Lisag AG)", MAP_SERVICE, UR_FREE, UR_TERMS, mode="site", own_search=True),
+        _gazette("UR", "Das Amtsblatt Uri erscheint als PDF und ist nicht auf dem Amtsblattportal. Automatische "
+                       "Abfrage erst nach Rückfrage bei der Standeskanzlei Uri.", "https://www.ur.ch/amtsblatt"),
     ),
 )
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI)
+LU_TERMS = "https://geoportal.lu.ch/geodaten/nutzungsbedingungen"
+LU_FREE = "Offene Geodaten des Kantons Luzern: frei, auch gewerblich, Quelle «© rawi Kanton Luzern»."
+LUZERN = _canton(
+    "LU", "Luzern", free=LU_FREE, terms_url=LU_TERMS, umwelt="Gewässerschutz und Planungszonen",
+    umwelt_terms="Gewässerraum und Waldabstandslinien bietet Luzern dort noch nicht an.",
+    extra=(
+        Part("lu.denkmal", "Denkmal und Archäologie",
+             "Denkmalverzeichnis, Bauinventar und archäologische Fundstellen an der Projektadresse",
+             "Geoportal Kanton Luzern", MAP_SERVICE, LU_FREE, LU_TERMS, mode="site", own_search=True),
+        _gazette("LU", "Das Luzerner Kantonsblatt ist nicht auf dem Amtsblattportal. Automatische Abfrage erst nach "
+                       "Rückfrage bei der Staatskanzlei Luzern.", "https://www.lu.ch/"),
+    ),
+)
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (

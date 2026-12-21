@@ -373,3 +373,25 @@ def test_a_wfs_that_refuses_the_query_is_an_error_not_an_empty_answer():
     refused = b'<ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1"/>'
     with httpx.Client(transport=transport({"geo.ur.ch": refused})) as c, pytest.raises(FetchError):
         sites.CHECKS["ur.denkmal"](c, ALTDORF, no_pause)
+
+
+# --- Kanton Luzern ----------------------------------------------------------------------------------------------------
+
+
+def test_denkmal_lu_joins_the_list_and_the_inventory_and_adds_archaeology():
+    luzern = sites.Place("p", "2026-03", "Kapellplatz", 2666010, 1211610, "LU")
+    routes = {sites.LU_INVENTORY: recorded("lu_denkmal.json"), sites.LU_ARCHAEOLOGY: recorded("lu_archaeologie.json")}
+    with httpx.Client(transport=transport(routes)) as c:
+        hits = sites.CHECKS["lu.denkmal"](c, luzern, no_pause)
+        assert sites.CHECKS["lu.denkmal"](c, SCHWYZ, no_pause) == []
+    assert [h.title for h in hits] == ["Haus Schwytzer von Buonas", "Engelbergerhaus", "St. Peterskapelle",
+                                       "Archäologische Fundstelle Nr. 480"]
+    assert hits[2].summary == "im Denkmalverzeichnis · Bauinventar: schützenswert · Kirche · Kanton Luzern"
+    assert hits[2].data["geschuetzt"] is True
+
+
+def test_denkmal_lu_error_answer_is_an_error():
+    luzern = sites.Place("p", "2026-03", "Kapellplatz", 2666010, 1211610, "LU")
+    refused = b'{"error": {"code": 400}}'
+    with httpx.Client(transport=transport({"public.geo.lu.ch": refused})) as c, pytest.raises(FetchError):
+        sites.CHECKS["lu.denkmal"](c, luzern, no_pause)

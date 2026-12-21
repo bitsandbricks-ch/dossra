@@ -390,6 +390,7 @@ PLANNING_ZONES = "planungszonen_v1_1_0"
 UMWELT_TOPICS: dict[str, tuple[str, ...]] = {
     "SZ": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
     "UR": (WATER_ZONES, FOREST_LINES, PLANNING_ZONES),
+    "LU": (WATER_ZONES, PLANNING_ZONES),
 }
 _UMWELT_KIND = {WATER_ZONES: "Gewässerschutz", WATER_SPACE: "Gewässerraum", FOREST_LINES: "Waldabstand",
                 PLANNING_ZONES: "Planungszone"}
@@ -490,6 +491,57 @@ def check_denkmal_ur(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]
     return list(out.values())
 
 
+# Geoportal Luzern (ArcGIS REST). Open data, also commercial, source "© rawi Kanton Luzern".
+LU_REST = "https://public.geo.lu.ch/ogd/rest/services/managed/{service}/MapServer/identify"
+LU_INVENTORY = "BILUKDVX_COL_V4_MP"  # Denkmalverzeichnis: layers 6, 8, 16, 17; Bauinventar: 10 to 13 (13 = groups)
+LU_ARCHAEOLOGY = "ARCHFSTL_DS_V1_MP"
+
+
+def _identify_lu(c: httpx.Client, service: str, layers: str, place: Place) -> list[tuple[str, dict]]:
+    """(layer name, attributes) within ``INVENTORY_RADIUS``: the map is 101 m wide at 1 m per pixel."""
+    e, n = place.e, place.n
+    params = {"geometry": f"{e:.1f},{n:.1f}", "geometryType": "esriGeometryPoint", "sr": 2056,
+              "tolerance": int(INVENTORY_RADIUS), "mapExtent": f"{e - 50:.1f},{n - 50:.1f},{e + 50:.1f},{n + 50:.1f}",
+              "imageDisplay": "101,101,96", "returnGeometry": "false", "layers": f"all:{layers}", "f": "json"}
+    try:
+        r = c.get(LU_REST.format(service=service), params=params)
+        r.raise_for_status()
+        return [(x["layerName"], {k: v for k, v in x["attributes"].items() if v != "Null"})
+                for x in r.json()["results"]]
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        raise FetchError(f"Geoportal Luzern nicht erreichbar ({type(exc).__name__}).") from exc
+
+
+def check_denkmal_lu(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """The canton's list of protected monuments and its building inventory (one hit per object, also when it is in
+    both), and archaeological sites."""
+    if (place.canton or "").upper() != "LU":
+        return []
+    protected: set[str] = set()
+    objects: dict[str, dict] = {}
+    for layer, a in _identify_lu(c, LU_INVENTORY, "6,8,10,11,12,13,16,17", place):
+        key = (a.get("DA-Bank Objekt-ID") or f"{layer}:{a.get('OBJECTID')}").strip("{}")
+        if layer.startswith("Kantonales Denkmalverzeichnis"):
+            protected.add(key)
+        objects[key] = {**objects.get(key, {}), **a, **({"gruppe": True} if "Baugruppen" in layer else {})}
+    out: list[Entry] = []
+    for key, a in objects.items():
+        name = a.get("Objektname") or a.get("Baugruppenname")
+        group = "Baugruppe" if a.get("gruppe") else None
+        out.append(_entry(place, f"denkmal:{key}", name or group or "Objekt im Bauinventar", kind="Denkmal (Kanton)",
+                          summary=" · ".join(x for x in (
+                              "im Denkmalverzeichnis" if key in protected else None,
+                              f"Bauinventar: {a['Bewertung']}" if a.get("Bewertung") else group,
+                              (a.get("Baugattung") or "").split(" ([")[0], "Kanton Luzern") if x),
+                          url="https://geoportal.lu.ch/", data={"objekt_id": key, "geschuetzt": key in protected}))
+    for _layer, a in _identify_lu(c, LU_ARCHAEOLOGY, "0", place):
+        number = a.get("ID-Fundstellen") or "?"
+        out.append(_entry(place, f"archaeologie:{number}", f"Archäologische Fundstelle Nr. {number}",
+                          kind="Archäologie (Kanton)", summary="Fundstelleninventar, Kanton Luzern",
+                          url="https://geoportal.lu.ch/", data={"nummer": number}))
+    return out
+
+
 CHECKS: dict[str, Check] = {
     "ch.inventare": check_inventare,
     "ch.gefahren": check_gefahren,
@@ -498,6 +550,7 @@ CHECKS: dict[str, Check] = {
     "ch.laerm": check_bahnlaerm,
     "sz.denkmal": check_denkmal_sz,
     "ur.denkmal": check_denkmal_ur,
+    "lu.denkmal": check_denkmal_lu,
     **{f"{kt.lower()}.umwelt": partial(check_umwelt, canton=kt) for kt in UMWELT_TOPICS},
 }
 
@@ -515,6 +568,7 @@ NOTES: dict[str, str] = {
                 "Karte.",
     "sz.denkmal": f"{_ADDRESS} Quelle: Geoportal Kanton Schwyz.",
     "ur.denkmal": f"{_ADDRESS} Quelle: Lisag AG, GIS Uri.",
+    "lu.denkmal": f"{_ADDRESS} Quelle: © rawi Kanton Luzern.",
     **{f"{kt.lower()}.umwelt": f"{_ADDRESS} Quelle: Kanton {kt}, geodienste.ch. Massgebend ist der ÖREB-Auszug."
        for kt in UMWELT_TOPICS},
 }

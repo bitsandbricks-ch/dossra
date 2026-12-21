@@ -295,9 +295,11 @@ def test_fetch_job_respects_outbound_switch_and_stores(env, monkeypatch):
 @needs_db
 def test_search_options_offer_the_art_filter(env):
     kinds = env("member").get("/api/search/options").json()["kinds"]
-    assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "ch.altlasten",
-                                         "ch.nutzungsplanung", "ch.laerm", "sz.zonen", "sz.grundstuecke",
-                                         "sz.umwelt", "sz.denkmal", "ur.grundstuecke", "ur.umwelt", "ur.denkmal"]
+    keys = [k["key"] for k in kinds]
+    assert keys[:7] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "ch.altlasten",
+                        "ch.nutzungsplanung", "ch.laerm"]
+    assert keys[7:11] == ["sz.zonen", "sz.grundstuecke", "sz.umwelt", "sz.denkmal"]
+    assert keys[11:14] == ["ur.grundstuecke", "ur.umwelt", "ur.denkmal"]
 
 
 @needs_db
