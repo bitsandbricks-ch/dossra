@@ -40,6 +40,7 @@ from ..core.models import (
     Document,
     DocumentPage,
     Norm,
+    NormPage,
     Project,
     ProjectFolder,
     Source,
@@ -87,7 +88,8 @@ def _index_docs(doc: Document, pages: list[DocumentPage], meta: SourceMeta) -> l
     folder = doc.rel_path.rsplit("/", 1)[0] if "/" in doc.rel_path else ""
     base = {"kind": "file", "doc_id": str(doc.id), "title": doc.title or doc.name.rsplit(".", 1)[0].replace("_", " "),
             "name": doc.name, "path": folder, "groups": doc.groups, "mtime": doc.mtime, "ext": doc.ext,
-            "source": str(doc.source_id), "projects": meta.projects(doc.rel_path)}
+            "source": str(doc.source_id), "projects": meta.projects(doc.rel_path),
+            "rel_path": doc.rel_path}
     if not pages:
         return [IndexDoc(key=f"{doc.id}:0", content="", **base)]
     return [IndexDoc(key=f"{doc.id}:{p.page_no}", content=p.text, page=p.page_no, page_label=p.label, **base)
@@ -220,6 +222,7 @@ def sync_source(ctx: JobContext) -> dict:
         src.last_sync_at = datetime.now(UTC)
         src.last_status = (f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht, "
                            f"{unchanged} unverändert")
+        _refresh_norm_texts(s, changed=listed["Geändert"] + listed["Neu"], touched=regrouped > 0 or bool(gone))
         joblog.step("Neue Dateien zum Indexieren einplanen")
         jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}",
                      dedupe_key=jobs.ALL)
@@ -227,6 +230,25 @@ def sync_source(ctx: JobContext) -> dict:
         get_index().delete_document(str(doc_id))
     return {"files": len(files), "new": new, "changed": changed, "unchanged": unchanged, "removed": removed,
             "regrouped": regrouped}
+
+
+def _refresh_norm_texts(s: Session, changed: list[str], touched: bool) -> None:
+    """Grundlagen entries whose full text comes from a NAS file or folder follow it: new NAS groups or a deleted file
+    reach the index at once (norms.reindex); a changed file is read again once its new text is in."""
+    linked = s.execute(select(Norm.id, Norm.file_path).where(Norm.text_indexed.is_(True), Norm.file_path.is_not(None),
+                                                             Norm.upload_name.is_(None))).all()
+    if not linked:
+        return
+    hit = False
+    for nid, path in linked:
+        path = path.strip("/")
+        if any(c == path or c.startswith(path + "/") for c in changed):
+            hit = True
+            s.get(Norm, nid).text_status = "wartet"
+            jobs.enqueue(s, kind="grundlagen.load_text", payload={"norm_id": str(nid)}, dedupe_key=str(nid),
+                         run_after=datetime.now(UTC) + timedelta(minutes=10))
+    if touched or hit:
+        jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
 
 
 def _log_sync(listed: dict[str, list[str]], unchanged: int) -> None:
@@ -564,12 +586,30 @@ def norm_index_doc(n: Norm) -> IndexDoc:
                     ext="norm", source=n.publisher)
 
 
+def norm_text_docs(s: Session, n: Norm) -> list[IndexDoc]:
+    """One index entry per page of the entry's full text ("Volltext im Index"), so a hit names its page.
+    Text from a file on the NAS (a linked file, or each file of a linked folder) is visible only to that file's NAS
+    groups; text from a public link or an uploaded copy to everyone in the office."""
+    if not (n.text_indexed and n.text_status == "geladen"):
+        return []
+    pages = list(s.scalars(select(NormPage).where(NormPage.norm_id == n.id).order_by(NormPage.page_no)))
+    doc_ids = {p.document_id for p in pages if p.document_id}
+    groups = dict(s.execute(select(Document.id, Document.groups).where(Document.id.in_(doc_ids))).all()) if doc_ids \
+        else {}
+    # A page from a NAS file carries that file's groups; a public text or an uploaded copy is for the whole office.
+    return [IndexDoc(key=f"norm:{n.id}:{p.page_no}", kind="norm", doc_id=str(n.id), title=f"{n.code} {n.title}",
+                     name=n.code, path=n.edition, content=p.text, page=p.page_no, page_label=p.label,
+                     groups=list(groups.get(p.document_id) or []) if p.document_id else ["*"],
+                     mtime=n.text_loaded_at or n.updated_at or datetime.now(UTC), ext="norm", source=n.publisher)
+            for p in pages]
+
+
 def reindex_norms() -> int:
     with session_scope() as s:
         norms = list(s.scalars(select(Norm)))
         idx = get_index()
         idx.delete_kind("norm")
-        idx.replace_many({str(n.id): [norm_index_doc(n)] for n in norms})
+        idx.replace_many({str(n.id): [norm_index_doc(n), *norm_text_docs(s, n)] for n in norms})
     return len(norms)
 
 

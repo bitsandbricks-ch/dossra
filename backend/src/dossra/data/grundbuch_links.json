@@ -1,0 +1,13 @@
+{
+  "_comment": "Official owner lookups per canton (Grundbuch). Dossra only links here: it never fetches or stores owner names. Add a canton: its code, a button label and the official URL; see docs/grundstuecke.md.",
+  "ZG": {
+    "label": "Eigentümerauskunft Kanton ZG öffnen",
+    "url": "https://www.zugmap.ch/",
+    "note": "ZugMap: unverbindliche Auskunft, gratis. Verbindliche Auskunft beim Grundbuchamt Zug (zg.ch/de/planen-bauen/grundbuch/eigentuemerauskunft)."
+  },
+  "SZ": {
+    "label": "Grundbuchauskunft Kanton SZ öffnen",
+    "url": "https://www.notariat-schwyz.ch/Dienstleistungen/Grundstueckgeschaefte/Grundbuchauszuege",
+    "note": "Auskunft und Auszüge beim Notariat, Grundbuch- und Konkursamt des Bezirks."
+  }
+}

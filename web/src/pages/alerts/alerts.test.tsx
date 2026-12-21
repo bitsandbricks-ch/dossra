@@ -27,6 +27,20 @@ const WATCH = {
   last_checked: '2026-12-20T08:00:00Z',
   last_changed: null,
   status: 'ok (200)',
+  source: 'seite',
+  auto: false,
+  version: null,
+};
+
+const AUTO_WATCH = {
+  ...WATCH,
+  id: 'w3',
+  name: 'SR 700 Raumplanungsgesetz (RPG)',
+  url: 'https://www.fedlex.admin.ch/eli/cc/1979/1573_1573_1573/de',
+  status: 'ok, Fassung gültig ab 01.07.2026',
+  source: 'fedlex',
+  auto: true,
+  version: '2026-07-01',
 };
 
 describe('AlertsPage', () => {
@@ -107,6 +121,14 @@ describe('WatchesPage', () => {
         name: 'Baugesetz SZ', url: 'https://www.sz.ch/baugesetz', norm_id: null,
       }),
     );
+  });
+
+  it('shows source and version of laws Dossra watches by itself; those cannot be deleted', async () => {
+    fakeServer({ 'GET /api/watches': [AUTO_WATCH, WATCH], 'GET /api/norms': [SAMPLE_NORM] });
+    renderAt('/meldungen/seiten', '/meldungen/seiten', <WatchesPage />);
+    expect(await screen.findByText('Fedlex · automatisch · gültig ab 01.07.2026')).toBeInTheDocument();
+    expect(screen.getByText('aus Grundlagen')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Löschen' })).toHaveLength(1);
   });
 
   it('members see the list without admin controls', async () => {
