@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from urllib.parse import quote
 
@@ -27,6 +28,7 @@ from ..core.config import get_settings
 from ..core.db import session_scope
 from ..core.jobs import JobContext, PermanentJobError
 from ..core.models import DataItem, DataSetting, Project
+from ..modules import licence
 from ..modules import projects as proj
 from . import catalog, sites
 from .catalog import MODULE_BY_KEY, MODULE_OF, MODULES, PARTS, Part
@@ -43,39 +45,41 @@ def settings(s: Session) -> dict[str, DataSetting]:
     return {x.key: x for x in s.scalars(select(DataSetting))}
 
 
-def _switch(rows: dict[str, DataSetting], key: str) -> bool:
-    row = rows.get(key)
-    return row.enabled if row is not None else catalog.default_on(key)
+def checker(s: Session, rows: dict[str, DataSetting] | None = None) -> Callable[[str], bool]:
+    """``is_enabled`` for many keys: reads the switches and the licence once. The function it returns needs no
+    session, so a job can use it while it waits for a source."""
+    rows = settings(s) if rows is None else rows
+    switches = {k: r.enabled for k, r in rows.items()}
+    licensed = licence.licensed_cantons(s)  # None = every canton
+
+    def on(key: str) -> bool:
+        canton = catalog.canton_of(key)
+        if canton is not None and licensed is not None and canton not in licensed:
+            return False  # the licence decides first: no switch can turn an unlicensed canton on
+        module = MODULE_BY_KEY.get(key.split(".", 1)[0])
+        if module is None:  # a canton without a module yet ("zh", "zh.grundstuecke") follows the canton's switch
+            return canton is not None and switches.get(canton.lower(), True)
+        keys = [module.key] if key == module.key else [module.key, key]
+        return all(catalog.known(k) and switches.get(k, catalog.default_on(k)) for k in keys)
+
+    return on
 
 
 def is_enabled(s: Session, key: str, rows: dict[str, DataSetting] | None = None) -> bool:
-    """True if this module, or this part and its module, are switched on. Unknown keys are off.
-
-    A key of a canton whose module is not built yet (e.g. "zh.grundstuecke") has no switch, so it stays on.
-    """
-    if not catalog.known(key):
-        return _unbuilt_canton(key)
-    rows = settings(s) if rows is None else rows
-    if key in MODULE_BY_KEY:
-        return _switch(rows, key)
-    return _switch(rows, MODULE_OF[key].key) and _switch(rows, key)
-
-
-def _unbuilt_canton(key: str) -> bool:
-    code = key.split(".", 1)[0].upper()
-    return code.lower() not in MODULE_BY_KEY and any(c == code for c, _ in catalog.CANTONS)
+    """True if this module or canton, or this part and its module, are switched on, and the licence covers the
+    canton. Unknown keys are off."""
+    return checker(s, rows)(key)
 
 
 def enabled_cantons(s: Session, rows: dict[str, DataSetting] | None = None) -> list[str]:
-    rows = settings(s) if rows is None else rows
-    return [m.canton for m in MODULES if m.canton and is_enabled(s, m.key, rows)]
+    on = checker(s, rows)
+    return [m.canton for m in MODULES if m.canton and on(m.key)]
 
 
 def searchable_parts(s: Session) -> list[Part]:
     """Parts that are on and have their own result group (feed or link). The "Art" filter offers these."""
-    rows = settings(s)
-    return [p for p in PARTS.values()
-            if p.own_search and p.mode in ("feed", "site", "link") and is_enabled(s, p.key, rows)]
+    on = checker(s)
+    return [p for p in PARTS.values() if p.own_search and p.mode in ("feed", "site", "link") and on(p.key)]
 
 
 def set_enabled(s: Session, key: str, enabled: bool, actor_id: uuid.UUID | None) -> None:
@@ -83,8 +87,12 @@ def set_enabled(s: Session, key: str, enabled: bool, actor_id: uuid.UUID | None)
     if not catalog.known(key):
         raise KeyError(key)
     before = settings(s)
-    affected = list(MODULE_BY_KEY[key].parts) if key in MODULE_BY_KEY else [PARTS[key]]
-    was_on = {p.key: is_enabled(s, p.key, before) for p in affected}
+    if key in MODULE_BY_KEY:
+        affected = list(MODULE_BY_KEY[key].parts)
+    else:
+        affected = [PARTS[key]] if key in PARTS else []  # a canton without a module has no parts
+    on = checker(s, before)
+    was_on = {p.key: on(p.key) for p in affected}
     row = before.get(key)
     if row is None:
         row = DataSetting(key=key, enabled=enabled)
@@ -92,9 +100,9 @@ def set_enabled(s: Session, key: str, enabled: bool, actor_id: uuid.UUID | None)
     row.enabled = enabled
     row.updated_by = actor_id
     s.flush()
-    after = settings(s)
+    on = checker(s)
     for p in affected:
-        now_on = is_enabled(s, p.key, after)
+        now_on = on(p.key)
         if was_on[p.key] and not now_on:
             s.execute(delete(DataItem).where(DataItem.part_key == p.key))
         elif now_on and p.key in FETCHED:
@@ -103,7 +111,7 @@ def set_enabled(s: Session, key: str, enabled: bool, actor_id: uuid.UUID | None)
     # A canton switched on or off changes what the feeds ask for.
     if key in MODULE_BY_KEY and MODULE_BY_KEY[key].canton:
         for p in PARTS.values():
-            if p.mode == "feed" and is_enabled(s, p.key, after):
+            if p.mode == "feed" and on(p.key):
                 jobs.enqueue(s, kind="daten.fetch", payload={"part": p.key}, dedupe_key=p.key)
 
 
@@ -210,8 +218,8 @@ def check_sites(key: str, projects: list[dict], client=None, pause=None) -> tupl
 @jobs.handler("daten.fetch_all")
 def fetch_all(ctx: JobContext) -> dict:
     with session_scope() as s:
-        rows = settings(s)
-        keys = [k for k in FETCHERS if is_enabled(s, k, rows)]
+        on = checker(s)
+        keys = [k for k in FETCHERS if on(k)]
         for k in keys:
             jobs.enqueue(s, kind="daten.fetch", payload={"part": k}, dedupe_key=k)
     return {"parts": keys}

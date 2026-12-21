@@ -8,6 +8,7 @@
  * then goes back to the search field.
  */
 import { useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { detectOs, nasCopyText, type Os } from '../files/openOnNas';
 import { useNavigate } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
 import { documentFileUrl, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
@@ -28,9 +29,9 @@ export function fileHref(hit: Pick<SearchHit, 'id' | 'page'>, query: string): st
   return `/dateien/${hit.id}${rest ? `?${rest}` : ''}`;
 }
 
-/** What to paste into the Finder or Explorer: the smb:// address if the server knows it, else source/path. */
-export function nasPath(hit: Pick<SearchHit, 'open_url' | 'source' | 'path'>): string {
-  return hit.open_url ?? `${hit.source ? `${hit.source}/` : ''}${hit.path}`;
+/** What to paste into the Finder or Explorer: \\nas\... on Windows, the smb:// address on a Mac, else source/path. */
+export function nasPath(hit: Pick<SearchHit, 'open_url' | 'source' | 'path'>, os: Os = detectOs()): string {
+  return nasCopyText(hit.open_url, `${hit.source ? `${hit.source}/` : ''}${hit.path}`, os);
 }
 
 const OPERATORS = new Set(['AND', 'OR', 'NOT', 'UND', 'ODER', 'NICHT']);

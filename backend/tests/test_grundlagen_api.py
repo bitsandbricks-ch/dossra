@@ -280,6 +280,7 @@ def test_linked_nas_folder_keeps_each_files_groups(env):
     assert [(n["code"], n["page"]) for n in found] == [("SIA 265", "holz0.pdf, 1")]
     d = env["as"]("mit").get(f"/api/grundlagen/{ids['SIA 265']}").json()
     assert d["folder"]["path"] == "Normen" and d["folder"]["files"] == 1 and d["file_id"] is None
+    assert [(f["name"], f["pages"]) for f in d["text_files"]] == [("holz0.pdf", 1)]  # holz1.pdf is hidden from "mit"
     # The picker lists only what this person may see.
     picks = env["as"]("mit").get("/api/grundlagen-pfade", params={"q": "norm"}).json()
     assert {"path": "Normen", "kind": "ordner", "files": 1} in picks

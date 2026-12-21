@@ -4,9 +4,10 @@
 - ``fetchers.py``: readers for parts that are fetched regularly (simap.ch).
 - ``service.py``: on/off, the fetch jobs, and the search over fetched entries.
 
-Other code asks ``is_enabled(session, "ch.gwr")`` before it queries a source of a part.
+Other code asks ``is_enabled(session, "ch.gwr")`` before it queries a source of a part, or takes a
+``checker(session)`` when it asks about several.
 """
 
-from .service import is_enabled
+from .service import checker, is_enabled
 
-__all__ = ["is_enabled"]
+__all__ = ["checker", "is_enabled"]

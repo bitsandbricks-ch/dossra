@@ -25,11 +25,13 @@ from importlib import resources
 from typing import Any
 
 from sqlalchemy import ColumnElement, and_, exists, func, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..core.access import EVERYONE
 from ..core.auth import Principal
 from ..core.models import Document, Parcel, ParcelBuilding, Project, ProjectFolder
+from ..geo import gwr
 from ..search.index import fold
 from . import projects as proj
 
@@ -44,7 +46,11 @@ EGID_RE = re.compile(r"^(?:egid[:\s]*)?(\d[\d' ]{4,})$", re.I)
 LV95_RE = re.compile(r"^(2['\d]{6,9}(?:\.\d+)?)[\s,;/]+(1['\d]{6,9}(?:\.\d+)?)$")
 WGS84_RE = re.compile(r"^(4[5-8]\.\d+)[\s,;/]+(\d{1,2}\.\d+)$")
 PARCEL_RE = re.compile(r"^(?:(?:parzelle|grundstück|grundstueck|gb|kat\.?|nr\.?)\s+)?(?P<place>[^\d,]*?)[\s,]*"
-                       r"(?:(?:gb|nr\.?|parzelle)\s*)?(?P<nr>\d+[\w/.-]*)$", re.I)
+                       r"(?:(?:gb|nr\.?|parzelle)\s*)?(?P<nr>(?:(?<![^\s,])[a-z]{2})?\d+[\w/.-]*)$", re.I)
+NUMBER_FIRST_RE = re.compile(r"^(?:(?:parzelle|grundstück|grundstueck|gb|kat\.?|nr\.?)\s+)?(?P<nr>\d+)[\s,]+"
+                             r"(?:in\s+)?(?P<place>[^\d,]+)$", re.I)
+CANTONS = ("AG", "AI", "AR", "BE", "BL", "BS", "FR", "GE", "GL", "GR", "JU", "LU", "NE", "NW", "OW", "SG", "SH", "SO",
+           "SZ", "TG", "TI", "UR", "VD", "VS", "ZG", "ZH")
 
 
 @dataclass
@@ -59,6 +65,14 @@ class Query:
     n: float | None = None
     place: str | None = None
     number: str | None = None
+    canton: str | None = None
+
+
+def split_canton(place: str | None) -> tuple[str | None, str | None]:
+    """'Küssnacht SZ' or 'Küssnacht (SZ)' -> ('Küssnacht', 'SZ'); 'SZ' -> (None, 'SZ')."""
+    words = (place or "").replace("(", " ").replace(")", " ").replace(",", " ").split()
+    canton = words.pop() if words and words[-1] in CANTONS else None
+    return " ".join(words) or None, canton
 
 
 def wgs84_to_lv95(lat: float, lon: float) -> tuple[float, float]:
@@ -94,8 +108,9 @@ def parse_query(q: str) -> Query:
         # A bare number of 6+ digits is a building ID; parcel numbers are shorter.
         return Query("egid", t, egid=int(re.sub(r"\D", "", m[1])))
     query = Query("text", t)
-    if m := PARCEL_RE.match(t):
-        query.place, query.number = (m["place"] or "").strip() or None, m["nr"]
+    if m := PARCEL_RE.match(t) or NUMBER_FIRST_RE.match(t):
+        query.number = m["nr"].upper() if m["nr"][0].isalpha() else m["nr"]
+        query.place, query.canton = split_canton(m["place"])
     return query
 
 
@@ -138,6 +153,13 @@ def _word(w: str) -> str:
     return "%" + fold(w).lower().replace("\\", "").replace("%", "").replace("_", "") + "%"
 
 
+def _has_word(hay: ColumnElement, w: str) -> ColumnElement:
+    """The word is in the text. Numbers match whole numbers only: 877 finds neither 1877 nor 8771."""
+    if w[0].isdigit():
+        return hay.regexp_match(r"(^|\D)" + re.escape(fold(w).lower()) + r"(?!\d)")
+    return hay.like(_word(w))
+
+
 def visible_project_egrids(p: Principal):
     return proj.visible_query(p).where(Project.egrid.is_not(None)).with_only_columns(Project.egrid)
 
@@ -161,11 +183,13 @@ def _match(query: Query) -> ColumnElement | None:
     building_addr = (select(func.string_agg(ParcelBuilding.address, " ")).where(ParcelBuilding.parcel_id == Parcel.id)
                      .correlate(Parcel).scalar_subquery())
     hay = _folded(func.concat_ws(" ", Parcel.address, building_addr, Parcel.municipality, Parcel.canton, Parcel.number))
-    words = and_(*[hay.like(_word(w)) for w in query.text.replace(",", " ").split()])
+    words = and_(*[_has_word(hay, w) for w in query.text.replace(",", " ").split()])
     if query.number:
         parcel_no = Parcel.number == query.number
         if query.place:
             parcel_no = and_(parcel_no, _folded(Parcel.municipality).like(_word(query.place)))
+        if query.canton:
+            parcel_no = and_(parcel_no, Parcel.canton == query.canton)
         return or_(parcel_no, words)
     return words
 
@@ -198,6 +222,24 @@ def search_query(p: Principal, query: Query, f: Filters):
     elif f.projekt == "ohne":
         stmt = stmt.where(Parcel.egrid.not_in(visible_project_egrids(p)))
     return stmt
+
+
+def same_place(a: str | None, b: str | None) -> bool:
+    """The same municipality, however it is written: 'Küssnacht (SZ)' = 'kuessnacht', 'Biel/Bienne' = 'Biel'."""
+    def names(x: str | None) -> set[str]:
+        full = fold(split_canton(x)[0] or "").lower()
+        return {full, *full.split("/")} - {""}
+    return bool(names(a) & names(b))
+
+
+def is_stored(query: Query, items: list[dict]) -> bool:
+    """Whether the rows found in the register settle a search with a number: exactly this parcel ("Ingenbohl 877") or
+    this street address ("Lindenstrasse 12"). A number without a municipality exists all over Switzerland, so a stored
+    parcel never settles it."""
+    if not query.place:
+        return False
+    return any((x["number"] == query.number and same_place(x["municipality"], query.place))
+               or fold(query.place).lower() in fold(x["address"] or "").lower() for x in items)
 
 
 def projects_by_egrid(s: Session, p: Principal, egrids: list[str]) -> dict[str, Project]:
@@ -240,13 +282,14 @@ def search(s: Session, p: Principal, query: Query, f: Filters, limit: int = 50, 
 
 
 def options(s: Session, p: Principal) -> dict:
-    """What the filter menus offer, with counts: cantons, municipalities, zones."""
-    cantons = s.execute(select(Parcel.canton, func.count()).group_by(Parcel.canton).order_by(Parcel.canton)).all()
+    """What the filter menus offer, with counts. Every canton is offered: one without a stored parcel can still narrow
+    an online search for a parcel number."""
+    stored = dict(s.execute(select(Parcel.canton, func.count()).group_by(Parcel.canton)).all())
     places = s.execute(select(Parcel.canton, Parcel.municipality, func.count())
                        .group_by(Parcel.canton, Parcel.municipality).order_by(Parcel.municipality)).all()
     zones = s.execute(select(Parcel.zone, func.count()).where(Parcel.zone.is_not(None))
                       .group_by(Parcel.zone).order_by(Parcel.zone)).all()
-    return {"cantons": [{"value": c, "count": n} for c, n in cantons],
+    return {"cantons": [{"value": c, "count": n} for c, n in {**dict.fromkeys(CANTONS, 0), **stored}.items()],
             "municipalities": [{"value": m, "canton": c, "count": n} for c, m, n in places],
             "zones": [{"value": z, "count": n} for z, n in zones]}
 
@@ -290,7 +333,8 @@ def detail(s: Session, p: Principal, x: Parcel) -> dict:
         "bfs_nr": x.bfs_nr, "zone_text": x.zone_text, "noise_level": x.noise_level, "oereb_note": x.oereb_note,
         "source": x.source, "fetched_at": x.fetched_at.isoformat() if x.fetched_at else None,
         "buildings": [{"egid": b.egid, "address": b.address, "year": b.year, "dwellings": b.dwellings,
-                       "category": b.category, "heating": b.heating} for b in buildings],
+                       "category": gwr.label(gwr.CATEGORY, b.category), "heating": gwr.label(gwr.ENERGY, b.heating)}
+                      for b in buildings],
         "projects": [{"id": str(y.id), "number": y.number, "name": y.name, "status": y.status} for y in projects],
         "grundbuch": {
             "blatt": f"{x.municipality} GB {x.number}",
@@ -310,25 +354,27 @@ FORBIDDEN = {"owner", "owners", "eigentuemer", "eigentümer", "eigentum", "name_
 
 
 def upsert(s: Session, data: dict[str, Any], fetched_at: datetime | None = None) -> Parcel:
-    """Insert or update one parcel and its buildings by E-GRID. ``data`` has the Parcel fields plus ``buildings``."""
+    """Insert or update one parcel and its buildings by E-GRID. ``data`` has the Parcel fields plus ``buildings``.
+
+    Safe when two people look the same parcel up at once: ON CONFLICT DO UPDATE locks the parcel's row until the
+    transaction ends, so the second one waits and then updates what the first one stored."""
     if FORBIDDEN & {k.lower() for k in data}:
         raise ValueError("Eigentümerdaten werden nicht gespeichert.")
     egrid = str(data["egrid"]).upper()
-    x = s.scalar(select(Parcel).where(Parcel.egrid == egrid))
-    if x is None:
-        x = Parcel(egrid=egrid)
-        s.add(x)
-    for k in PARCEL_FIELDS:
-        if k in data and data[k] is not None:
-            setattr(x, k, data[k])
-    x.canton = (x.canton or "").upper()
-    x.fetched_at = fetched_at or datetime.now(UTC)
-    s.flush()
+    values = {k: data[k] for k in PARCEL_FIELDS if data.get(k) is not None}
+    if "canton" in values:
+        values["canton"] = values["canton"].upper()
+    values["fetched_at"] = fetched_at or datetime.now(UTC)
+    s.execute(insert(Parcel).values(**{"canton": "", "egrid": egrid, **values})
+              .on_conflict_do_update(index_elements=["egrid"], set_=values))
+    x = s.scalars(select(Parcel).where(Parcel.egrid == egrid).execution_options(populate_existing=True)).one()
     if "buildings" in data:
         seen = set()
         old = {b.egid: b for b in s.scalars(select(ParcelBuilding).where(ParcelBuilding.parcel_id == x.id))}
         for b in data["buildings"] or []:
             egid = int(b["egid"])
+            if egid in seen:
+                continue  # a source may list a building once per entrance
             seen.add(egid)
             y = old.get(egid) or ParcelBuilding(parcel_id=x.id, egid=egid)
             for k in BUILDING_FIELDS:
@@ -340,6 +386,20 @@ def upsert(s: Session, data: dict[str, Any], fetched_at: datetime | None = None)
                 s.delete(y)
         s.flush()
     return x
+
+
+def add_register(s: Session, p: Principal, items: list[dict]) -> list[dict]:
+    """Add what the register knows (id, zone, our project) to parcels just read for the map (parcels_online)."""
+    egrids = [x["egrid"] for x in items]
+    known = {x.egrid: x for x in s.scalars(select(Parcel).where(Parcel.egrid.in_(egrids)))}
+    projects = projects_by_egrid(s, p, egrids)
+    for item in items:
+        x, project = known.get(item["egrid"]), projects.get(item["egrid"])
+        item["id"] = str(x.id) if x else None
+        item["zone"] = x.zone if x else None
+        item["project"] = ({"id": str(project.id), "number": project.number, "name": project.name}
+                           if project else None)
+    return items
 
 
 def needs_refresh(x: Parcel) -> bool:

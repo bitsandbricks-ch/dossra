@@ -4,6 +4,7 @@
  * Number, document, project and phase, where in the file, date. Mouse and keyboard: useResultNav.tsx.
  */
 import { Fragment, type HTMLAttributes, type Ref } from 'react';
+import { finderHref } from '../files/openOnNas';
 import { Link } from 'react-router-dom';
 import { documentFileUrl, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
 import { formatDate, snippetParts, trimToHit } from '../../format';
@@ -55,8 +56,9 @@ export function mixRows(norms: NormCard[], hits: SearchHit[], projects: ProjectH
   const { rows, hidden } = mixByScore(norms, hits);
   if (!projects.length) return { rows, hidden };
   const at = rows.findIndex((r) => 'hit' in r && r.index === PROJECTS_AFTER - 1);
+  const shown = hits.length || norms.length ? projects.slice(0, MAX_PROJECT_CARDS) : projects; // the tab Projekte: all
   const cut = at === -1 ? rows.length : at + 1;
-  return { rows: [...rows.slice(0, cut), ...projects.slice(0, MAX_PROJECT_CARDS).map((project) => ({ project })), ...rows.slice(cut)], hidden };
+  return { rows: [...rows.slice(0, cut), ...shown.map((project) => ({ project })), ...rows.slice(cut)], hidden };
 }
 
 
@@ -177,9 +179,10 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, o
 
 /** On a Mac with the NAS mounted, open the file in the Finder; otherwise download it through Dossra. */
 export function OpenButton({ hit, tabIndex }: { hit: Pick<SearchHit, 'id' | 'open_url'>; tabIndex?: number }) {
-  if (hit.open_url) {
+  const finder = finderHref(hit.open_url);
+  if (finder) {
     return (
-      <a className="open-button" href={hit.open_url} tabIndex={tabIndex}>
+      <a className="open-button" href={finder} tabIndex={tabIndex}>
         Im Finder öffnen
       </a>
     );

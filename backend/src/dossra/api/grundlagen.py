@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from ..core import audit
 from ..core.access import may_see
 from ..core.auth import Principal
-from ..core.models import NORM_PACKS, Alert, Document, Norm, Watch
+from ..core.models import NORM_PACKS, Alert, Document, Norm, NormPage, Watch
 from ..modules import grundlagen as gl
 from ..modules import projects as proj
 from ..search.index import get_index
@@ -175,10 +175,20 @@ def get_grundlage(nid: uuid.UUID, s: Session = DB, p: Principal = Depends(princi
             continue
         files.append({"id": h.doc_id, "name": d.title or d.name, "file_name": d.name, "ext": d.ext,
                       "where": gl.cited_where(h.snippet, h.page_label), "page": h.page or None})
+    # The NAS files the indexed text was read from (a linked file or folder), only those this person may see.
+    text_files = []
+    rows = s.execute(select(NormPage.document_id, func.count()).where(NormPage.norm_id == n.id,
+                                                                     NormPage.document_id.is_not(None))
+                     .group_by(NormPage.document_id)).all()
+    if rows:
+        tdocs = {d.id: d for d in s.scalars(select(Document).where(Document.id.in_([r[0] for r in rows])))}
+        text_files = sorted(({"id": str(d.id), "name": d.name, "path": d.rel_path, "pages": c}
+                             for doc_id, c in rows if (d := tdocs.get(doc_id)) and may_see(p.nas_groups, d.groups)),
+                            key=lambda x: x["path"])
     alerts = _open_alerts(s, p, [n.id]).get(n.id, [])
     watched = s.scalar(select(func.count()).select_from(Watch).where(Watch.norm_id == n.id)) or 0
     return {**card, "pack_label": gl.PACK_LABELS.get(n.pack, n.pack), "source": source, "file_id": file_id,
-            "folder": folder, "upload_url": f"/api/norms/{n.id}/datei" if gl.has_upload(n) else None,
+            "folder": folder, "text_files": text_files, "upload_url": f"/api/norms/{n.id}/datei" if gl.has_upload(n) else None,
             "previous": f"{previous.code} {previous.edition}" if previous else None,
             "newer": {"id": str(newer.id), "edition": newer.edition} if newer else None,
             "cited": {"count": r.total_documents, "files": files},
