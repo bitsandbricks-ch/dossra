@@ -299,3 +299,12 @@ def test_new_schema_empties_the_index_and_asks_for_a_rebuild(tmp_path):
     again = SearchIndex(tmp_path)
     assert again.needs_rebuild and again.num_docs() == 0
     assert not SearchIndex(tmp_path).needs_rebuild
+
+
+def test_index_without_version_file_is_rebuilt(tmp_path):
+    from dossra.search.index import SearchIndex
+
+    SearchIndex(tmp_path)  # writes meta.json and schema_version
+    (tmp_path / "schema_version").unlink()
+    assert SearchIndex(tmp_path).needs_rebuild
+    assert not SearchIndex(tmp_path).needs_rebuild  # once rebuilt, the version is recorded
