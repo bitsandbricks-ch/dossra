@@ -44,7 +44,7 @@ TYPES: tuple[ProjectType, ...] = (
 BY_ID = {t.id: t for t in TYPES}
 BASE = "allgemein"
 
-# The type a new project starts with, by the office's preset (System › Funktionen). Also used once by migration 0007
+# The type a new project starts with, by the office's preset (System › Funktionen). Also used once by migration 0008
 # for projects that existed before types.
 PRESET_TYPE = {"architektur": "architektur", "ingenieur": "ingenieur", "it": "tech", "treuhand": "treuhand",
                "immobilien": "immobilien", "privat": "privat"}

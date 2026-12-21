@@ -193,8 +193,9 @@ export const unlinkNorm = (id: string, normId: string) => del<void>(`${base(id)}
 
 // --- Grundstück tab (/api/projects/{id}/grundstueck) ---------------------------------------------------------------
 
-/** laeuft: being fetched; fertig: data there; fehler; keine_adresse: project has no address or EGRID; aus: outbound off. */
-export type SiteStatus = 'laeuft' | 'fertig' | 'fehler' | 'keine_adresse' | 'aus';
+/** laeuft: being fetched; fertig: data there; fehler; keine_adresse: project has no address or EGRID; aus: outbound off;
+ * modul_aus: the project type's module ended before anything was fetched. */
+export type SiteStatus = 'laeuft' | 'fertig' | 'fehler' | 'keine_adresse' | 'aus' | 'modul_aus';
 
 export interface SiteTheme {
   code: string;
@@ -237,6 +238,8 @@ export interface SiteInfo {
   oereb_pdf: { name: string; at: string } | null;
   baudaten: { icon: string; title: string; detail: string; url: string }[];
   outbound: boolean;
+  /** false: the type's module ended. Stored data stays readable; no new fetch, no new ÖREB PDF. */
+  writable: boolean;
 }
 
 const siteUrl = (id: string) => `/api/projects/${encodeURIComponent(id)}/grundstueck`;

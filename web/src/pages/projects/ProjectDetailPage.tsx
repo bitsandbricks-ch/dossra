@@ -77,7 +77,7 @@ export function ProjectDetailPage() {
           </h1>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <ProjectTabs projectId={p.id} />
+          <ProjectTabs projectId={p.id} parts={p.type_info.parts} />
           {p.can_edit && (
             <Link to={`/projekte/${p.id}/bearbeiten`} className="open-button">
               Bearbeiten

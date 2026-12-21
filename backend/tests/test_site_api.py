@@ -39,11 +39,11 @@ def env(monkeypatch, tmp_path):
         people = {"mit": User(email="mit@example.ch", name="Mit", role="member", nas_groups=["projekte"]),
                   "fremd": User(email="fremd@example.ch", name="Fremd", role="member", nas_groups=["projekte"])}
         s.add_all(people.values())
-        pr = Project(number="2205", name="MFH Lindenhof", address="Lindenweg 4", municipality="Oberägeri",
-                     canton="ZG", visibility="buero")
-        secret = Project(number="2299", name="Geheim", address="Lindenweg 4", municipality="Oberägeri",
-                         visibility="mitglieder")
-        bare = Project(number="2298", name="Ohne Adresse", visibility="buero")
+        pr = Project(number="2205", name="MFH Lindenhof", type="architektur", address="Lindenweg 4",
+                     municipality="Oberägeri", canton="ZG", visibility="buero")
+        secret = Project(number="2299", name="Geheim", type="architektur", address="Lindenweg 4",
+                         municipality="Oberägeri", visibility="mitglieder")
+        bare = Project(number="2298", name="Ohne Adresse", type="architektur", visibility="buero")
         s.add_all([pr, secret, bare])
         s.flush()
         s.add(ProjectMember(project_id=pr.id, user_id=people["mit"].id, role="mitarbeit"))
@@ -184,3 +184,60 @@ def test_outbound_off(env, monkeypatch):
     assert c.get(f"/api/projects/{env['project']}/grundstueck").json()["status"] == "aus"
     assert run_fetch_jobs() == 0
     assert c.post(f"/api/projects/{env['project']}/grundstueck/aktualisieren").status_code == 503
+
+
+# --- project types (Idee 22) ----------------------------------------------------------------------------------------
+
+def _set_type(env, type_id: str) -> None:
+    from dossra.core.db import session_scope
+    from dossra.core.models import Project
+
+    with session_scope() as s:
+        s.get(Project, env["project"]).type = type_id
+
+
+def test_type_without_grundstueck_has_no_tab_no_fetch_and_no_search_fields(env):
+    from dossra.core.db import session_scope
+    from dossra.modules import site
+
+    c = env["as"]("mit")
+    url = f"/api/projects/{env['project']}/grundstueck"
+    c.get(url)
+    run_fetch_jobs()
+    with session_scope() as s:
+        assert site.resolve_field(s, env["principals"]["mit"], "zone", "W3") == ["2205"]
+    _set_type(env, "tech")
+    r = c.get(url)
+    assert r.status_code == 404 and "Tech" in r.json()["detail"]
+    assert c.post(f"{url}/aktualisieren").status_code == 404
+    with session_scope() as s:  # the stored values stay, but a Tech project is not found by zone:
+        assert site.resolve_field(s, env["principals"]["mit"], "zone", "W3") == []
+    _set_type(env, "architektur")  # back: data is there again
+    assert c.get(url).json()["status"] == "fertig"
+
+
+def test_ended_module_keeps_data_and_fetches_nothing_new(env, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from dossra.core.licence import LicencePayload
+    from dossra.core.module_registry import module_states
+    from dossra.modules import licence as licences
+
+    c = env["as"]("mit")
+    url = f"/api/projects/{env['project']}/grundstueck"
+    c.get(url)
+    run_fetch_jobs()
+    now = datetime.now(UTC)
+    ended = LicencePayload.model_validate({
+        "format": "dossra-licence/2", "licence_id": "L-TEST", "licensee": {"name": "Muster Architektur AG"},
+        "issued_at": (now - timedelta(days=400)).isoformat(), "not_before": (now - timedelta(days=400)).isoformat(),
+        "expires_at": (now + timedelta(days=30)).isoformat(),
+        "modules": {"architektur": {"until": (now - timedelta(days=60)).date().isoformat()}}})
+    monkeypatch.setattr(licences, "modules", lambda s, now=None: module_states(ended, datetime.now(UTC)))
+    r = c.get(url).json()
+    assert r["status"] == "fertig" and r["writable"] is False and r["data"]["zone"]["code"] == "W3"
+    assert c.post(f"{url}/aktualisieren").status_code == 402
+    assert c.post(f"{url}/oereb-pdf").status_code == 402
+    bare = c.get(f"/api/projects/{env['bare']}/grundstueck").json()
+    assert bare["status"] == "keine_adresse"
+    assert run_fetch_jobs() == 0

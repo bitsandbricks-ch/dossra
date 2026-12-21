@@ -194,13 +194,13 @@ def test_migration_gives_existing_projects_the_preset_type(monkeypatch, preset, 
     cfg = alembic_config()
     with engine.begin() as conn:
         cfg.attributes["connection"] = conn
-        command.upgrade(cfg, "0006")
+        command.upgrade(cfg, "0007")
         conn.execute(text("INSERT INTO project (id, number, name, status, visibility, tags, created_at) "
                           "VALUES (gen_random_uuid(), '2205', 'MFH Lindenhof', 'aktiv', 'buero', '{}', now())"))
         if preset:
             conn.execute(text("INSERT INTO app_setting (key, value, updated_at) VALUES ('features', :v, now())"),
                          {"v": json.dumps({"preset": preset})})
-        command.upgrade(cfg, "0007")
+        command.upgrade(cfg, "0008")
         assert conn.execute(text("SELECT type FROM project")).scalar() == expected
     reset_engine()
     get_settings.cache_clear()
