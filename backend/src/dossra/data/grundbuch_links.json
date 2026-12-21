@@ -24,5 +24,10 @@
     "label": "Grundbuchamt Kanton OW öffnen",
     "url": "https://www.ow.ch/fachbereiche/1834",
     "note": "Auszüge und Auskünfte am Schalter, per Telefon oder E-Mail. Engelberg hat eine eigene Aussenstelle."
+  },
+  "NW": {
+    "label": "Grundbuchauszug Kanton NW bestellen",
+    "url": "https://www.nw.ch/online-schalter/1067/detail",
+    "note": "CHF 30.00 pro Grundstück, per Post. Wer für andere bestellt, braucht eine Vollmacht."
   }
 }

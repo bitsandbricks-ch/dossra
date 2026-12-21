@@ -12,6 +12,7 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 | **Kanton Uri** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed, PDF only); per project: Umwelt (Gewässerschutz, Waldabstand, Planungszonen), Denkmal und Archäologie |
 | **Kanton Luzern** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Planungszonen), Denkmal und Archäologie |
 | **Kanton Obwalden** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics) |
+| **Kanton Nidwalden** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics) |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
