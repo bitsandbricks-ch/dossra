@@ -25,6 +25,15 @@ def _pdf(path, pages: list[str]) -> None:
     c.save()
 
 
+def _dxf(path) -> None:
+    import ezdxf
+
+    doc = ezdxf.new()
+    doc.modelspace().add_lwpolyline([(0, 0), (5, 0), (5, 4), (0, 4)], close=True)
+    doc.modelspace().add_text("Gruppenraum")
+    doc.saveas(path)
+
+
 def _docx(path, text: str) -> None:
     import docx
 
@@ -58,6 +67,8 @@ def env(monkeypatch, tmp_path):
     _pdf(share / "Projekte/2401_Muster/Plaene/konzept.pdf", ["Deckblatt", "Holzelementbau mit EI 30", "Holzelementbau Detail"])
     _docx(share / "Projekte/2401_Muster/Plaene/bericht.docx", "Baubeschrieb Holzelementbau")
     _pdf(share / "_Office/lohn.pdf", ["Lohnliste"])
+    _dxf(share / "Projekte/2401_Muster/Plaene/grundriss.dxf")
+    (share / "Projekte/2401_Muster/Plaene/modell.ifc").write_text("ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n")
 
     with session_scope() as s:
         people = {"mit": User(email="mit@example.ch", name="Mit", role="member", nas_groups=["projekte"]),
@@ -81,12 +92,15 @@ def env(monkeypatch, tmp_path):
                       ["Deckblatt", "Holzelementbau mit EI 30", "Holzelementbau Detail. Holzelementbau"])
         bericht = doc("Projekte/2401_Muster/Plaene/bericht.docx", ["projekte"], ["Baubeschrieb Holzelementbau"])
         lohn = doc("_Office/lohn.pdf", ["leitung"], ["Lohnliste"])
+        plan = doc("Projekte/2401_Muster/Plaene/grundriss.dxf", ["projekte"], ["Gruppenraum"])
+        model = doc("Projekte/2401_Muster/Plaene/modell.ifc", ["projekte"], ["IfcSpace Gruppenraum"])
         pr = Project(number="2401", name="Wohnhaus Muster", phase="Ausführung", visibility="buero")
         s.add(pr)
         s.flush()
         s.add(ProjectFolder(project_id=pr.id, source_id=src.id, path_prefix="Projekte/2401_Muster"))
         principals = {k: principal_of(v) for k, v in people.items()}
-        ctx = {"konzept": konzept.id, "bericht": bericht.id, "lohn": lohn.id, "project": pr.id}
+        ctx = {"konzept": konzept.id, "bericht": bericht.id, "lohn": lohn.id, "plan": plan.id, "model": model.id,
+               "project": pr.id}
 
     app = create_app()
     current = {"who": "mit"}
@@ -168,3 +182,23 @@ def test_word_file_is_converted_to_pdf_and_cached(env):
     assert r.status_code == 200, r.text
     assert r.content.startswith(b"%PDF")
     assert c.get(f"/api/files/{env['bericht']}").json()["preview"]["ready"] is True
+
+
+def test_dxf_is_drawn_as_svg_and_cached(env):
+    c = env["as"]("mit")
+    assert c.get(f"/api/files/{env['plan']}").json()["preview"] == {"kind": "drawing", "source": None, "ready": False}
+    r = c.get(f"/api/files/{env['plan']}/preview")
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("image/svg+xml")
+    assert r.headers["content-security-policy"] == "sandbox"
+    assert b"<svg" in r.content
+    assert c.get(f"/api/files/{env['plan']}").json()["preview"]["ready"] is True
+
+
+def test_ifc_model_is_sent_for_the_3d_view(env):
+    c = env["as"]("mit")
+    assert c.get(f"/api/files/{env['model']}").json()["preview"]["kind"] == "model"
+    r = c.get(f"/api/files/{env['model']}/preview")
+    assert r.status_code == 200
+    assert r.content.startswith(b"ISO-10303-21")
+    assert env["as"]("admin_ohne").get(f"/api/files/{env['model']}/preview").status_code == 404

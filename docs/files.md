@@ -11,8 +11,8 @@ Design: board "Dateiansicht mit Viewer" on the Dossra mock canvas.
 | --- | --- |
 | Header | back to the results, project and folder, file name, "Pfad kopieren" (the smb:// address, else the path), "Im Finder öffnen" (when the source has an `open_url`) |
 | Left | a search field for this file, "2 / 6 Stellen" with up and down, the pages with hits and a snippet each, and the table of contents of the PDF |
-| Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images as they are. Anything else (IFC, TIFF, text) as the text Dossra read, page by page |
-| Right | type and pages, size, changed, read on, project phase, text layer (original or OCR), the full path, download, the project link |
+| Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images as they are. IFC models in 3D (see below), with a switch to the text Dossra read. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
+| Right | type and pages, size, the element clicked in the 3D view with its property sets, changed, read on, project phase, text layer (original or OCR), the full path, download, the project link |
 
 Search inside the file runs on the server over the text Dossra read (`document_page`), so it also finds words in scans
 that only have OCR text and no text layer in the PDF. pdf.js then marks the same words in the pages. When pdf.js finds
@@ -22,9 +22,9 @@ nothing (a scan), the up and down buttons step through the pages from the server
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/files/{id}` | details, project, reading status, and `preview.kind` (`pdf`, `image`, `text`) |
+| `GET /api/files/{id}` | details, project, reading status, and `preview.kind` (`pdf`, `model`, `drawing`, `image`, `text`) |
 | `GET /api/files/{id}/search?q=` | `terms`, `matches`, and `pages` with `no`, `label`, `count`, `snippet` (escaped, match in `<b>`) |
-| `GET /api/files/{id}/preview` | the PDF, the converted PDF, or the image, `inline`, with `Content-Security-Policy: sandbox` |
+| `GET /api/files/{id}/preview` | the PDF, the converted PDF, the image, the DXF drawn as SVG, or the IFC file itself (for the 3D view), `inline`, with `Content-Security-Policy: sandbox` |
 | `GET /api/files/{id}/download` | the original file as a download; written to the audit trail (`file.download`) |
 
 Rules that hold for every call: the NAS groups decide (admins do not bypass them), and a file someone may not see
@@ -44,13 +44,34 @@ fonts (same metrics as Calibri and Cambria, so page breaks stay close to Word's)
 Limits: preview reads files up to `DOSSRA_EXTRACT_MAX_MB` (default 200 MB); downloads up to 500 MB
 (`DOWNLOAD_MAX_MB` in `modules/files.py`). Bigger files answer with a German message to open them in the Finder.
 
+## IFC in 3D
+
+`IfcViewer.tsx` loads the IFC file in the browser with web-ifc (wasm, single thread) and draws it with three.js.
+Nothing is converted on the server. Rooms (IfcSpace) are drawn see-through. Searching in the file marks every element
+whose name, type, description or property values contain the words: hits are light Planblau, the current hit Waldgrün,
+everything else turns see-through, and up and down fly to the next hit ("1 / 2 Elemente"). Drag to rotate, right-drag
+to pan, scroll to zoom, click an element to see its property sets on the right. "Alles zeigen" frames the whole model.
+web-ifc and three.js are loaded only when an IFC file is opened (`ifctools.ts`).
+
+web-ifc notes, in case you update it: `StreamAllMeshes` leaves out IfcSpace, so rooms are streamed again with
+`StreamAllMeshesWithTypes`; vertex data is interleaved (x y z nx ny nz); `flatTransformation` is a column-major 4x4
+matrix already in metres; some `delete()` methods are missing at runtime, so they are called with `?.()`.
+
+## DXF plans
+
+`dxf_to_svg()` in `modules/files.py` draws the model space with ezdxf (black on white, line weights halved) and caches
+the SVG like the Office PDFs (`DATA_DIR/previews/<id>-<mtime>-<size>.svg`). The text of a DXF (TEXT, MTEXT, attributes,
+dimension texts, layer names) is indexed by `extract/dxf.py`, so plans are found by room names and title blocks.
+DWG is not read yet (backlog): Autodesk's format is closed and needs the ODA converter.
+
 ## Code
 
 - `backend/src/dossra/api/files.py`: the four calls and the permission check
 - `backend/src/dossra/modules/files.py`: project of a file, search inside a file, preview kind, LibreOffice conversion
-- `web/src/pages/files/`: `FilePage.tsx` (the page), `PdfViewer.tsx` (pdf.js), `TextPages.tsx` (text view),
+- `web/src/pages/files/`: `FilePage.tsx` (the page), `PdfViewer.tsx` (pdf.js), `IfcViewer.tsx` (3D), `TextPages.tsx` (text view),
   `api.ts`, `files.css`, `pdfjs.ts` (loads pdf.js only when a file is opened), `routes.tsx`
-- Tests: `backend/tests/test_files.py`, `backend/tests/test_files_api.py` (needs `DOSSRA_TEST_DATABASE_URL`, and
+- Tests: `backend/tests/test_files.py`, `backend/tests/test_extract_dxf.py`, `backend/tests/test_files_api.py` (needs `DOSSRA_TEST_DATABASE_URL`, and
   LibreOffice for the Word test), `web/src/pages/files/FilePage.test.tsx`
 
 pdf.js (Apache-2.0, Mozilla) is used unmodified from the `pdfjs-dist` package. It runs PDFs without scripts.
+web-ifc (MPL-2.0), three.js (MIT) and ezdxf (MIT) are used unmodified.

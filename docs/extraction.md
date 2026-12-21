@@ -29,6 +29,7 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | `office.py` | Word (straight from the XML), Excel (openpyxl), PowerPoint (python-pptx) |
 | `image.py` | EXIF (date, camera, author, description, GPS) and OCR |
 | `ifc.py` | IFC (STEP text): names and property values, no geometry |
+| `dxf.py` | DXF plans with ezdxf: texts, attributes, dimension texts, layer names |
 | `text.py` | txt, csv, md, xml, json, html with encoding detection |
 
 ## What each format gives
@@ -41,6 +42,7 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | PowerPoint (.pptx) | `Folie 1`, ... | Text boxes, grouped shapes, tables, speaker notes. |
 | Images (.jpg, .png, .tif) | `Bildinfo`, `Bild` (or `S. n` for multi-page TIFF) | EXIF as text ("Aufgenommen: 20.09.2025", "GPS: 47.0, 8.6"). OCR for text in the image; junk from photos is dropped. No face recognition. |
 | IFC | `Modell` | `IfcSpace: 0.01 · Gruppenraum`, `IfcPropertySingleValue: FireRating · EI 30`, project, site, storeys, zones, materials, addresses, classifications. |
+| DXF | `Modell`, `Layout <name>` | TEXT, MTEXT, block attributes, changed dimension texts, layer names. Damaged files are repaired where ezdxf can. |
 | Text, CSV, HTML | `Text` | UTF-8, Windows-1252, UTF-16 (Excel "Unicode text"). HTML without tags. |
 | .pln, .dwg, .doc, .xls, .heic, ... | none | Found by name and folder only. |
 

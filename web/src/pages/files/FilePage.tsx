@@ -4,7 +4,8 @@
  * Left: search inside the file. The server searches the text Dossra read (OCR for scans), so the list of pages
  * with hits also works for scans; pdf.js marks the same words in the page and steps through them.
  * Middle: the viewer. PDFs and converted Word/Excel/PowerPoint files in pdf.js, images as they are, everything else
- * as the extracted text page by page. Right: the title block with type, size, dates, project, text layer and path.
+ * as the extracted text page by page. IFC models in 3D (IfcViewer), DXF drawings as an SVG made on the server.
+ * Right: the title block with type, size, dates, project, text layer and path.
  *
  * The search page opens this page with the search words and the page of the best hit (fileHref in api.ts).
  */
@@ -13,6 +14,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { formatBytes, formatDate, snippetParts } from '../../format';
 import { downloadUrl, fileDetails, previewUrl, searchInFile, type FileDetails, type FileSearchResult } from './api';
+import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewer';
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
 import { TextPages } from './TextPages';
 import './files.css';
@@ -28,12 +30,17 @@ export function FilePage() {
   const [draft, setDraft] = useState(q);
   const [result, setResult] = useState<FileSearchResult | null>(null);
   const [page, setPage] = useState<{ no: number; of: number }>({ no: startPage ?? 1, of: 0 });
-  const [pdfMatches, setPdfMatches] = useState({ current: 0, total: 0 });
+  // Matches the viewer itself marks: words in the PDF text layer, or elements in the IFC model.
+  const [viewMatches, setViewMatches] = useState({ current: 0, total: 0 });
   const [hitIndex, setHitIndex] = useState(0); // used when pdf.js finds nothing (scans) or there is no PDF
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [scale, setScale] = useState(100);
   const [copied, setCopied] = useState(false);
+  const [element, setElement] = useState<IfcElementInfo | null>(null);
+  const [showText, setShowText] = useState(false); // IFC: the text Dossra read instead of the 3D view
+  const [zoom, setZoom] = useState(1); // DXF drawing
   const viewer = useRef<PdfViewerHandle>(null);
+  const model = useRef<IfcViewerHandle>(null);
 
   useEffect(() => {
     let alive = true;
@@ -57,6 +64,7 @@ export function FilePage() {
     if (!q.trim()) {
       setResult(null);
       viewer.current?.find([]);
+      model.current?.find([]);
       return;
     }
     const ctrl = new AbortController();
@@ -64,6 +72,7 @@ export function FilePage() {
       (r) => {
         setResult(r);
         viewer.current?.find(r.terms);
+        model.current?.find(r.terms);
       },
       () => setResult(null),
     );
@@ -71,7 +80,9 @@ export function FilePage() {
   }, [id, q]);
 
   const kind = file?.preview.kind;
-  const usePdfFind = kind === 'pdf' && pdfMatches.total > 0;
+  const is3d = kind === 'model' && !showText;
+  const usePdfFind = (kind === 'pdf' || is3d) && viewMatches.total > 0;
+  const finder = is3d ? model.current : viewer.current;
   const hits = result?.pages ?? [];
   const terms = useMemo(() => result?.terms ?? [], [result]);
 
@@ -91,8 +102,8 @@ export function FilePage() {
 
   const step = (dir: 1 | -1) => {
     if (usePdfFind) {
-      if (dir > 0) viewer.current?.next();
-      else viewer.current?.previous();
+      if (dir > 0) finder?.next();
+      else finder?.previous();
       return;
     }
     if (!hits.length) return;
@@ -104,7 +115,7 @@ export function FilePage() {
   const openHit = (i: number) => {
     setHitIndex(i);
     // A converted Office file has other page breaks than the extracted text: there, step through the marks instead.
-    if (kind === 'pdf' && file?.preview.source === 'converted' && usePdfFind) viewer.current?.next();
+    if (is3d || (kind === 'pdf' && file?.preview.source === 'converted' && usePdfFind)) finder?.next();
     else goToPage(hits[i].no);
   };
 
@@ -133,7 +144,7 @@ export function FilePage() {
   const crumbs = [file.project ? `${file.project.number} ${file.project.name}` : file.source?.name, ...file.folder.split('/').slice(-1)]
     .filter(Boolean).join(' › ');
   const counter = usePdfFind
-    ? `${pdfMatches.current} / ${pdfMatches.total} Stellen`
+    ? `${viewMatches.current} / ${viewMatches.total} ${is3d ? (viewMatches.total === 1 ? 'Element' : 'Elemente') : 'Stellen'}`
     : result ? `${hits.length ? hitIndex + 1 : 0} / ${hits.length} ${hits.length === 1 ? 'Seite' : 'Seiten'}` : '';
   const currentHitPage = usePdfFind ? page.no : hits[hitIndex]?.no;
 
@@ -212,12 +223,28 @@ export function FilePage() {
                 <span>Text auswählbar</span>
               </>
             )}
+            {kind === 'model' && (
+              <>
+                <span className="seg" role="group" aria-label="Ansicht">
+                  <button type="button" className={!showText ? 'on' : undefined} onClick={() => setShowText(false)}>3D</button>
+                  <button type="button" className={showText ? 'on' : undefined} onClick={() => setShowText(true)}>Text</button>
+                </span>
+                {!showText && <button type="button" className="bar-link" onClick={() => model.current?.fit()}>Alles zeigen</button>}
+              </>
+            )}
+            {kind === 'drawing' && (
+              <span className="zoom">
+                <button type="button" aria-label="Verkleinern" onClick={() => setZoom((z) => Math.max(0.5, z / 1.5))}>−</button>
+                {Math.round(zoom * 100)} %
+                <button type="button" aria-label="Vergrössern" onClick={() => setZoom((z) => Math.min(8, z * 1.5))}>+</button>
+              </span>
+            )}
             <span className="grow" />
-            <span className="kind">{viewLabel(file)}</span>
+            <span className="kind">{viewLabel(file, showText)}</span>
           </div>
           {kind === 'pdf' && (
             <PdfViewer ref={viewer} url={previewUrl(file.id)} initialPage={startPage} initialTerms={terms}
-              onPage={(no, of) => setPage({ no, of })} onMatches={(current, total) => setPdfMatches({ current, total })}
+              onPage={(no, of) => setPage({ no, of })} onMatches={(current, total) => setViewMatches({ current, total })}
               onOutline={setOutline} onScale={setScale} />
           )}
           {kind === 'image' && (
@@ -225,7 +252,16 @@ export function FilePage() {
               <img src={previewUrl(file.id)} alt={file.title || file.name} />
             </div>
           )}
-          {kind === 'text' && (
+          {is3d && (
+            <IfcViewer ref={model} url={previewUrl(file.id)} initialTerms={terms} onSelect={setElement}
+              onMatches={(current, total) => setViewMatches({ current, total })} />
+          )}
+          {kind === 'drawing' && (
+            <div className="image-stage drawing-stage">
+              <img src={previewUrl(file.id)} alt={`Plan: ${file.title || file.name}`} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} />
+            </div>
+          )}
+          {(kind === 'text' || (kind === 'model' && showText)) && (
             <TextPages id={file.id} name={file.name} terms={terms} current={page.no}
               onCount={(of) => setPage((p) => ({ ...p, of }))} />
           )}
@@ -234,7 +270,7 @@ export function FilePage() {
         <aside className="file-info" aria-label="Dateidetails">
           <div className="info-block">
             <div className="info-grid">
-              <div><div className="file-label">Typ</div><div className="v mono">{file.ext.toUpperCase() || '–'}{file.page_count ? ` · ${file.page_count} ${file.page_count === 1 ? 'Seite' : 'Seiten'}` : ''}</div></div>
+              <div><div className="file-label">Typ</div><div className="v mono">{file.ext.toUpperCase() || '–'}{file.page_count && kind !== 'model' && kind !== 'drawing' ? ` · ${file.page_count} ${file.page_count === 1 ? 'Seite' : 'Seiten'}` : ''}</div></div>
               <div><div className="file-label">Grösse</div><div className="v mono">{formatBytes(file.size)}</div></div>
               <div><div className="file-label">Geändert</div><div className="v mono">{formatDate(file.modified)}</div></div>
               <div><div className="file-label">Gelesen</div><div className="v mono">{formatDate(file.indexed_at) || '–'}</div></div>
@@ -247,6 +283,12 @@ export function FilePage() {
             <a href={downloadUrl(file.id)}>Herunterladen</a>
             {kind === 'pdf' && file.preview.source === 'converted' && <a href={previewUrl(file.id)} target="_blank" rel="noreferrer">PDF-Vorschau öffnen</a>}
           </div>
+          {is3d && (
+            <div className="info-card">
+              <div className="file-label">Ausgewähltes Element</div>
+              {element ? <ElementInfo info={element} /> : <div className="muted">Klick auf ein Bauteil oder einen Raum im Modell.</div>}
+            </div>
+          )}
           {file.status !== 'indexed' && (
             <div className="info-warn">
               <b>{file.status === 'error' ? 'Nicht lesbar:' : file.status === 'skipped' ? 'Nicht gelesen:' : 'Noch nicht gelesen.'}</b> {file.note ?? ''}
@@ -262,8 +304,8 @@ export function FilePage() {
             </div>
           )}
           <div className="info-note">
-            Word, Excel und PowerPoint öffnen in derselben Ansicht als PDF-Vorschau. Scans haben eine Textebene aus der
-            Texterkennung. Dossra ist eine Recherchehilfe, keine Prüfung.
+            Word, Excel und PowerPoint öffnen in derselben Ansicht als PDF-Vorschau, IFC-Modelle in 3D, DXF-Pläne als
+            Zeichnung. Scans haben eine Textebene aus der Texterkennung. Dossra ist eine Recherchehilfe, keine Prüfung.
           </div>
         </aside>
       </div>
@@ -271,8 +313,33 @@ export function FilePage() {
   );
 }
 
-function viewLabel(f: FileDetails): string {
+function ElementInfo({ info }: { info: IfcElementInfo }) {
+  return (
+    <div className="element">
+      <div className="element-name">{info.longName || info.name || 'Ohne Namen'}</div>
+      <div className="element-type mono">{info.type}{info.name && info.longName ? ` · ${info.name}` : ''}</div>
+      {info.sets.map((s) => (
+        <div key={s.name} className="element-set">
+          <div className="file-label">{s.name}</div>
+          <dl>
+            {s.props.map((p) => (
+              <div key={p.name}>
+                <dt>{p.name}</dt>
+                <dd>{p.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+      {info.sets.length === 0 && <div className="muted">Keine Eigenschaften hinterlegt.</div>}
+    </div>
+  );
+}
+
+function viewLabel(f: FileDetails, showText: boolean): string {
   if (f.preview.kind === 'pdf') return f.preview.source === 'converted' ? `PDF-Vorschau aus ${f.ext.toUpperCase()}` : 'Original-PDF';
+  if (f.preview.kind === 'model') return showText ? 'Gelesene Angaben' : 'IFC-Modell';
+  if (f.preview.kind === 'drawing') return 'DXF-Plan';
   if (f.preview.kind === 'image') return 'Bild';
   return 'Gelesener Text';
 }
