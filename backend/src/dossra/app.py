@@ -73,6 +73,7 @@ def create_app() -> FastAPI:
         admin_overview,
         ai,
         auth,
+        chats,
         daten,
         features,
         files,
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
         app.include_router(r)
     app.include_router(ai.router)  # KI-Antworten (Idee 23)
     app.include_router(admin_ai.router)
+    app.include_router(chats.router)
     app.include_router(module_settings.router)
     app.include_router(site_api.router)  # Grundstück tab (own line to keep merges simple)
     app.include_router(grundstuecke.router)  # Grundstücke search (Idee 16)

@@ -256,7 +256,7 @@ class ProjectMember(Base):
 NORM_STATUSES = ("gültig", "wird ersetzt", "ersetzt", "zurückgezogen", "Entwurf")
 
 # The Grundlagen packs (docs/grundlagen.md). Keys are stored; the web UI shows the German names.
-NORM_PACKS = ("bau_ch", "recht_ch", "technik", "eu_recht", "eigene", "vertraege")
+NORM_PACKS = ("bau_ch", "recht_ch", "technik", "eu_recht", "audit", "it", "eigene", "vertraege")
 
 
 class Norm(Base):
@@ -307,7 +307,7 @@ class Norm(Base):
         UniqueConstraint("code", "edition", name="uq_norm_edition"),
         CheckConstraint("status IN ('gültig', 'wird ersetzt', 'ersetzt', 'zurückgezogen', 'Entwurf')",
                         name="ck_norm_status"),
-        CheckConstraint("pack IN ('bau_ch', 'recht_ch', 'technik', 'eu_recht', 'eigene', 'vertraege')",
+        CheckConstraint("pack IN ('bau_ch', 'recht_ch', 'technik', 'eu_recht', 'audit', 'it', 'eigene', 'vertraege')",
                         name="ck_norm_pack"),
     )
 
@@ -511,6 +511,36 @@ class SavedSearch(Base):
         CheckConstraint("(scope = 'gruppe') = (group_name IS NOT NULL)", name="ck_saved_search_group"),
         CheckConstraint("scope <> 'projekt' OR project_id IS NOT NULL", name="ck_saved_search_project"),
     )
+
+
+class Chat(Base):
+    """A talk with the AI, private to the person who asked (modules/chats.py has the rules)."""
+
+    __tablename__ = "chat"
+    id: Mapped[uuid.UUID] = pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               nullable=False, index=True)
+    # The files it searches; without a project all of them.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="SET NULL"),
+                                                         index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = created()  # the last question
+
+
+class ChatAnswer(Base):
+    """One question of a chat with its answer. The sources are stored as places (document, page, quotes), never with
+    their text: opening the chat reads them again with today's rights."""
+
+    __tablename__ = "chat_answer"
+    id: Mapped[uuid.UUID] = pk()
+    chat_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("chat.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    question: Mapped[str] = mapped_column(String(500), nullable=False)
+    answer: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = created()
+
 
 
 # --- public data from federal and canton sources (Idee 17, geodata/) -------------------------------------------------

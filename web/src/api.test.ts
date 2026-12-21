@@ -16,7 +16,7 @@ describe('api client', () => {
 
   it('sends the search parameters the server expects', async () => {
     const calls = mockFetch({ '/api/search': { hits: [], norms: [] } });
-    await search({ q: 'Brandschutz', typ: ['pdf'], projekt: 'p1', offset: 20, limit: 20 });
+    await search({ q: 'Brandschutz', typ: ['pdf'], projekt: ['p1'], offset: 20, limit: 20 });
     const u = calls[0].url;
     expect(u.searchParams.get('q')).toBe('Brandschutz');
     expect(u.searchParams.getAll('typ')).toEqual(['pdf']);

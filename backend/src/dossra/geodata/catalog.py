@@ -74,24 +74,26 @@ class Module:
 
 GEOADMIN_TERMS = "https://www.geo.admin.ch/en/general-terms-of-use-fsdi"
 GEODIENSTE_TERMS = "https://www.geodienste.ch/terms-of-use"
+AMTSBLATT_TERMS = "https://www.amtsblattportal.ch/static/agb_de.pdf"
 SWISSTOPO_TERMS = "https://www.swisstopo.admin.ch/ogd-conditions"
 SZ_GEODATA_TERMS = "https://www.sz.ch/public/upload/assets/8203/Nutzungsbestimmungen_Geobasisdaten_Kanton.pdf"
 SZ_OPEN_DATA = ("https://geodienste.ch/pdfs/SZ/planerischer_gewaesserschutz/portrayal/"
                 "Open%20Data%20Lizenz%20AFU.pdf")
 SZ_SERVICES = ("https://www.sz.ch/verwaltung/umweltdepartement/amt-fuer-geoinformation/geoportal-webgis/"
                "daten-und-dienste.html/8756-8758-8802-9447-9448-9462-10699")
-SZ_GAZETTE = "https://www.sz.ch/kanton/amtsblatt.html/8756-8757-10020"
 
 SCHWEIZ = Module(
     key="ch",
     name="Schweiz",
     subtitle="Grundpaket für alle Kantone",
     parts=(
-        Part("ch.baugesuche", "Baugesuche und Bewilligungen", "aus den Amtsblättern der gewählten Kantone, täglich",
-             "Amtsblätter", ON_REQUEST,
-             "Die kantonalen Amtsblätter (Schwyz: amtsblatt.sz.ch seit 2026) haben keine Schnittstelle und keine "
-             "Regeln für automatische Abfragen. Zugang bei der Staatskanzlei anfragen, bevor wir abfragen.",
-             SZ_GAZETTE, mode="pending", own_search=True),
+        Part("ch.baugesuche", "Baugesuche und Bewilligungen",
+             "Baugesuche aus den Amtsblättern der gewählten Kantone, täglich (jetzt: Schwyz)",
+             "Amtsblattportal (SECO)", FAIR_USE,
+             "Das Amtsblattportal bietet eine Schnittstelle; Nutzung auch gewerblich erlaubt (AGB 07.06.2024, Ziff. 3). "
+             "Quelle nennen und darauf hinweisen, dass es keine amtliche Veröffentlichung ist. Dossra speichert nur "
+             "Titel, Gemeinde, Datum und Link, keine Namen von Bauherrschaften oder Eigentümern.",
+             AMTSBLATT_TERMS, mode="feed", own_search=True),
         Part("ch.ausschreibungen", "Ausschreibungen", "öffentliche Aufträge, Filter nach BKP und Region",
              "simap.ch", FAIR_USE,
              "Offene Schnittstelle ohne Anmeldung, ohne festes Limit. Bedingungen: Inhalte unverändert und getrennt "
@@ -176,9 +178,11 @@ SCHWYZ = Module(
              "Geoportal SZ", MAP_SERVICE,
              "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="site",
              own_search=True),
-        Part("sz.amtsblatt", "Amtsblatt", "Baugesuche, Planauflagen", "Amtsblatt SZ", ON_REQUEST,
-             "amtsblatt.sz.ch bietet E-Mail-Abos und PDF, aber keine Schnittstelle. Automatische Abfrage erst nach "
-             "Rückfrage bei der Staatskanzlei Schwyz.", SZ_GAZETTE, mode="pending", own_search=True),
+        Part("sz.amtsblatt", "Amtsblatt", "Planauflagen und weitere Rubriken; Baugesuche siehe Schweiz",
+             "Amtsblatt SZ", FAIR_USE,
+             "amtsblatt.sz.ch läuft seit 2026 auf dem Amtsblattportal, mit Schnittstelle (AGB 07.06.2024). Baugesuche "
+             "kommen über «Baugesuche und Bewilligungen»; weitere Rubriken folgen bei Bedarf.", AMTSBLATT_TERMS,
+             mode="later"),
         Part("sz.foerderung", "Förderung", "Gebäudeprogramm, Energieberatung", "Energiefachstelle SZ", FAIR_USE,
              "Öffentliche Webseiten; nur als Link und Änderungsmeldung, kein Abzug von Inhalten.",
              "https://www.sz.ch", mode="later", default_on=False),

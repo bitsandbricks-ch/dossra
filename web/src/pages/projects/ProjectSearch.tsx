@@ -19,7 +19,7 @@ export function ProjectSearch({ projectId, projectNumber }: { projectId: string;
     }
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      search({ q, projekt: projectId, limit: 20 }, ctrl.signal).then(
+      search({ q, projekt: [projectId], limit: 20 }, ctrl.signal).then(
         (r) => (setResult(r), setError(null)),
         (e) => {
           if (ctrl.signal.aborted) return;

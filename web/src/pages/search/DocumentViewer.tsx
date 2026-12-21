@@ -7,7 +7,7 @@
  */
 import { Loader } from '@mantine/core';
 import { Link } from 'react-router-dom';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentPageText, type SearchHit } from '../../api';
 import { formatBytes, formatDate, markWords, queryWords } from '../../format';
 import { fileHref, previewUrl } from '../files/api';
@@ -16,14 +16,17 @@ import { PathCrumbs } from '../files/PathCrumbs';
 import { finderHref, nasCopyText } from '../files/openOnNas';
 import { Parts } from './Parts';
 
+// The 3D viewer (web-ifc + three.js) is large: loaded only when an IFC file is previewed.
+const IfcViewer = lazy(() => import('../files/IfcViewer').then((m) => ({ default: m.IfcViewer })));
+
 /** Endings the browser shows itself (as on the file page, backend modules/files.py IMAGE_EXTS and VIDEO_MIME). */
 const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
 const VIDEO_EXT = ['mp4', 'm4v', 'mov', 'webm'];
 
-/** "image" or "video" when the side panel shows the file itself instead of its text. */
-export function mediaKind(ext: string): 'image' | 'video' | null {
+/** "image", "video" or "model" (IFC in 3D) when the side panel shows the file itself instead of its text. */
+export function mediaKind(ext: string): 'image' | 'video' | 'model' | null {
   const e = ext.toLowerCase();
-  return IMAGE_EXT.includes(e) ? 'image' : VIDEO_EXT.includes(e) ? 'video' : null;
+  return IMAGE_EXT.includes(e) ? 'image' : VIDEO_EXT.includes(e) ? 'video' : e === 'ifc' ? 'model' : null;
 }
 
 /** The page number to show first: the best match's page, else the first page. */
@@ -133,6 +136,10 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
             <div className="panel-stage media">
               {media === 'image' ? (
                 <img src={previewUrl(info.id)} alt={info.title || info.name} className="panel-media" />
+              ) : media === 'model' ? (
+                <Suspense fallback={<Loader size="xs" color="dark" aria-label="Lädt" />}>
+                  <div className="panel-model"><IfcViewer url={previewUrl(info.id)} initialTerms={words} /></div>
+                </Suspense>
               ) : (
                 // Office videos have no subtitles, so no <track>.
                 <video src={previewUrl(info.id)} controls preload="metadata" playsInline aria-label={info.title || info.name}

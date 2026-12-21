@@ -295,32 +295,156 @@ def test_nothing_found(env):
     assert r["found"] is False and r["summary"] == [] and r["sections"] == [] and r["sources"] == []
 
 
+def _concept(body):
+    nr = _quote(body["messages"][1]["content"], "Grundlagen:")
+    return {"kurz": [{"text": "Das **Konzept**.", "belege": [{"stelle": nr, "zitat": "Demonorm TEST 901 Kapitel 5"}]}]}
+
+
+def _ask(env, q=QUESTION, who="mit", **more):
+    r = env["as"](who).post("/api/ai/answer", json={"q": q, **more})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 def test_follow_up_keeps_the_context_and_checks_rights_again(env):
-    _switch_on(env)
-
-    def reply(body):
-        nr = _quote(body["messages"][1]["content"], "Grundlagen:")
-        return {"kurz": [{"text": "Das Konzept.", "belege": [{"stelle": nr, "zitat": "Demonorm TEST 901 Kapitel 5"}]}]}
-
-    env["reply"] = reply
-    first = env["as"]("mit").post("/api/ai/answer", json={"q": QUESTION}).json()
-    talk = {"verlauf": [{"frage": QUESTION, "antwort": "Das Konzept."}],
-            "belege": [{"id": x["id"], "ref": x["ref"]} for x in first["sources"]]}
-    r = env["as"]("mit").post("/api/ai/answer", json={"q": "Fass das als Tabelle zusammen", **talk}).json()
-    assert r["found"] and r["sent_talk"] == 1 and "Grundlagen: Demonorm" in r["sent"][0]["text"]  # the cited page first
-    assert f"Frage: {QUESTION}\nAntwort: Das Konzept." in _prompt(env)
-    r = env["as"]("mit").post("/api/ai/answer", json={"q": "Und im alten Entwurf?", **talk}).json()
-    assert "alten Entwurf" in _prompt(env) and "Grundlagen: Demonorm" in _prompt(env)
-
-    # Naming a page does not open it: another person's sources, a member-only project, a paid standard.
     from dossra.core.db import session_scope
     from dossra.core.models import Document
 
+    _switch_on(env)
+    env["reply"] = _concept
+    chat = _ask(env)["chat_id"]
+    r = _ask(env, "Fass das als Tabelle zusammen", chat=chat)
+    assert r["found"] and r["sent_talk"] == 1 and "Grundlagen: Demonorm" in r["sent"][0]["text"]  # the cited page first
+    assert f"Frage: {QUESTION}\nAntwort: Das Konzept." in _prompt(env)
+    r = _ask(env, "Und im alten Entwurf?", chat=chat)
+    assert "alten Entwurf" in _prompt(env) and "Grundlagen: Demonorm" in _prompt(env)
+
+    # The file is closed to this person now: neither its text nor the answers made of it go along.
     with session_scope() as s:
-        talk["belege"] = [{"id": str(d.id), "ref": 1} for d in s.query(Document)]
+        for d in s.query(Document).filter(Document.rel_path == "Projekte/2503/Konzept.pdf"):
+            d.groups = ["leitung"]
     env["reply"] = {"kurz": []}
-    env["as"]("mit").post("/api/ai/answer", json={"q": "Und weiter?", **talk})
-    assert not any(x in _prompt(env) for x in ("Basis: Demonorm", "nur für Mitglieder", "GEHEIM"))
+    r = _ask(env, "Und der Abbrand?", chat=chat)
+    assert r["sent_talk"] == 0 and "Demonorm" not in _prompt(env) and "Das Konzept" not in _prompt(env)
+
+
+def test_answers_are_saved_as_places_and_read_again(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import ChatAnswer, Document, DocumentPage
+
+    _switch_on(env)
+    env["reply"] = _concept
+    first = _ask(env)
+    mit = env["as"]("mit")
+    assert [(c["id"], c["title"], c["questions"]) for c in mit.get("/api/chats").json()] == [(first["chat_id"], QUESTION, 1)]
+    with session_scope() as s:  # the page's text is not copied, only the quote
+        stored = json.dumps(s.query(ChatAnswer).one().answer, ensure_ascii=False)
+        assert "Demonorm TEST 901 Kapitel 5" in stored and "Tragwerk" not in stored
+
+    def open_chat():
+        return mit.get(f"/api/chats/{first['chat_id']}").json()["answers"][0]["answer"]
+
+    a = open_chat()
+    assert a["summary"] == first["summary"] and a["sent"] == [] and a["sources"][0]["changed"] is False
+    assert {k: a["sources"][0][k] for k in first["sources"][0]} == first["sources"][0]
+
+    def change(**values):
+        with session_scope() as s:
+            d = s.query(Document).filter(Document.rel_path == "Projekte/2503/Konzept.pdf").one()
+            for k, v in values.items():
+                setattr(d, k, v)
+
+    change(groups=["leitung"])
+    assert open_chat() is None
+    change(groups=["projekte"])  # the rights are back, and so is the answer
+    assert open_chat()["found"]
+    env["as"]("admin").post("/api/admin/exclusions", json={"kind": "ordner", "pattern": "Projekte/2503"})
+    env["as"]("mit")
+    assert open_chat() is None
+    rule = env["as"]("admin").get("/api/admin/exclusions").json()
+    rule = (rule["rules"] if isinstance(rule, dict) else rule)[0]
+    env["as"]("admin").delete(f"/api/admin/exclusions/{rule['id']}")
+    env["as"]("mit")
+    with session_scope() as s:
+        d = s.query(Document).filter(Document.rel_path == "Projekte/2503/Konzept.pdf").one()
+        s.get(DocumentPage, (d.id, 1)).text = "Neuer Stand."
+    a = open_chat()
+    assert a["sources"][0]["changed"] is True and a["sources"][0]["marks"] == []
+
+
+def test_a_moved_file_is_found_by_its_content_and_member_projects_stay_hidden(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document, DocumentPage
+
+    _switch_on(env)
+    env["reply"] = _concept
+    with session_scope() as s:
+        s.query(Document).filter(Document.rel_path == "Projekte/2503/Konzept.pdf").one().sha256 = "k" * 64
+    chat = _ask(env)["chat_id"]
+
+    def move(old, new):
+        with session_scope() as s:
+            d = s.query(Document).filter(Document.rel_path == old).one()
+            text = s.get(DocumentPage, (d.id, 1)).text
+            moved = Document(source_id=d.source_id, ref=new, rel_path=new, name="Konzept.pdf", ext="pdf", size=9, mtime=WHEN,
+                             groups=d.groups, status="indexed", page_count=1, sha256=d.sha256)
+            s.delete(d)
+            s.add(moved)
+            s.flush()
+            s.add(DocumentPage(document_id=moved.id, page_no=1, label="S. 1", text=text))
+
+    move("Projekte/2503/Konzept.pdf", "Projekte/2503/Neu/Konzept.pdf")
+    a = env["as"]("mit").get(f"/api/chats/{chat}").json()["answers"][0]["answer"]
+    assert a["sources"][0]["path"] == "Projekte/2503/Neu/Konzept.pdf" and a["sources"][0]["project"] == "2503 MFH Obstgarten"
+    move("Projekte/2503/Neu/Konzept.pdf", "Projekte/2700/Neu.pdf")  # a project only for its members
+    assert env["as"]("mit").get(f"/api/chats/{chat}").json()["answers"][0]["answer"] is None
+
+
+def test_chats_are_private_and_can_be_changed_and_deleted(env):
+    _switch_on(env)
+    env["reply"] = _concept
+    first = _ask(env)
+    url = f"/api/chats/{first['chat_id']}"
+    for who in ("chef", "admin"):
+        other = env["as"](who)
+        assert other.get("/api/chats").json() == [] and other.get(url).status_code == 404
+        assert other.patch(url, json={"title": "X"}).status_code == 404 and other.delete(url).status_code == 404
+        assert other.delete(f"/api/chats/answers/{first['answer_id']}").status_code == 404
+        assert other.post("/api/ai/answer", json={"q": QUESTION, "chat": first["chat_id"]}).status_code == 404
+    mit = env["as"]("mit")
+    projects = {x["number"]: x["id"] for x in mit.get("/api/projects").json()}
+    assert mit.patch(url, json={"title": "Abbrand", "projekt": projects["2503"]}).json()["project"]["number"] == "2503"
+    assert mit.patch(url, json={"title": "Holz"}).json()["project"]["number"] == "2503"  # only what was sent changes
+    assert len(mit.get("/api/chats", params={"projekt": projects["2503"]}).json()) == 1
+    hidden = next(x["id"] for x in env["as"]("admin").get("/api/projects").json() if x["number"] == "2700")
+    assert env["as"]("mit").patch(url, json={"projekt": hidden}).status_code == 404
+    second = _ask(env, "Und das Konzept?", chat=first["chat_id"])
+    assert mit.delete(f"/api/chats/answers/{first['answer_id']}").status_code == 204
+    assert [x["id"] for x in mit.get(url).json()["answers"]] == [second["answer_id"]]
+    assert mit.delete(url).status_code == 204 and mit.get("/api/chats").json() == []
+
+
+def test_what_is_saved(env):
+    """Halves typed on the search page become one chat; nothing found is kept only inside a chat; an answer asked again
+    takes the place of the old one."""
+    _switch_on(env)
+    env["reply"] = _concept
+    _ask(env, "Welcher Abbrand")
+    _ask(env, "Welcher Abbrand gilt nach TEST 901")
+    first = _ask(env)
+    mit = env["as"]("mit")
+    assert [c["title"] for c in mit.get("/api/chats").json()] == [QUESTION]
+    env["reply"] = {"kurz": []}
+    assert _ask(env, "Wer hat das Konzept gemacht?")["chat_id"] is None
+    chat = first["chat_id"]
+    nothing = _ask(env, "Wer hat das Konzept gemacht?", chat=chat)
+    assert nothing["answer_id"]
+    env["reply"] = _concept
+    again = _ask(env, "Wer hat das Konzept gemacht?", chat=chat, statt=nothing["answer_id"])
+    assert again["answer_id"] == nothing["answer_id"]
+    assert [x["answer"]["found"] for x in mit.get(f"/api/chats/{chat}").json()["answers"]] == [True, True]
+    new = mit.post("/api/chats", json={"title": "Abbrand?"}).json()
+    assert new["questions"] == 0 and _ask(env, "Abbrand?", chat=new["id"])["chat_id"] == new["id"]
 
 
 def test_service_errors_are_german(env):

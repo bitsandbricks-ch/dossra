@@ -76,7 +76,7 @@ describe('privat Start page', () => {
 describe('privat navigation', () => {
   it('has the home sections and moves the search to /suche', () => {
     const privat = sectionsFor(DEFAULT_FEATURES, 'privat');
-    expect(privat.filter((s) => !s.hidden).map((s) => s.label)).toEqual(['Start', 'Suche', 'Dateien', 'Fotos', 'Steuern', 'Fristen', 'Grundlagen', 'System']);
+    expect(privat.filter((s) => !s.hidden).map((s) => s.label)).toEqual(['Start', 'Suche', 'Chat', 'Dateien', 'Fotos', 'Steuern', 'Fristen', 'Grundlagen', 'System']);
     expect(sectionsFor(DEFAULT_FEATURES, 'buero')[0].label).toBe('Suche');
     expect(sectionFor('/steuern', privat).title).toBe('Steuern');
     expect(sectionFor('/', privat).title).toBe('Start');

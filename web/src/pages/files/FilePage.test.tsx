@@ -1,3 +1,4 @@
+import { mediaKind } from '../search/DocumentViewer';
 import { MantineProvider } from '@mantine/core';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -213,7 +214,7 @@ test('files without a preview show the text Dossra read, page by page', async ()
   expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
 });
 
-test('IFC models open in 3D; a clicked element shows its properties, and the text view is one click away', async () => {
+test('IFC models open in 3D, with no search in the file; a clicked element shows its properties', async () => {
   const user = userEvent.setup();
   mockFetch({
     '/api/files/m1': { ...DETAILS, id: 'm1', name: 'Bank_ARCH.ifc', ext: 'ifc', ocr: false, preview: { kind: 'model', source: 'original', ready: true } },
@@ -227,8 +228,8 @@ test('IFC models open in 3D; a clicked element shows its properties, and the tex
   expect(model).toHaveAttribute('data-terms', 'holz');
   expect(screen.getByText('IFC-Modell')).toBeInTheDocument();
 
-  await user.click(screen.getByText('treffer'));
-  expect(await screen.findByText(/1 \/ 2 Elemente/)).toBeInTheDocument();
+  expect(screen.queryByLabelText('Wort in der Datei')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Text' })).not.toBeInTheDocument();
 
   await user.click(screen.getByText('wand'));
   expect(await screen.findByText('Aussenwand 1')).toBeInTheDocument();
@@ -236,10 +237,6 @@ test('IFC models open in 3D; a clicked element shows its properties, and the tex
 
   await user.click(screen.getByText('Alles zeigen'));
   expect(calls).toContain('3d-fit');
-
-  await user.click(screen.getByRole('button', { name: 'Text' }));
-  expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
-  expect(screen.queryByTestId('model')).not.toBeInTheDocument();
 });
 
 test('DXF plans show as a drawing that can be zoomed', async () => {
@@ -368,4 +365,11 @@ test('markTerms and fileHref', () => {
   expect(markTerms('a.b', ['.b'])).toEqual([{ text: 'a', hit: false }, { text: '.b', hit: true }]);
   expect(fileHref('f1', 'holz bau', 3)).toBe('/dateien/f1?q=holz+bau&seite=3');
   expect(fileHref('f1')).toBe('/dateien/f1');
+});
+
+test('the search side panel shows images, videos and IFC models themselves, not their text', () => {
+  expect(mediaKind('JPG')).toBe('image');
+  expect(mediaKind('mov')).toBe('video');
+  expect(mediaKind('IFC')).toBe('model');
+  expect(mediaKind('pdf')).toBeNull();
 });

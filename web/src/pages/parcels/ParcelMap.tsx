@@ -54,12 +54,17 @@ export function parcelTooltip(x: MapParcel): string {
   ].filter(Boolean).join(' · ');
 }
 
-export default function ParcelMap({ items, centre, selected, onSelect, basemap, onBasemap }: {
+export default function ParcelMap({ items, centre, selected, onSelect, onAdded, fitKey, basemap, onBasemap }: {
   items: ParcelRow[];
   /** Where the map opens when it is not the items themselves: the parcels of a place, most of them not stored. */
   centre?: { lat: number | null; lon: number | null }[];
   selected: string | null;
   onSelect: (id: string) => void;
+  /** A parcel clicked on the map was stored: the page searches again so the list shows it. */
+  onAdded?: (id: string) => void;
+  /** The search the items belong to: the map zooms to the items once per search, not when the same search is
+   * loaded again after a parcel was added. */
+  fitKey?: string;
   basemap: Basemap;
   onBasemap: (b: Basemap) => void;
 }) {
@@ -73,6 +78,8 @@ export default function ParcelMap({ items, centre, selected, onSelect, basemap, 
   const [error, setError] = useState('');
   const select = useRef(onSelect);
   select.current = onSelect;
+  const addedRef = useRef(onAdded);
+  addedRef.current = onAdded;
 
   useEffect(() => {
     if (!box.current || map.current) return;
@@ -159,7 +166,8 @@ export default function ParcelMap({ items, centre, selected, onSelect, basemap, 
           const added = await addClickedParcel(x.egrid, e.latlng.lat, e.latlng.lng);
           setInView((all) => all.map((y) => (y.egrid === x.egrid ? { ...y, id: added.id, zone: added.zone } : y)));
           setNote(null);
-          select.current(added.id);
+          if (addedRef.current) addedRef.current(added.id);
+          else select.current(added.id);
         } catch (err) {
           setError((err as Error).message);
           setNote('error');
@@ -175,11 +183,15 @@ export default function ParcelMap({ items, centre, selected, onSelect, basemap, 
     map.current?.setView(at?.lat && at.lon ? [at.lat, at.lon] : map.current.getCenter(), PARCEL_ZOOM);
   }
 
-  // Zoom to the parcels when the list changes, not when one is selected.
+  // Zoom to the parcels when a new search brings its list, not when one is selected or added.
+  const fitted = useRef<string | undefined>(undefined);
   useEffect(() => {
     const points = (centre ?? items).filter((x) => x.lat !== null && x.lon !== null).map((x) => [x.lat!, x.lon!] as L.LatLngTuple);
-    if (map.current && points.length) map.current.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 17 });
-  }, [items]); // eslint-disable-line react-hooks/exhaustive-deps -- `centre` changes together with `items`
+    if (!map.current || !points.length) return;
+    if (fitKey !== undefined && fitted.current === fitKey) return;
+    fitted.current = fitKey;
+    map.current.fitBounds(L.latLngBounds(points), { padding: [30, 30], maxZoom: 17 });
+  }, [items]); // eslint-disable-line react-hooks/exhaustive-deps -- `centre` and `fitKey` change together with `items`
 
   return (
     <div className="parcel-map-wrap">

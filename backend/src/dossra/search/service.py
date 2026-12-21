@@ -63,6 +63,9 @@ class SearchResult:
     # Files that match but were hidden by search exclusion rules (System › Ausschlüsse), and the rules that hid them.
     hidden: int = 0
     hidden_by: list[str] = field(default_factory=list)
+    # For the filter menus: per field (ext, source, project) every value found and its number of files, each field
+    # counted without its own filter so another value can be added. None instead of a number: too many hits to count.
+    choices: dict[str, dict[str, int | None]] = field(default_factory=dict)
 
 
 @dataclass
@@ -250,12 +253,14 @@ class Searcher:
                hidden_projects: list[str] | None = None, ext: list[str] | None = None,
                sources: list[str] | None = None, year: str | None = None, offset: int = 0,
                limit: int = 20, with_norms: bool = True, newest_first: bool = False,
-               exclude: list[dict] | None = None, folder: str | None = None, subfolders: bool = True) -> SearchResult:
+               exclude: list[dict] | None = None, folder: str | None = None, subfolders: bool = True,
+               with_choices: bool = False) -> SearchResult:
         """`sources` (source ids) and `year` ("2023" or "2020-2023", file date) narrow the file hits like `ext`;
         they do not apply to norms. `exclude` are the search exclusion rules (modules/exclusions.py): those that
         apply to this search's words are left out of the file hits, and counted in `hidden`. `folder` (a path below
         the source root, used with one source) keeps only files in that folder, and in its subfolders unless
-        `subfolders` is False; with a folder there are no norms."""
+        `subfolders` is False; with a folder there are no norms. `with_choices` also
+        fills SearchResult.choices for the filter menus."""
         t0 = time.monotonic()
         node = parse(q)
         if node is None:
@@ -280,7 +285,7 @@ class Searcher:
 
         is_file = (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "file"))
         rules = exclusions.applying(self.index, exclude or [], [t.text for t in terms])
-        hidden, hidden_by = 0, []
+        hidden, hidden_by, left_out = 0, [], []
         if rules:
             # Count what the rules hide (files that match everything else), then leave it out.
             base = filters + [is_file] + ([ext_filter] if ext_filter else [])
@@ -292,7 +297,8 @@ class Searcher:
                     hidden_by.append(exclusions.label(r))
                     seen |= ids
             hidden = len(seen)
-            filters += [(tantivy.Occur.MustNot, exclusions.query(self.index, r)) for r in rules]
+            left_out = [(tantivy.Occur.MustNot, exclusions.query(self.index, r)) for r in rules]
+            filters += left_out
         file_q = tantivy.Query.boolean_query(filters + [is_file] + ([ext_filter] if ext_filter else []))
         star_only = not q.strip().strip("*").strip()
         if star_only or newest_first:  # "*" alone has nothing to rank by: newest first
@@ -330,6 +336,12 @@ class Searcher:
         if ext_filter:
             # The tabs show what each kind would bring, so count without the type filter.
             ext_counts, project_counts = self._counts_of_all(searcher, tantivy.Query.boolean_query(filters + [is_file]))
+        choices = {}
+        if with_choices:
+            base = self._filters(text_query, groups, None, hidden_projects, None, year, folder, subfolders)
+            choices = self._choices(searcher, base + [is_file] + left_out,
+                                    {"ext": [e.lower() for e in ext or []], "source": [x.lower() for x in sources or []],
+                                     "project": project_numbers or []})
         # Best relevance first (text, then name, then path; more places count); the search engine's own score breaks ties.
         if not newest_first:
             order.sort(key=lambda i: (-grouped[i].score, -grouped[i].bm25))
@@ -364,7 +376,31 @@ class Searcher:
             norms = norms[:MAX_NORMS]
         return SearchResult(q, len(order), res.count or 0, [grouped[i] for i in page_ids], norms,
                             int((time.monotonic() - t0) * 1000), ext_counts=ext_counts,
-                            project_counts=project_counts, hidden=hidden, hidden_by=hidden_by)
+                            project_counts=project_counts, hidden=hidden, hidden_by=hidden_by, choices=choices)
+
+    def _choices(self, searcher, base: list, chosen: dict[str, list[str]]) -> dict[str, dict[str, int | None]]:
+        """SearchResult.choices. `base` is the search without the filters in `chosen` (index field -> its values)."""
+        res = searcher.search(tantivy.Query.boolean_query(base), MAX_PAGE_HITS, count=True)
+        out: dict[str, dict[str, int | None]] = {}
+        if (res.count or 0) <= MAX_PAGE_HITS:
+            files = {}
+            for _score, addr in res.hits:
+                d = searcher.doc(addr).to_dict()
+                files.setdefault(d["doc_id"][0], {f: d.get(f, []) for f in chosen})
+            for f in chosen:
+                others = {o: set(v) for o, v in chosen.items() if o != f and v}
+                out[f] = dict(Counter(v for x in files.values() if all(w.intersection(x[o]) for o, w in others.items())
+                                      for v in x[f]))
+            return out
+        # More pages than a search reads: ask the index which values occur. It counts pages, not files: no number.
+        for f in chosen:
+            rest = base + [self._any_of(o, v) for o, v in chosen.items() if o != f and v]
+            terms = searcher.terms_with_prefix(f, "", filter_query=tantivy.Query.boolean_query(rest))
+            out[f] = {value: None for value, pages in terms if pages}
+        return out
+
+    def _any_of(self, field_name: str, values: list[str]) -> tuple[tantivy.Occur, tantivy.Query]:
+        return tantivy.Occur.Must, tantivy.Query.term_set_query(self.index.schema, field_name, values)
 
     def _doc_ids(self, searcher, query) -> set[str]:
         return {_first(searcher.doc(addr), "doc_id", "") for _s, addr in searcher.search(query, MAX_PAGE_HITS).hits}

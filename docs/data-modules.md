@@ -7,8 +7,8 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 
 | Module | Parts (default on unless noted) |
 | --- | --- |
-| **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR); per project: Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO), Naturgefahren und Baugrund (Gefahrenkarten, Baugrundklassen), Belastete Standorte (Kantone, öV, Militär, Flugplätze), Zonen und Überlagerungen (Nutzungsplanung), Bahnlärm; Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
-| **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, eigene Auszüge vom Kanton (upload per parcel, [grundstuecke.md](grundstuecke.md)), Amtsblatt, Förderung (off); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand, Planungszonen), Denkmal und Archäologie |
+| **Schweiz** (base module) | Baugesuche und Bewilligungen (Amtsblattportal, jetzt SZ), Ausschreibungen (simap.ch), Gebäuderegister (GWR); per project: Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO), Naturgefahren und Baugrund (Gefahrenkarten, Baugrundklassen), Belastete Standorte (Kantone, öV, Militär, Flugplätze), Zonen und Überlagerungen (Nutzungsplanung), Bahnlärm; Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
+| **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, eigene Auszüge vom Kanton (upload per parcel, [grundstuecke.md](grundstuecke.md)), Amtsblatt (Planauflagen, later), Förderung (off); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand, Planungszonen), Denkmal und Archäologie |
 | **Kanton Uri** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed, PDF only); per project: Umwelt (Gewässerschutz, Waldabstand, Planungszonen), Denkmal und Archäologie |
 | **Kanton Luzern** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Planungszonen), Denkmal und Archäologie |
 
@@ -19,7 +19,7 @@ Other cantons are listed as "folgt" until someone builds their module.
 - A part is used only when **it and its module** are on. Switching a module off keeps the parts' own switches.
 - **Off = not queried, nothing stored.** Switching a part off deletes its stored entries (`data_item`).
 - Parts marked **eigene Suche** get a value in the search filter "Art" and their own result group in search.
-  - `feed` parts (now: simap.ch tenders) are fetched by the job `daten.fetch` and stored; search reads only the
+  - `feed` parts (now: simap.ch tenders, building applications from the Amtsblattportal) are fetched by the job `daten.fetch` and stored; search reads only the
     stored entries, so a search sends nothing out of the office.
   - `site` parts (now: Ortsbilder und Inventare, Naturgefahren und Baugrund, Belastete Standorte, Zonen und Überlagerungen, Bahnlärm) look up what lies at each **project's address** and store one entry
     per hit, see [Site parts](#site-parts-what-lies-at-the-project-address) below.
@@ -44,6 +44,11 @@ Other cantons are listed as "folgt" until someone builds their module.
 
 simap.ch is asked for publications of the last 60 days whose order address is in a canton that is switched on
 (`orderAddressCantons`), at most 15 pages of 20. Nothing else is sent.
+
+The Amtsblattportal is asked daily for building applications (Schwyz: tenant `kabsz`, sub-rubric `BA-SZ05`)
+of the last 60 days. Only the list is read (title, office, date, number), never the publication text with the names
+of applicants and owners. Expired publications drop out with the next run. To add a canton, add its tenant and
+sub-rubric to `AMTSBLATT_CANTONS` in `geodata/fetchers.py`.
 
 ## Site parts: what lies at the project address
 
@@ -91,7 +96,7 @@ Every part shows its access type and, when clicked, what the terms say and a lin
 | Nur Kartendienst | Kanton Schwyz WMS/WFS, AV map service | free of charge, cite the source ("Amtliche Vermessung Schweiz"); owners only through the canton's own lookup |
 | Fair use | geo.admin.ch services, simap.ch | free, no registration; no bulk scraping. simap: show unchanged, apart from own texts, with "keine amtliche Publikation" |
 | Fair use | geodienste.ch (cantonal hazard maps, contaminated sites, zoning plans) | see the table below: free per canton, cite the canton; max 10 WMS/WFS requests a minute |
-| Anfrage nötig | Amtsblatt SZ (amtsblatt.sz.ch) | no interface and no rules for automated access: ask the Staatskanzlei first |
+| Anfrage nötig | (none at the moment) | Amtsblatt SZ was listed here until 21.12.2026; it runs on the Amtsblattportal, whose API and AGB allow automated use |
 
 ### Building data sources (checked 21.12.2026)
 

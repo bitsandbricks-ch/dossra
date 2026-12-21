@@ -227,7 +227,7 @@ describe('search page', () => {
     await screen.findByText('Brandschutzkonzept Kindergarten');
     await screen.findByRole('button', { name: 'Geändert' }); // filter choices loaded: nothing changes under the click
     const search = calls.find((c) => c.url.pathname === '/api/search')!;
-    expect(search.url.searchParams.getAll('typ')).toEqual(['pdf', 'doc', 'docx', 'rtf', 'odt']);
+    expect(search.url.searchParams.getAll('typ')).toEqual(['pdf', 'doc', 'docx', 'docm', 'rtf', 'odt']);
     await userEvent.click(screen.getByRole('button', { name: 'Dateityp: PDF, Word' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: /Word/ }));
     expect(screen.getByTestId('where')).toHaveTextContent('typ=pdf');
@@ -260,6 +260,29 @@ describe('search page', () => {
     const last = calls.filter((c) => c.url.pathname === '/api/search').at(-1)!;
     expect(last.url.searchParams.getAll(key)).toEqual([value]);
     expect(await screen.findByRole('button', { name: applied })).toBeInTheDocument();
+  });
+
+  it('offers only the projects that were found, and takes several', async () => {
+    const more = { ...OPTIONS, projects: [...OPTIONS.projects, { id: 'p2', number: '1901', name: 'Schulhaus', status: 'archiviert' },
+      { id: 'p3', number: '2001', name: 'Ohne Treffer', status: 'aktiv' }] };
+    const choices = { ext: { pdf: 3 }, sources: [{ id: 's1', name: 'Projekte', hits: 3 }],
+      projects: [{ ...OPTIONS.projects[0], hits: 2 }, { ...more.projects[1], hits: 1 }] };
+    const calls = mockFetch({ '/api/search': result({ choices }), '/api/search/options': more });
+    page('/?q=holz&projekt=p1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Projekt: 2417 Doppelkindergarten Brunnen' }));
+    const items = (await screen.findAllByRole('menuitem')).slice(1); // the first is "Alle Projekte"
+    expect(items.map((x) => x.textContent)).toEqual(['2417 Doppelkindergarten Brunnen2✓', '1901 Schulhaus · archiviert1']);
+    await userEvent.click(items[1]);
+    expect(await screen.findByRole('button', { name: 'Projekt: 2417, 1901' })).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.pathname === '/api/search').at(-1)!.url.searchParams.getAll('projekt')).toEqual(['p1', 'p2']);
+  });
+
+  it('offers only the file types that were found, and keeps a chosen one without files', async () => {
+    mockFetch({ '/api/search': result({ choices: { ext: { pdf: 3, dwg: null }, sources: [], projects: [] } }), '/api/search/options': OPTIONS });
+    page('/?q=holz&typ=word');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    await userEvent.click(screen.getByRole('button', { name: 'Dateityp: Word' }));
+    expect((await screen.findAllByRole('menuitem')).slice(1).map((x) => x.textContent)).toEqual(['PDF3', 'DWG, DXF', 'Word0✓']);
   });
 
   it('clears every filter with "Filter zurücksetzen"', async () => {

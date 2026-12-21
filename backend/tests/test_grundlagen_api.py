@@ -56,7 +56,8 @@ def test_list_has_packs_text_mode_and_counts(env):
     ids = _setup(env)
     data = env["as"]("mit").get("/api/grundlagen").json()
     assert data["total"] == 4
-    assert data["packs"] == {"bau_ch": 1, "recht_ch": 1, "technik": 1, "eu_recht": 0, "eigene": 0, "vertraege": 1}
+    assert data["packs"] == {"bau_ch": 1, "recht_ch": 1, "technik": 1, "eu_recht": 0, "audit": 0, "it": 0, "eigene": 0,
+                             "vertraege": 1}
     rows = {r["code"]: r for r in data["rows"]}
     assert [r["code"] for r in data["rows"]] == ["SIA 265", "SR 235.1", "ISO 19650-2", "V-2311-04"]  # by pack
     assert rows["SIA 265"]["text"] == "register" and rows["SR 235.1"]["text"] == "volltext"

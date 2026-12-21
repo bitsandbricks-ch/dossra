@@ -57,7 +57,6 @@ export function FilePage() {
   const [scale, setScale] = useState(100);
   const [copied, setCopied] = useState(false);
   const [element, setElement] = useState<IfcElementInfo | null>(null);
-  const [showText, setShowText] = useState(false); // IFC: the text Dossra read instead of the 3D view
   const [zoom, setZoom] = useState(1); // DXF drawing and images (1 = fit for images)
   const viewer = useRef<PdfViewerHandle>(null);
   const model = useRef<IfcViewerHandle>(null);
@@ -100,7 +99,7 @@ export function FilePage() {
   }, [id, word]);
 
   const kind = file?.preview.kind;
-  const is3d = kind === 'model' && !showText;
+  const is3d = kind === 'model';
   const usePdfFind = (kind === 'pdf' || is3d) && viewMatches.total > 0;
   const finder = is3d ? model.current : viewer.current;
   const hits = result?.pages ?? [];
@@ -165,8 +164,8 @@ export function FilePage() {
   if (!file) return <div className="notice">Datei wird geladen …</div>;
 
   const action = openAction(detectOs(), file.open_url, file.path);
-  // Images and videos are looked at, not searched: no search card, the player gets the room.
-  const isMedia = kind === 'image' || kind === 'video';
+  // Images, videos and IFC models are looked at, not searched (Mike): no search card, the viewer gets the room.
+  const isMedia = kind === 'image' || kind === 'video' || kind === 'model';
   const counter = usePdfFind
     ? `${viewMatches.current} / ${viewMatches.total} ${is3d ? (viewMatches.total === 1 ? 'Element' : 'Elemente') : 'Stellen'}`
     : result ? `${hits.length ? hitIndex + 1 : 0} / ${hits.length} ${hits.length === 1 ? 'Seite' : 'Seiten'}` : '';
@@ -277,13 +276,7 @@ export function FilePage() {
               </>
             )}
             {kind === 'model' && (
-              <>
-                <span className="seg" role="group" aria-label="Ansicht">
-                  <button type="button" className={!showText ? 'on' : undefined} onClick={() => setShowText(false)}>3D</button>
-                  <button type="button" className={showText ? 'on' : undefined} onClick={() => setShowText(true)}>Text</button>
-                </span>
-                {!showText && <button type="button" className="bar-link" onClick={() => model.current?.fit()}>Alles zeigen</button>}
-              </>
+              <button type="button" className="bar-link" onClick={() => model.current?.fit()}>Alles zeigen</button>
             )}
             {kind === 'image' && (
               <>
@@ -303,7 +296,7 @@ export function FilePage() {
               </span>
             )}
             <span className="grow" />
-            <span className="kind">{viewLabel(file, showText)}</span>
+            <span className="kind">{viewLabel(file)}</span>
           </div>
           {kind === 'pdf' && (
             <PdfViewer ref={viewer} url={previewUrl(file.id)} initialPage={startPage} initialTerms={terms}
@@ -331,7 +324,7 @@ export function FilePage() {
               <img src={previewUrl(file.id)} alt={`Plan: ${file.title || file.name}`} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} />
             </div>
           )}
-          {(kind === 'text' || (kind === 'model' && showText)) && (
+          {kind === 'text' && (
             <TextPages id={file.id} name={file.name} terms={terms} current={page.no}
               onCount={(of) => setPage((p) => ({ ...p, of }))} />
           )}
@@ -415,9 +408,9 @@ export function notSearchable(f: FileDetails): { title: string; text: string } {
   return { title: 'Kein Text gefunden.', text: 'Die Datei hat keinen lesbaren Text.' };
 }
 
-function viewLabel(f: FileDetails, showText: boolean): string {
+function viewLabel(f: FileDetails): string {
   if (f.preview.kind === 'pdf') return f.preview.source === 'converted' ? `PDF-Vorschau aus ${f.ext.toUpperCase()}` : 'Original-PDF';
-  if (f.preview.kind === 'model') return showText ? 'Gelesene Angaben' : 'IFC-Modell';
+  if (f.preview.kind === 'model') return 'IFC-Modell';
   if (f.preview.kind === 'drawing') return 'DXF-Plan';
   if (f.preview.kind === 'image') return 'Bild';
   if (f.preview.kind === 'video') return 'Video';

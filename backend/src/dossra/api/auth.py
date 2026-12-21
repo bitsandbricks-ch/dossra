@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..core import audit, auth
 from ..core.config import get_settings
-from ..modules import features
+from ..modules import ai_settings, features
 from .deps import DB, principal
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -24,6 +24,7 @@ def _me(s: Session, p: auth.Principal) -> dict:
     f = features.get(s)
     return {"id": str(p.id), "email": p.email, "name": p.name, "role": p.role, "nas_groups": list(p.nas_groups),
             "office": get_settings().office_name, "mode": get_settings().mode,
+            "ai": ai_settings.available(s),
             "features": {"preset": f["preset"], "content": f["content"], "areas": f["areas"], "labels": f["labels"],
                          "setup_done": f["setup_done"]}}
 

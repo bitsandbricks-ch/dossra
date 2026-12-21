@@ -17,6 +17,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import AdminRoutes from './pages/admin/routes';
 import AlertsRoutes from './pages/alerts/routes';
 import { GrundlagenPage } from './pages/norms/GrundlagenPage';
+import { ChatPage } from './pages/chat/ChatPage';
 import NormsRoutes from './pages/norms/routes';
 import ParcelsRoutes from './pages/parcels/routes';
 import ProjectsRoutes from './pages/projects/routes';
@@ -69,6 +70,7 @@ function AppRoutes() {
           </>
         )}
         <Route path="/einrichtung" element={isAdmin(user) ? <SetupPage /> : <NotFoundPage />} />
+        <Route path="/chat/:id?" element={<ChatPage />} />
         <Route path="/gespeichert/*" element={<SavedRoutes />} />
         <Route path="/dateien/*" element={<Suspense fallback={<Loader color="dark" size="sm" aria-label="Lädt" />}><FilesRoutes /></Suspense>} />
         <Route path="/admin/*" element={isAdmin(user) ? <AdminRoutes /> : <NotFoundPage />} />

@@ -34,7 +34,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const features = useFeatures();
   const all = sectionsFor(features, me.mode);
   const section = sectionFor(pathname, all);
-  const sections = all.filter((s) => !s.hidden && (!s.adminOnly || isAdmin(me)));
+  const sections = all.filter((s) => !s.hidden && (!s.adminOnly || isAdmin(me)) && (!s.ai || me.ai === true));
   const railLink = (s: Section) => (
     <NavLink key={s.href} to={s.href} end={s.href === '/'}
       className={({ isActive }) => 'rail-item' + (isActive || (s.href !== '/' && section === s) ? ' active' : '')}>
