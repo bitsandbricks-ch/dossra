@@ -32,7 +32,7 @@ from ..core.config import get_settings
 from ..core.db import session_scope
 from ..core.jobs import JobContext, PermanentJobError
 from ..core.models import Project, ProjectSite
-from ..geo import geoadmin, oereb
+from ..geo import geoadmin, gwr, oereb
 from ..geo.geoadmin import GeoError
 from ..search.index import fold
 from . import project_types
@@ -66,15 +66,6 @@ MAP_WIDTH_M, MAP_HEIGHT_M = 300.0, 150.0  # metres shown around the parcel
 MAP_PX = (1040, 520)
 
 SOLAR_CLASS = {1: "gering", 2: "mittel", 3: "gut", 4: "sehr gut", 5: "hervorragend"}
-# GWR codes (Merkmalskatalog GWR, BFS): energy source of heating 1 and building category.
-GWR_ENERGY = {
-    7500: "keine", 7501: "Luft (Wärmepumpe)", 7510: "Erdwärme", 7511: "Erdwärmesonde", 7512: "Erdregister",
-    7513: "Wasser", 7520: "Gas", 7530: "Öl", 7540: "Holz", 7541: "Stückholz", 7542: "Holzpellets",
-    7543: "Holzschnitzel", 7550: "Abwärme", 7560: "Elektrizität", 7570: "Sonne (thermisch)", 7580: "Fernwärme",
-    7581: "Fernwärme (Hochtemperatur)", 7582: "Fernwärme (Niedertemperatur)", 7598: "unbestimmt", 7599: "andere",
-}
-GWR_CATEGORY = {1010: "Provisorische Unterkunft", 1020: "Wohngebäude", 1030: "Wohngebäude mit Nebennutzung",
-                1040: "Gebäude mit teilweiser Wohnnutzung", 1060: "Gebäude ohne Wohnnutzung", 1080: "Sonderbau"}
 
 PART = "grundstueck"  # the project part this module serves (modules/project_types.py)
 REFRESH_DAYS = 180  # older data is fetched again when the tab is opened
@@ -169,7 +160,7 @@ def _buildings(c: httpx.Client, egrid: str | None, e: float, n: float) -> list[d
         out[egid] = {
             "egid": egid, "address": a.get("strname_deinr") or "", "year": _int(a.get("gbauj")),
             "flats": _int(a.get("ganzwhg")), "floors": _int(a.get("gastw")), "area": _int(a.get("garea")),
-            "category": GWR_CATEGORY.get(_int(a.get("gkat")) or 0), "heating": GWR_ENERGY.get(energy or 0),
+            "category": gwr.CATEGORY.get(_int(a.get("gkat")) or 0), "heating": gwr.ENERGY.get(energy or 0),
             "e": _num(a.get("gkode")), "n": _num(a.get("gkodn")),
         }
     return list(out.values())[:10]

@@ -251,5 +251,40 @@ def test_online_off(env, monkeypatch):
     assert r["total"] == 0 and r["online"] == {"found": False, "note": "Online-Abfragen sind ausgeschaltet."}
 
 
+def test_map_section_and_click(env, monkeypatch):
+    from dossra.modules import parcels_online as online
+
+    def item(egrid):
+        return {"egrid": egrid, "number": "1", "canton": "ZG", "label": "X 1", "outline": []}
+
+    monkeypatch.setattr(online, "parcels_in", lambda box, client=None: {
+        "items": [item("CH900000000001"), item("CH900000000004"), item("CH900000000077")], "truncated": False})
+    c = env["as"]("other")
+    items = c.get("/api/grundstuecke/karte", params={"bbox": "8.60,47.13,8.61,47.14"}).json()["items"]
+    assert items[0]["id"] and items[0]["zone"] == "W3" and items[0]["project"]["number"] == "2205"
+    assert items[1]["id"] and items[1]["project"] is None  # a member-only project stays hidden
+    assert items[2]["id"] is None
+    assert c.get("/api/grundstuecke/karte", params={"bbox": "8.0,47.0,8.9,47.5"}).status_code == 422  # too big
+    assert c.get("/api/grundstuecke/karte", params={"bbox": "x"}).status_code == 422
+
+    found = _parcel("CH900000000077", "Oberägeri", "ZG", "77", None, "W2", 500, [1980])
+    found["buildings"][0] |= {"category": "1020", "heating": "7540"}
+    monkeypatch.setattr(online, "lookup", lambda query, client=None, enabled=None: found)
+    click = {"egrid": "CH900000000077", "lat": 47.13, "lon": 8.6}
+    d = c.post("/api/grundstuecke/holen", json=click).json()
+    assert d["label"] == "Oberägeri 77"
+    assert (d["buildings"][0]["category"], d["buildings"][0]["heating"]) == ("Wohngebäude", "Holz")
+    assert c.get(f"/api/grundstuecke/{d['id']}").status_code == 200
+    # The click hit the neighbour: nothing is stored under the wrong number.
+    assert c.post("/api/grundstuecke/holen", json=click | {"egrid": "CH900000000078"}).status_code == 404
+
+    # A canton that is off: no parcels from it in view.
+    from dossra.core.db import session_scope
+    from dossra.geodata.service import set_enabled
+    with session_scope() as s:
+        set_enabled(s, "zg", False, None)
+    assert c.get("/api/grundstuecke/karte", params={"bbox": "8.60,47.13,8.61,47.14"}).json()["items"] == []
+
+
 def _labels_json(r: dict) -> list[str]:
     return [x["label"] for x in r["items"]]

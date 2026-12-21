@@ -1,6 +1,7 @@
 # File details page and viewer
 
-`/dateien/<id>?q=<words>&seite=<page>` shows one file: the in-app viewer in the middle, search inside the file on the
+`/dateien/<id>?q=<words>&wort=<words>&seite=<page>` (`q` = the office search you came from, `wort` = the search in this
+file, which starts with `q` and never changes it) shows one file: the in-app viewer in the middle, search inside the file on the
 left, and the file's details on the right. The search page links here with the search words and the page of the best
 hit (`fileHref()` in `web/src/pages/files/api.ts`), so the file opens at the hit with the words marked.
 Design: board "Dateiansicht mit Viewer" on the Dossra mock canvas.
