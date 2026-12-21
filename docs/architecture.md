@@ -27,8 +27,9 @@ functions, which use SQLAlchemy sessions directly.
    time (default 2), extracts text per page (OCR when a PDF has no text layer), stores the pages in
    `document_page`, and writes the whole batch to the Tantivy index with one commit.
 
-A file whose size and modified time are unchanged since the last sync is not read again; only files with an error
-are retried on every sync. To measure a full run on the demo share, see `tools/bench_indexing.py`.
+A file whose size and modified time are unchanged since the last sync is not read again. A file that could not be
+read is tried again when it changes, or once a day (`indexing.ERROR_RETRY`). The sync result and the source's status
+line say how many files were new, changed and unchanged. To measure a full run on the demo share, see `tools/bench_indexing.py`.
 
 Postgres is the source of truth. The index can always be rebuilt from it (`index.rebuild`), without reading the NAS.
 

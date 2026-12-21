@@ -2,8 +2,9 @@
  * The search bar on every page (layout "Variante B"): a 44 px field with the filter pills under it, in the content
  * column below the header. Enter opens the search page with the query; the pills filter it.
  *
- * On the search page ("/") the field and the pills show and change the address (q, projekt, typ, quelle, jahr,
- * normen). On any other page they start empty and take you to the search page.
+ * On the search page ("/") the field and the pills show and change the address (q, art, typ, projekt, quelle, jahr),
+ * and the results follow the field as you type. On any other page they start empty, typing opens suggestions
+ * (TypeAhead.tsx, board "Tippen"), and Enter takes you to the search page.
  *
  * ⌘K (Ctrl+K) or "/" puts the cursor in the field from anywhere. On System and Meldungen only the field shows: the
  * filter pills would only be in the way there.
@@ -11,11 +12,15 @@
 import { Popover } from '@mantine/core';
 import { useHotkeys } from '@mantine/hooks';
 import { IconSearch } from '@tabler/icons-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../api';
 import { FilterBar } from '../pages/search/FilterBar';
+import { useArtCounts } from '../pages/search/counts';
 import { filterParams, readFilters, type Filters } from '../pages/search/filters';
+import {
+  choiceId, choicesFor, complete, MIN_CHARS, rememberSearch, TYPE_DELAY_MS, TypeAheadPanel, useTypeAhead, type Choice,
+} from './TypeAhead';
 
 /** Pages that show the search field without the filter pills. */
 const FIELD_ONLY = ['/admin', '/meldungen'];
@@ -31,8 +36,39 @@ export function SearchBar() {
   const [draft, setDraft] = useState(q);
   const [options, setOptions] = useState<SearchOptions | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const counts = useArtCounts();
+  // Karten (default) or Liste, on the search page only; kept in the address as ansicht=liste.
+  const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
 
-  useEffect(() => setDraft(q), [q]); // back button, links, another page
+  // What this bar last put in the address while typing, so that answer does not overwrite newer keys.
+  const pushed = useRef<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  // Other pages: suggestions under the field while typing. The search page shows the results themselves instead.
+  const ahead = useTypeAhead(draft, panelOpen && !onSearchPage);
+  const choices = ahead ? choicesFor(draft, ahead.result) : [];
+  const showPanel = panelOpen && !onSearchPage && ahead !== null && draft.trim().length >= MIN_CHARS;
+
+  useEffect(() => {
+    if (q !== pushed.current) setDraft(q); // back button, links, another page
+    pushed.current = null;
+  }, [q]);
+  useEffect(() => setPanelOpen(false), [pathname]);
+  useEffect(() => setActive(-1), [ahead?.for]);
+
+  // The search page follows the field as you type (Mike: "Search on type not only on enter"). The first search
+  // gets its own history entry; refining it replaces that entry, so Back does not step through every letter.
+  useEffect(() => {
+    if (!onSearchPage) return;
+    const text = draft.trim();
+    if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS)) return;
+    const timer = setTimeout(() => {
+      pushed.current = text;
+      go({ q: text || null, doc: null, seite: null }, q.trim() !== '');
+    }, TYPE_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, onSearchPage]);
   useEffect(() => {
     searchOptions().then(setOptions, () => setOptions(null));
   }, []);
@@ -46,7 +82,7 @@ export function SearchBar() {
   useHotkeys([['/', focus]]);
 
   /** Go to the search page with these changes to the address (null removes a value). */
-  function go(changes: Record<string, string | null>) {
+  function go(changes: Record<string, string | null>, replace = false) {
     const next = new URLSearchParams(onSearchPage ? params : undefined);
     for (const [k, v] of Object.entries(changes)) {
       if (v === null || v === '') next.delete(k);
@@ -54,13 +90,53 @@ export function SearchBar() {
     }
     next.delete('offset');
     next.delete('anzahl'); // a new search or filter starts at the first results
-    if (onSearchPage) setParams(next);
+    if (onSearchPage) setParams(next, { replace });
     else navigate(`/?${next.toString()}`);
   }
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    setPanelOpen(false);
+    rememberSearch(draft);
+    pushed.current = draft.trim();
     go({ q: draft.trim() || null, doc: null, seite: null });
+  }
+
+  function choose(c: Choice) {
+    if (c.kind === 'term') {
+      setDraft(complete(draft, c.text));
+      return;
+    }
+    setPanelOpen(false);
+    if (c.kind === 'recent') {
+      setDraft(c.text);
+      rememberSearch(c.text);
+      go({ q: c.text, doc: null, seite: null });
+    } else if ('href' in c) {
+      rememberSearch(draft);
+      navigate(c.href);
+    }
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (!showPanel) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = choices.length;
+      if (n) setActive((a) => (e.key === 'ArrowDown' ? (a + 1) % n : a <= 0 ? n - 1 : a - 1));
+    } else if (e.key === 'Enter' && active >= 0 && choices[active]) {
+      e.preventDefault();
+      choose(choices[active]);
+    } else if (e.key === 'Tab' && !e.shiftKey) {
+      const term = choices[active]?.kind === 'term' ? choices[active] : choices.find((c) => c.kind === 'term');
+      if (term && 'text' in term) {
+        e.preventDefault();
+        setDraft(complete(draft, term.text));
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setPanelOpen(false);
+    }
   }
 
   return (
@@ -68,15 +144,46 @@ export function SearchBar() {
       <form role="search" onSubmit={submit} className="searchbar-form">
         <div className="searchbar-field">
           <IconSearch size={18} stroke={1.8} aria-hidden className="searchbar-icon" />
-          <input ref={input} id="q" className="searchbar-input" value={draft} onChange={(e) => setDraft(e.currentTarget.value)}
+          <input ref={input} id="q" className="searchbar-input" value={draft}
+            onChange={(e) => {
+              setDraft(e.currentTarget.value);
+              setPanelOpen(true);
+            }}
+            onKeyDown={onKeyDown} onBlur={() => setPanelOpen(false)}
+            role="combobox" aria-expanded={showPanel} aria-controls={showPanel ? 'ta-list' : undefined}
+            aria-autocomplete="list"
+            aria-activedescendant={showPanel && choices[active] ? choiceId(choices[active]) : undefined}
             placeholder="Projekt, Norm, Adresse oder Stichwort" aria-label="Suche im Büroarchiv" autoComplete="off"
             spellCheck={false} autoFocus={onSearchPage && !q} />
           <SyntaxHelp />
           <kbd className="searchbar-kbd" aria-hidden>⌘K</kbd>
         </div>
+        {onSearchPage && (
+          <div className="view-toggle" role="group" aria-label="Ansicht">
+            {(['karten', 'liste'] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} className={view === v ? 'on' : undefined}
+                onClick={() => {
+                  const next = new URLSearchParams(params);
+                  if (v === 'liste') next.set('ansicht', 'liste');
+                  else next.delete('ansicht');
+                  setParams(next, { replace: true });
+                }}>
+                {v === 'karten' ? 'Karten' : 'Liste'}
+              </button>
+            ))}
+          </div>
+        )}
+        {showPanel && ahead && (
+          <TypeAheadPanel typed={draft} result={ahead.result} choices={choices} active={active} onChoose={choose}
+            onKind={(art) => {
+              setPanelOpen(false);
+              rememberSearch(draft);
+              go({ q: draft.trim() || null, art });
+            }} />
+        )}
       </form>
       {!fieldOnly && (
-        <FilterBar filters={filters} options={options}
+        <FilterBar filters={filters} options={options} counts={onSearchPage ? counts : null}
           onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
       )}
     </div>
