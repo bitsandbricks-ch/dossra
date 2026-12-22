@@ -622,6 +622,19 @@ CHECKS: dict[str, Check] = {
     **{f"{kt.lower()}.umwelt": partial(check_umwelt, canton=kt) for kt in UMWELT_TOPICS},
 }
 
+# What a check leaves out in some cantons (terms or no data yet). No hit there does not mean "nothing found".
+NOT_READ: dict[str, tuple[set[str], str]] = {
+    "ch.gefahren": (HAZARD_SKIP, "Die Gefahrenkarte"),
+    "ch.nutzungsplanung": (ZONING_SKIP, "Die Nutzungsplanung"),
+}
+
+
+def not_read(key: str, canton: str) -> str | None:
+    """The sentence that says what the check ``key`` does not read in this canton, or None."""
+    cantons, what = NOT_READ.get(key, (set(), ""))
+    return f"{what} des Kantons {canton} liest Dossra nicht." if canton in cantons else None
+
+
 # Shown under a part's result group in search.
 _ADDRESS = "Geprüft wird die Adresse des Projekts, nicht die ganze Parzelle. Hilfsmittel für die Recherche, keine Prüfung."
 NOTES: dict[str, str] = {

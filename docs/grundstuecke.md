@@ -66,6 +66,9 @@ of them.
 - Switches in System › Funktionen › Daten aus Bund und Kantonen apply: a part that is off is not asked, and its stored
   answers are deleted.
 
+"Nicht gefunden" means Dossra asked and found nothing. Where a source is not read for the canton (`NOT_READ` in
+`geodata/sites.py`, `AMTSBLATT_CANTONS` in `geodata/fetchers.py`), the page says that instead.
+
 To show another data part, add its key to `SECTIONS` in `parcel_data.py`. A new section also needs an entry in `MODULES`
 (`web/src/pages/parcels/cards.tsx`) and its official links in `ParcelPage.tsx`.
 

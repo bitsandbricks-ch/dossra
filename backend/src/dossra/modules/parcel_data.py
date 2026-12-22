@@ -167,9 +167,14 @@ def sections(s: Session, x: Parcel) -> list[dict]:
                 else:
                     d.update(items=row.items, total=len(row.items), error=row.error,
                              status="fehler" if row.error else "da", fetched_at=row.fetched_at.isoformat())
+                    gap = sites.not_read(key, x.canton)
+                    if gap:  # say so instead of "nothing found"
+                        d["note"] = f"{gap} {d['note']}"
+                        if d["status"] == "da" and not row.items:
+                            d["status"] = "kanton_aus"
             else:
                 d["note"] = fetchers.NOTES.get(key)
-                if x.canton not in cantons:
+                if x.canton not in cantons or (key == "ch.baugesuche" and x.canton not in fetchers.AMTSBLATT_CANTONS):
                     d["status"] = "kanton_aus"
                     continue
                 run = settings.get(key)

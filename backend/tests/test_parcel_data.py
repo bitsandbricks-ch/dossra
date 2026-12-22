@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
+from uuid import UUID
 
 from sqlalchemy import select
 from test_grundstuecke_api import env, pytestmark  # noqa: F401  (env is a fixture; skips without a database)
@@ -57,6 +58,25 @@ def test_first_open_asks_once_and_keeps_the_answer(env, monkeypatch):  # noqa: F
     assert (places[0].e, places[0].n, places[0].canton) == (2687000.0, 1220000.0, "SZ")
     assert _run_jobs() == 0  # fresh: not asked again
     assert c.post(f"/api/grundstuecke/{pid}/daten").json()["running"] is True  # "Jetzt aktualisieren"
+
+
+def test_source_not_read_in_the_canton_is_not_called_nothing_found(env, monkeypatch):  # noqa: F811
+    c = env["as"]("lead")
+    pid = UUID(_parcel_id(c, "Schwyz 4410"))
+    soil = [{"title": "Baugrundklasse C"}]
+    with session_scope() as s:
+        s.get(Parcel, pid).canton = "UR"
+        s.add(ParcelCheck(parcel_id=pid, part_key="ch.gefahren", items=[]))
+        s.add(ParcelCheck(parcel_id=pid, part_key="ch.nutzungsplanung", items=[]))
+    body = c.get(f"/api/grundstuecke/{pid}/daten").json()
+    assert _part(body, "ch.gefahren")["status"] == "kanton_aus"
+    assert _part(body, "ch.baugesuche")["status"] == "kanton_aus"  # Uri is not on the Amtsblattportal
+    assert _part(body, "ch.nutzungsplanung")["status"] == "da"  # read, nothing found
+    with session_scope() as s:
+        s.get(ParcelCheck, (pid, "ch.gefahren")).items = soil
+    part = _part(c.get(f"/api/grundstuecke/{pid}/daten").json(), "ch.gefahren")
+    assert part["status"] == "da" and part["items"] == soil
+    assert part["note"].startswith("Die Gefahrenkarte des Kantons UR liest Dossra nicht.")
 
 
 def test_failed_source_keeps_the_last_answer_and_is_tried_again(env, monkeypatch):  # noqa: F811
