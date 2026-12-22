@@ -421,3 +421,20 @@ def test_denkmal_gl_asks_the_older_wfs_version():
         assert sites.CHECKS["gl.denkmal"](c, SCHWYZ, no_pause) == []
     assert calls[0].url.params["VERSION"] == "1.1.0" and calls[0].url.params["TYPENAME"] == sites.GL_TYPES
     assert "Kath. Kirche St. Fridolin" in {h.title for h in hits}
+
+
+def test_every_canton_on_the_gazette_portal_has_a_module():
+    from dossra.geodata import catalog, fetchers
+
+    assert set(fetchers.AMTSBLATT_CANTONS) <= {m.canton for m in catalog.MODULES}
+    assert len({v[:2] for v in fetchers.AMTSBLATT_CANTONS.values()}) == len(fetchers.AMTSBLATT_CANTONS)
+
+
+def test_every_canton_module_has_a_land_register_link_and_an_import_part():
+    from dossra.geodata import catalog
+    from dossra.modules.parcels import grundbuch_links
+
+    for m in catalog.MODULES:
+        if m.canton:
+            assert m.canton in grundbuch_links(), m.canton
+            assert f"{m.key}.importe" in catalog.PARTS and f"{m.key}.umwelt" in sites.CHECKS

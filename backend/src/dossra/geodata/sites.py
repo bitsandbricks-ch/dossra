@@ -397,6 +397,7 @@ UMWELT_TOPICS: dict[str, tuple[str, ...]] = {
     "AG": (WATER_ZONES, WATER_SPACE, PLANNING_ZONES),
     "GL": (WATER_ZONES, WATER_SPACE, FOREST_LINES),
     "ZG": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
+    "GR": (WATER_ZONES, FOREST_LINES, PLANNING_ZONES),
 }
 _UMWELT_KIND = {WATER_ZONES: "Gewässerschutz", WATER_SPACE: "Gewässerraum", FOREST_LINES: "Waldabstand",
                 PLANNING_ZONES: "Planungszone"}

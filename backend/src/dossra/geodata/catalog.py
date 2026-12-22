@@ -310,7 +310,19 @@ ZUG = _canton(
     ),
 )
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH, AARGAU, GLARUS, ZUG)
+GR_TERMS = "https://www.gr.ch/DE/institutionen/verwaltung/dvs/alg/geoinformation/Seiten/Geodaten.aspx"
+GR_FREE = "Geodaten des Kantons Graubünden auf geodienste.ch: freie Nutzung, Quellenangabe Pflicht."
+GRAUBUENDEN = _canton(
+    "GR", "Graubünden", free=GR_FREE, terms_url=GR_TERMS, umwelt="Gewässerschutz, Waldabstand und Planungszonen",
+    umwelt_terms="Der Gewässerraum ist in Graubünden noch im Aufbau.",
+    extra=(
+        Part("gr.denkmal", "Denkmal und Archäologie", "Bauinventar und archäologische Zonen", "Geoportal Graubünden",
+             MAP_SERVICE, f"{GR_FREE} Ob das Geoportal des Kantons automatische Abfragen erlaubt, ist noch offen.",
+             GR_TERMS, mode="later"),
+    ),
+)
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH, AARGAU, GLARUS, ZUG, GRAUBUENDEN)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (
