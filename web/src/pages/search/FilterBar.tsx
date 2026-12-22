@@ -7,7 +7,7 @@
  * office's name for projects (Mandant, Liegenschaft …).
  *
  * Dateityp, Projekt and Quelle offer what the index has, whatever is searched (/api/search/options, which lists only what
- * the person may see). With a search on the page (`found`) each value has the number of files it found. The values live in the address (see filters.ts), so the page passes them in and
+ * the person may see; Dateityp only types whose content is read). With a search on the page (`found`) each value has the number of files it found. The values live in the address (see filters.ts), so the page passes them in and
  * gets changes back through `onChange`.
  */
 import { Checkbox, Menu, Popover, TextInput } from '@mantine/core';
@@ -15,12 +15,12 @@ import { useState, type ReactNode } from 'react';
 import type { FoundChoices, SearchOptions } from '../../api';
 import { formatNumber } from '../../format';
 import { useFeatures, type Labels } from '../../features';
-import { ART_KINDS, TYPE_FILTERS, typeFitsArt, typeOf, typesIn, type Filters } from './filters';
+import { ART_KINDS, typeFitsArt, typeOf, typesIn, type Filters } from './filters';
 
 /** More projects than this: the menu gets a search box. */
 const PROJECT_SEARCH_FROM = 8;
 
-export function FilterBar({ filters, options, found = null, onChange, withArt = true }: {
+export function FilterBar({ filters, options, found = null, onChange, onOpen, withArt = true }: {
   filters: Filters;
   options: SearchOptions | null;
   /** What the search on the page found; null without one. */
@@ -29,13 +29,15 @@ export function FilterBar({ filters, options, found = null, onChange, withArt = 
   withArt?: boolean;
   /** Changed values only; null removes a filter. */
   onChange: (changes: Partial<Filters>) => void;
+  /** A menu with choices from the index opens: a good moment to load them again. */
+  onOpen?: () => void;
 }) {
   const { areas, labels } = useFeatures();
   const projects = options?.projects ?? [];
   const sources = options?.sources ?? [];
   const years = options?.years ?? [];
   const chosenTypes = filters.typ.flatMap((k) => typeOf(k) ?? []);
-  const indexTypes = options?.ext ? typesIn(options.ext) : TYPE_FILTERS;
+  const indexTypes = typesIn(options?.ext ?? []);
   // A chosen value stays listed when the index has no files of it any more, so it can be taken off again.
   const typeChoices = [...indexTypes.filter((f) => typeFitsArt(f, filters.art) || filters.typ.includes(f.key)),
     ...chosenTypes.filter((f) => !indexTypes.some((x) => x.key === f.key))]
@@ -71,7 +73,7 @@ export function FilterBar({ filters, options, found = null, onChange, withArt = 
           onApply={(art) => onChange({ art, normen: null })} />
       )}
 
-      <FilterMenu name="Dateityp" value={summary(typeLabels)} keepOpen>
+      <FilterMenu name="Dateityp" value={summary(typeLabels)} keepOpen onOpen={onOpen}>
         <Menu.Item onClick={() => onChange({ typ: [] })} rightSection={filters.typ.length === 0 ? '✓' : null}>Alle Typen</Menu.Item>
         <Menu.Divider />
         <div style={{ maxHeight: 340, overflowY: 'auto' }}>
@@ -81,16 +83,16 @@ export function FilterBar({ filters, options, found = null, onChange, withArt = 
           </Choice>
         ))}
         </div>
-        {typeChoices.length === 0 && <Menu.Label>Keine Dateien im Index</Menu.Label>}
+        {typeChoices.length === 0 && <Menu.Label>{options ? 'Keine Dateien im Index' : 'Liste nicht geladen'}</Menu.Label>}
       </FilterMenu>
 
       {areas.projects && (
         <ProjectMenu value={filters.projekt} label={summary(projectNames) ?? (filters.projekt.length ? labels.project : null)}
           projects={projectChoices} labels={labels} onToggle={(id) => onChange({ projekt: toggle(filters.projekt, id) })}
-          onClear={() => onChange({ projekt: [] })} />
+          onClear={() => onChange({ projekt: [] })} onOpen={onOpen} />
       )}
 
-      <FilterMenu name="Quelle" value={summary(sourceNames) ?? (filters.quelle.length ? `${filters.quelle.length}` : null)} keepOpen>
+      <FilterMenu name="Quelle" value={summary(sourceNames) ?? (filters.quelle.length ? `${filters.quelle.length}` : null)} keepOpen onOpen={onOpen}>
         <Menu.Item onClick={() => onChange({ quelle: [] })} rightSection={filters.quelle.length === 0 ? '✓' : null}>Alle Quellen</Menu.Item>
         <Menu.Divider />
         {sourceChoices.map((x) => (
@@ -162,15 +164,16 @@ function summary(labels: string[]): string | null {
 }
 
 /** A pill with a menu. Neutral when nothing is applied, green with the value when it is. */
-function FilterMenu({ name, value, keepOpen = false, children }: {
+function FilterMenu({ name, value, keepOpen = false, onOpen, children }: {
   name: string;
   value: string | null;
   /** For lists where you tick several values. */
   keepOpen?: boolean;
+  onOpen?: () => void;
   children: ReactNode;
 }) {
   return (
-    <Menu position="bottom-start" closeOnItemClick={!keepOpen} shadow="md" radius="md">
+    <Menu position="bottom-start" closeOnItemClick={!keepOpen} onOpen={onOpen} shadow="md" radius="md">
       <Menu.Target>
         <button type="button" className={value ? 'filter-pill on' : 'filter-pill'} aria-label={value ? `${name}: ${value}` : name}>
           {value ? <>{name}: <b>{value}</b></> : name}
@@ -182,19 +185,20 @@ function FilterMenu({ name, value, keepOpen = false, children }: {
   );
 }
 
-function ProjectMenu({ value, label, projects, labels, onToggle, onClear }: {
+function ProjectMenu({ value, label, projects, labels, onToggle, onClear, onOpen }: {
   value: string[];
   label: string | null;
   projects: (SearchOptions['projects'][number] & { hits?: number | null })[];
   labels: Labels;
   onToggle: (id: string) => void;
   onClear: () => void;
+  onOpen?: () => void;
 }) {
   const [find, setFind] = useState('');
   const f = find.trim().toLowerCase();
   const shown = f ? projects.filter((p) => `${p.number} ${p.name}`.toLowerCase().includes(f)) : projects;
   return (
-    <FilterMenu name={labels.project} value={label} keepOpen>
+    <FilterMenu name={labels.project} value={label} keepOpen onOpen={onOpen}>
       {projects.length > PROJECT_SEARCH_FROM && (
         <TextInput size="xs" placeholder={`${labels.project} suchen`} value={find} aria-label={`${labels.project} suchen`}
           onChange={(e) => setFind(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} mb={4} />

@@ -23,6 +23,7 @@ const OPTIONS = {
   projects: [{ id: 'p1', number: '2417', name: 'Doppelkindergarten Brunnen', status: 'aktiv' }],
   sources: [{ id: 's1', name: 'Projekte' }, { id: 's2', name: 'Archiv' }],
   years: [2025, 2024, 2023],
+  ext: ['docx', 'ifc', 'pdf', 'xlsx'],
 };
 
 const NORM = { id: 'n1', code: 'SIA 358', edition: '2010', title: 'Geländer und Brüstungen', publisher: 'SIA', status: 'gültig',
@@ -287,6 +288,25 @@ describe('search page', () => {
     expect(items.map((x) => x.textContent)).toEqual(['PDF3', 'Word0', 'IFC-Modell0', 'DWG, DXF', 'SKP0', 'E-Mail0✓']);
     await userEvent.click(items[4]);
     expect(screen.getByTestId('where')).toHaveTextContent(/typ=mail(,|%2C)\.skp/);
+  });
+
+  it('never lists all file types when the list did not load', async () => {
+    mockFetch({ '/api/search': result() });
+    page('/?q=holz');
+    await screen.findByText('Brandschutzkonzept Kindergarten');
+    await userEvent.click(screen.getByRole('button', { name: 'Dateityp' }));
+    expect((await screen.findAllByRole('menuitem')).map((x) => x.textContent)).toEqual(['Alle Typen✓']);
+    expect(screen.getByText('Liste nicht geladen')).toBeInTheDocument();
+  });
+
+  it('loads the list again when a filter menu opens', async () => {
+    let ext = ['docx'];
+    mockFetch({ '/api/search': result(), '/api/search/options': () => ({ ...OPTIONS, ext }) });
+    page('/?q=holz');
+    await screen.findByRole('button', { name: 'Geändert' }); // filter choices loaded
+    ext = ['docx', 'pdf']; // the index has grown since
+    await userEvent.click(screen.getByRole('button', { name: 'Dateityp' }));
+    expect(await screen.findByRole('menuitem', { name: /^PDF/ })).toBeInTheDocument();
   });
 
   it('clears every filter with "Filter zurücksetzen"', async () => {

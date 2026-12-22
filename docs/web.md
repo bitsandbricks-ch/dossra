@@ -115,7 +115,9 @@ when a filter is applied; "Filter zurücksetzen" clears them all.
 | Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` |
 | Jahr | `jahr=2023` or `2022-2023` | `jahr` (file date) | `/api/search/options` (`years`) |
 
-Dateityp, Projekt and Quelle offer what the index has, whatever is searched; an ending without an entry in `TYPE_FILTERS`
+Dateityp, Projekt and Quelle offer what the index has, whatever is searched, and load it again each time a menu opens.
+Dateityp lists only endings whose content Dossra reads (`SUPPORTED` in `dossra.extract`) and that are in the index: files
+known by name only (DWG, SKP, BAK ...) are found by name, under the tab Pläne or with `typ:dwg`. An ending without an entry in `TYPE_FILTERS`
 is a type of its own (`typ=.skp`). After a search each value has the number of files found, also 0. The server counts
 each menu without its own filter (`Searcher._choices`); the other filters apply. When a search has more than 1000
 matching pages there are no numbers. The search page hands the counts to the search bar through `pages/search/found.ts`.

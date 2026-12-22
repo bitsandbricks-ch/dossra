@@ -89,9 +89,10 @@ export function SearchBar() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, live]);
-  useEffect(() => {
-    searchOptions().then(setOptions, () => setOptions(null));
-  }, []);
+  // Again whenever a filter menu opens: the page can stay open for days while the index grows. A failed load keeps the
+  // last list.
+  const loadOptions = () => { searchOptions().then(setOptions, () => {}); };
+  useEffect(loadOptions, []);
 
   const focus = () => {
     input.current?.focus();
@@ -206,7 +207,7 @@ export function SearchBar() {
         )}
       </form>
       {!fieldOnly && (
-        <FilterBar withArt={!withTabs} filters={filters} options={options} found={found}
+        <FilterBar withArt={!withTabs} filters={filters} options={options} found={found} onOpen={loadOptions}
           onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
       )}
     </div>

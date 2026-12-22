@@ -174,6 +174,24 @@ def test_filter_menus_list_what_the_index_has(env):
     assert nobody["ext"] == [] and not any(x["files"] for x in nobody["projects"])
 
 
+def test_the_type_menu_leaves_out_files_known_by_name_only(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+    from dossra.modules.indexing import push_documents
+
+    _second_project(env)
+    with session_scope() as s:
+        source = s.get(Document, env["konzept"]).source_id
+        plans = [Document(source_id=source, ref=n, rel_path=n, name=n, ext=n.rsplit(".", 1)[1], size=10,
+                          mtime=datetime.now(UTC), groups=["projekte"], status="indexed") for n in ("eg.dwg", "alt.bak")]
+        s.add_all(plans)
+        s.flush()
+        push_documents(s, [d.id for d in plans])
+    client = env["as"]("mit")
+    assert client.get("/api/search/options").json()["ext"] == ["docx", "pdf"]
+    assert [h["name"] for h in client.get("/api/search", params={"q": "typ:dwg"}).json()["hits"]] == ["eg.dwg"]
+
+
 def test_filter_menus_count_what_was_found(env):
     archive, other = _second_project(env)
     everything = {"files": 3, "ext": {"pdf": 2, "docx": 1}, "sources": {"Archiv": 1, "Demo": 2},
