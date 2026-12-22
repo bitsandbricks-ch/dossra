@@ -86,6 +86,28 @@ export interface Source {
   files: number;
   indexed: number;
   errors: number;
+  /** Where it points, e.g. smb://nas/Projekte (Idee 24). */
+  address: string;
+  /** The state in plain German, from the last sync or test. */
+  state_state: 'ok' | 'error' | 'paused' | 'never';
+  state_text: string;
+  state_hint: string | null;
+  /** Number of folder rules. */
+  rules: number;
+}
+
+export interface SourceRun {
+  id: string;
+  status: string;
+  /** null while waiting or running. */
+  ok: boolean | null;
+  text: string;
+  at: string;
+}
+
+export interface SourceDetail extends Source {
+  runs: SourceRun[];
+  next_run: { at: string; every_seconds: number | null; cron: string | null } | null;
 }
 
 export interface SourceInput {
@@ -106,6 +128,10 @@ export interface CheckResult {
 
 export const listProviders = () => get<Provider[]>('/api/admin/providers');
 export const listSources = () => get<Source[]>('/api/admin/sources');
+export const getSource = (id: string) => get<SourceDetail>(`/api/admin/sources/${id}`);
+/** A copy with other settings (e.g. another share). Password, groups, OCR and exclusions come along. */
+export const duplicateSource = (id: string, body: { name: string; settings: Record<string, unknown>; copy_rules: boolean; sync?: boolean }) =>
+  post<Source & { queued: boolean }>(`/api/admin/sources/${id}/duplicate`, body);
 export const createSource = (s: SourceInput) => post<Source>('/api/admin/sources', s);
 export const updateSource = (id: string, s: Partial<SourceInput>) => patch<Source>(`/api/admin/sources/${id}`, s);
 export const deleteSource = (id: string) => del<void>(`/api/admin/sources/${id}`);

@@ -161,3 +161,19 @@ export function formatInterval(seconds: number | null): string {
   if (seconds % 60 === 0) return `${seconds / 60} Min.`;
   return `${seconds} Sek.`;
 }
+
+/** The share address of stored settings, the way people write it: smb://nas/Projekte/2024. Empty without a share. */
+export function shareAddressOf(values: Record<string, unknown>): string {
+  const server = String(values.server ?? '').trim();
+  const share = String(values.share ?? '').trim();
+  if (!server || !share) return '';
+  const port = values.port && Number(values.port) !== 445 ? `:${values.port}` : '';
+  const tail = [share, ...String(values.base_path ?? '').split('/').filter(Boolean)].join('/');
+  return `smb://${server}${port}/${tail}`;
+}
+
+/** Name of a copy: "NAS Projekte" with share Projekte → Administration gives "NAS Administration", else "… (Kopie)". */
+export function copyName(name: string, oldPart: string, newPart: string): string {
+  if (oldPart && newPart && oldPart !== newPart && name.includes(oldPart)) return name.split(oldPart).join(newPart);
+  return newPart && newPart !== oldPart ? `${name} (${newPart})` : `${name} (Kopie)`;
+}

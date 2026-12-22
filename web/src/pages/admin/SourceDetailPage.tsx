@@ -1,123 +1,223 @@
 /**
- * /admin/quellen/:id: one source. Test, read now, edit the connection, folder rules (who sees which folder, mirroring
- * the NAS groups) and the files Dossra could not read.
+ * /admin/quellen/:id: one source (board "Idee 24b"). The form in sections on the left (Verbindung, Lesen, Wer sieht was
+ * with the folder rules, Öffnen auf dem Mac), the state, the last runs and further actions on the right. A failed last
+ * run is said in plain words at the top, with what to do.
  */
-import { Autocomplete, Modal, TagsInput, TextInput } from '@mantine/core';
-import { useEffect, useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Autocomplete, TagsInput, TextInput } from '@mantine/core';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { formatAgo, formatNumber } from '../../format';
 import { NotFoundPage } from '../NotFoundPage';
 import {
-  deleteRule, deleteSource, listGroups, listProviders, listRules, listSources, putRule, sourceErrors, sourceFolders,
-  syncSource, testSource, updateSource, type CheckResult,
+  deleteRule, getSource, listGroups, listProviders, listRules, putRule, sourceErrors, sourceFolders, syncSource, testSource,
+  updateSource, type CheckResult, type Rule,
 } from './api';
 import { AdminTabs, CheckLine, ErrorBox, Loading, useLoad } from './common';
+import { DuplicateDialog } from './DuplicateDialog';
+import { formatInterval } from './settingsForm';
 import { SourceForm } from './SourceForm';
+import { RemoveDialog, StateChip, STATE_TONE } from './SourcesPage';
 
 export function SourceDetailPage() {
   const { id = '' } = useParams();
-  const sources = useLoad(listSources);
+  const detail = useLoad(() => getSource(id), [id]);
   const providers = useLoad(listProviders);
   const groups = useLoad(listGroups);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const navigate = useNavigate();
 
-  if (sources.error || providers.error) return (<><AdminTabs /><ErrorBox message={sources.error ?? providers.error} /></>);
-  if (!sources.data || !providers.data) return (<><AdminTabs /><Loading /></>);
-  const source = sources.data.find((s) => s.id === id);
-  if (!source) return <NotFoundPage />;
+  if (detail.error?.includes('nicht gefunden')) return <NotFoundPage />;
+  if (detail.error || providers.error) return (<><AdminTabs /><ErrorBox message={detail.error ?? providers.error} /></>);
+  if (!detail.data || !providers.data) return (<><AdminTabs /><Loading /></>);
+  const source = detail.data;
   const provider = providers.data.find((p) => p.id === source.provider_id);
 
   async function test() {
     setCheck(null);
     try {
-      setCheck(await testSource(source!.id));
+      setCheck(await testSource(source.id));
     } catch (e) {
       setCheck({ ok: false, detail: (e as Error).message });
     }
-    sources.reload();
+    detail.reload();
   }
 
   async function sync() {
     try {
-      const r = await syncSource(source!.id);
-      setMessage(r.queued ? 'Lesen gestartet. Den Fortschritt siehst du unter Aufträge.' : 'Läuft schon.');
+      const r = await syncSource(source.id);
+      setMessage(r.queued ? 'Lesen gestartet. Den Fortschritt siehst du unter Aufgaben.' : 'Läuft schon.');
     } catch (e) {
       setMessage((e as Error).message);
     }
+    detail.reload();
+  }
+
+  async function pause() {
+    await updateSource(source.id, { enabled: !source.enabled });
+    setFormKey((k) => k + 1);
+    detail.reload();
   }
 
   return (
     <>
       <AdminTabs />
-      <div className="schild">
-        <div className="schild-head">
-          <span className="schild-title">{source.name}</span>
-          <span className="tag">{source.provider}</span>
+      <Link to="/admin/quellen" className="ms-back">‹ Datenquellen</Link>
+      <div className="ms-head src-head-row">
+        <h2>{source.name}</h2>
+        <span className="mod-chip tone-blue">{source.provider}</span>
+        <span className={`mod-chip tone-${STATE_TONE[source.state_state]}`}>{source.state_text}</span>
+        <span className="src-head-actions">
+          <button type="button" className="open-button" onClick={test}>Verbindung testen</button>
+          <button type="button" className="open-button" onClick={() => setCopying(true)}>Duplizieren</button>
+          <button type="button" className="primary-button" onClick={sync} disabled={!source.enabled}>Jetzt lesen</button>
+        </span>
+      </div>
+      <CheckLine result={check} />
+      {message && <div role="status" className="src-message">{message}</div>}
+      {source.state_state === 'error' && (
+        <div className="warn-note src-warn">
+          <b>Letzter Lauf fehlgeschlagen</b>
+          <span>{source.state_hint ?? source.state_text}</span>
+          <Link to="/admin/aufgaben">Protokoll ›</Link>
         </div>
-        <div className="schild-grid admin-stats">
-          <div><div className="label">Dateien</div><div className="value mono">{formatNumber(source.files)}</div></div>
-          <div><div className="label">Indexiert</div><div className="value mono">{formatNumber(source.indexed)}</div></div>
-          <div><div className="label">Nicht lesbar</div><div className="value mono">{formatNumber(source.errors)}</div></div>
-          <div><div className="label">Gelesen</div><div className="value mono">{source.last_sync ? formatAgo(source.last_sync) : 'noch nie'}</div></div>
+      )}
+
+      <div className="mod-layout src-layout">
+        <div className="ms-main">
+          {provider ? (
+            <SourceForm key={`${source.id}:${formKey}`} provider={provider} source={source} groups={groups.data ?? []}
+              submitLabel="Speichern"
+              rules={<RulesTable sourceId={source.id} groups={groups.data ?? []} />}
+              onSubmit={async (input) => {
+                const { provider_id: _ignored, ...rest } = input;
+                await updateSource(source.id, rest);
+                setMessage('Gespeichert.');
+                setFormKey((k) => k + 1);
+                detail.reload();
+              }} />
+          ) : (
+            <section className="card fx-card">Der Anschluss «{source.provider_id}» ist auf diesem Server nicht installiert.</section>
+          )}
+          {source.errors > 0 && <ErrorsPanel sourceId={source.id} />}
         </div>
-        <div className="schild-body">
-          {source.status && <div style={{ color: 'var(--d-muted)' }}>Letzter Status: {source.status}</div>}
-          <div className="admin-actions">
-            <button type="button" className="open-button" onClick={test}>Verbindung testen</button>
-            <button type="button" className="primary-button" onClick={sync}>Jetzt lesen</button>
-            <span style={{ flex: 1 }} />
-            <button type="button" className="danger-button" onClick={() => setConfirmDelete(true)}>Quelle entfernen</button>
-          </div>
-          <CheckLine result={check} />
-          {message && <div role="status" style={{ fontSize: 13 }}>{message}</div>}
-        </div>
+        <aside className="mod-side">
+          <section className="card fx-card" aria-labelledby="src-state">
+            <div className="ms-card-head">
+              <h2 id="src-state" className="fx-title" style={{ flex: 1 }}>Zustand</h2>
+              <StateChip source={source} />
+            </div>
+            <dl className="src-facts">
+              <div><dt>Dateien</dt><dd className="mono">{formatNumber(source.files)}</dd></div>
+              <div><dt>Im Index</dt><dd className="mono">{formatNumber(source.indexed)}</dd></div>
+              <div><dt>Nicht lesbar</dt><dd>{source.errors ? <a href="#nicht-lesbar">{formatNumber(source.errors)} ansehen</a> : '–'}</dd></div>
+              <div><dt>Zuletzt gelesen</dt><dd>{source.last_sync ? formatAgo(source.last_sync) : 'noch nie'}</dd></div>
+              {source.next_run && source.enabled && (
+                <div>
+                  <dt>Nächster Abgleich</dt>
+                  <dd>{formatIn(source.next_run.at)}{source.next_run.every_seconds ? `, alle ${formatInterval(source.next_run.every_seconds)}` : ''}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+          <section className="card fx-card" aria-labelledby="src-runs">
+            <div className="ms-card-head">
+              <h2 id="src-runs" className="fx-title" style={{ flex: 1 }}>Letzte Läufe</h2>
+              <Link to="/admin/aufgaben" className="mod-muted">Alle in Aufgaben ›</Link>
+            </div>
+            {source.runs.length === 0 && <div className="mod-muted">Noch keine.</div>}
+            <ul className="src-runs">
+              {source.runs.map((r) => (
+                <li key={r.id}>
+                  <span className={`src-dot tone-${r.ok === null ? 'blue' : r.ok ? 'green' : 'red'}`} aria-hidden="true" />
+                  <Link to={`/admin/aufgaben/${r.id}`}>{r.text}</Link>
+                  <span className="mod-muted">{formatAgo(r.at)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section className="card fx-card src-more-actions" aria-labelledby="src-more">
+            <h2 id="src-more" className="fx-title">Weitere Aktionen</h2>
+            <button type="button" className="link-button" onClick={() => setCopying(true)}>Duplizieren, z. B. für eine andere Freigabe</button>
+            <Link to={`/dateien/ordner/${source.id}`}>Dateien durchsehen</Link>
+            <button type="button" className="link-button" onClick={pause}>{source.enabled ? 'Pausieren' : 'Fortsetzen'}</button>
+            <div className="src-remove">
+              <button type="button" className="link-button danger" onClick={() => setRemoving(true)}>Quelle entfernen …</button>
+              <span className="mod-muted">entfernt sie nur aus Dossra, nie vom NAS</span>
+            </div>
+          </section>
+        </aside>
       </div>
 
-      <RulesPanel sourceId={source.id} groups={groups.data ?? []} />
-
-      <div className="card">
-        <div className="admin-panel-head"><span className="label">Verbindung</span></div>
-        {provider ? (
-          <SourceForm key={source.id + (source.last_sync ?? '')} provider={provider} source={source} groups={groups.data ?? []}
-            submitLabel="Änderungen speichern"
-            onSubmit={async (input) => {
-              const { provider_id: _ignored, ...rest } = input;
-              await updateSource(source.id, rest);
-              setMessage('Gespeichert.');
-              sources.reload();
-            }} />
-        ) : (
-          <div className="admin-panel-body">Der Anschluss «{source.provider_id}» ist auf diesem Server nicht installiert.</div>
-        )}
-      </div>
-
-      {source.errors > 0 && <ErrorsPanel sourceId={source.id} />}
-
-      <Modal radius="lg" opened={confirmDelete} onClose={() => setConfirmDelete(false)} title="Quelle entfernen?" centered>
-        <p style={{ marginTop: 0 }}>
-          «{source.name}» und alle {formatNumber(source.files)} Dateien daraus verschwinden aus der Suche. Auf dem NAS
-          ändert sich nichts.
-        </p>
-        <div className="admin-actions">
-          <button type="button" className="danger-button" onClick={async () => {
-            await deleteSource(source.id);
-            navigate('/admin/quellen');
-          }}>Entfernen</button>
-          <button type="button" className="open-button" onClick={() => setConfirmDelete(false)}>Abbrechen</button>
-        </div>
-      </Modal>
+      <DuplicateDialog source={copying ? source : null} provider={provider} onClose={() => setCopying(false)}
+        onDone={(copy) => {
+          setCopying(false);
+          navigate(`/admin/quellen/${copy.id}`);
+        }} />
+      <RemoveDialog source={removing ? source : null} onClose={() => setRemoving(false)} onRemoved={() => navigate('/admin/quellen')} />
     </>
   );
 }
 
-function RulesPanel({ sourceId, groups }: { sourceId: string; groups: string[] }) {
+/** "in 12 Min.", "in 3 Std.", "gleich" for a time ahead. */
+export function formatIn(iso: string, now: Date = new Date()): string {
+  const min = Math.round((new Date(iso).getTime() - now.getTime()) / 60000);
+  if (min < 1) return 'gleich';
+  if (min < 60) return `in ${min} Min.`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `in ${h} Std.` : `in ${Math.round(h / 24)} Tagen`;
+}
+
+/** Folder rules: a table, and "+ Ordnerregel" opens the form. Rules apply at once, apart from the save bar. */
+function RulesTable({ sourceId, groups }: { sourceId: string; groups: string[] }) {
   const rules = useLoad(() => listRules(sourceId), [sourceId]);
-  const [path, setPath] = useState('');
-  const [ruleGroups, setRuleGroups] = useState<string[]>([]);
-  const [note, setNote] = useState('');
+  const [editing, setEditing] = useState<Partial<Rule> | null>(null);
+
+  return (
+    <div className="src-rules">
+      <ErrorBox message={rules.error} />
+      {rules.data && rules.data.length > 0 && (
+        <div className="src-rule-table" role="table" aria-label="Ordnerregeln">
+          <div className="src-rule src-rule-head" role="row">
+            <span role="columnheader">Ordner</span><span role="columnheader">NAS-Gruppen</span><span role="columnheader">Notiz</span><span role="columnheader" />
+          </div>
+          {rules.data.map((r) => (
+            <div key={r.id} className="src-rule" role="row">
+              <span role="cell" className="mono">{r.path || '(ganze Quelle)'}</span>
+              <span role="cell" className="src-chips">
+                {r.groups.length ? r.groups.map((g) => <span key={g} className="src-chip">{g}</span>) : <span className="mod-chip tone-amber">niemand</span>}
+              </span>
+              <span role="cell" className="mod-muted">{r.note}</span>
+              <span role="cell" className="src-rule-actions">
+                <button type="button" className="link-button" onClick={() => setEditing(r)}>Bearbeiten</button>
+                <button type="button" className="link-button danger" onClick={async () => {
+                  await deleteRule(r.id);
+                  rules.reload();
+                }}>Löschen</button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {editing ? (
+        <RuleForm sourceId={sourceId} groups={groups} rule={editing} onDone={() => {
+          setEditing(null);
+          rules.reload();
+        }} />
+      ) : (
+        <div><button type="button" className="ghost-button small" onClick={() => setEditing({})}>+ Ordnerregel</button></div>
+      )}
+    </div>
+  );
+}
+
+function RuleForm({ sourceId, groups, rule, onDone }: { sourceId: string; groups: string[]; rule: Partial<Rule>; onDone: () => void }) {
+  const [path, setPath] = useState(rule.path ?? '');
+  const [ruleGroups, setRuleGroups] = useState<string[]>(rule.groups ?? []);
+  const [note, setNote] = useState(rule.note ?? '');
   const [folders, setFolders] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -131,67 +231,36 @@ function RulesPanel({ sourceId, groups }: { sourceId: string; groups: string[] }
     };
   }, [sourceId, parent]);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save() {
     setError(null);
     try {
       await putRule({ source_id: sourceId, path_prefix: path, groups: ruleGroups, note: note || null });
-      setPath('');
-      setRuleGroups([]);
-      setNote('');
-      rules.reload();
+      onDone();
     } catch (err) {
       setError((err as Error).message);
     }
   }
 
   return (
-    <div className="card">
-      <div className="admin-panel-head">
-        <span className="label">Ordnerregeln</span>
-        <span style={{ fontSize: 13, color: 'var(--d-muted)' }}>
-          Wie auf dem NAS: wer welchen Ordner sieht. Die genaueste Regel gilt. Leer = niemand, * = alle.
-        </span>
+    // Inside the source form: Enter saves the rule, not the source.
+    <div className="src-rule-form" onKeyDown={(e) => {
+      if (e.key === 'Enter' && !(e.target as HTMLElement).closest('[role="listbox"]')) {
+        e.preventDefault();
+        void save();
+      }
+    }}>
+      <div className="admin-form-grid">
+        <Autocomplete label="Ordner" placeholder="Projekte/2402" value={path} onChange={setPath} data={folders}
+          description="Vorschläge nach dem ersten Lesen." />
+        <TagsInput label="NAS-Gruppen" data={groups} value={ruleGroups} onChange={setRuleGroups} placeholder="leer = niemand, * = alle" />
+        <TextInput label="Notiz" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
       </div>
-      <ErrorBox message={rules.error} />
-      {rules.data && rules.data.length > 0 && (
-        <table className="planliste">
-          <thead><tr><th>Ordner</th><th>NAS-Gruppen</th><th>Notiz</th><th /></tr></thead>
-          <tbody>
-            {rules.data.map((r) => (
-              <tr key={r.id} className="static">
-                <td className="path" style={{ fontSize: 13 }}>{r.path || '(ganze Quelle)'}</td>
-                <td>{r.groups.length ? r.groups.map((g) => <span key={g} className="tag" style={{ marginRight: 4 }}>{g}</span>) : <b>niemand</b>}</td>
-                <td style={{ fontSize: 13 }}>{r.note}</td>
-                <td style={{ textAlign: 'right' }}>
-                  <button type="button" className="open-button" onClick={() => {
-                    setPath(r.path);
-                    setRuleGroups(r.groups);
-                    setNote(r.note ?? '');
-                  }}>Bearbeiten</button>{' '}
-                  <button type="button" className="danger-button" onClick={async () => {
-                    await deleteRule(r.id);
-                    rules.reload();
-                  }}>Löschen</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <form onSubmit={save} className="admin-panel-body">
-        <div className="admin-form-grid">
-          <Autocomplete label="Ordner" placeholder="Projekte/2402" value={path} onChange={setPath} data={folders}
-            description="Pfad in der Quelle. Vorschläge nach dem ersten Lesen." />
-          <TagsInput label="NAS-Gruppen" data={groups} value={ruleGroups} onChange={setRuleGroups} placeholder="z. B. projekte" />
-          <TextInput label="Notiz" value={note} onChange={(e) => setNote(e.currentTarget.value)} />
-        </div>
-        {error && <div role="alert" style={{ color: 'var(--bnb-err, #b91c1c)', fontSize: 14 }}>{error}</div>}
-        <div className="admin-actions">
-          <button type="submit" className="primary-button">Regel speichern</button>
-          <span style={{ fontSize: 13, color: 'var(--d-muted)' }}>Die Rechte im Index werden danach im Hintergrund nachgeführt.</span>
-        </div>
-      </form>
+      {error && <div role="alert" className="admin-check fail">{error}</div>}
+      <div className="admin-actions">
+        <button type="button" className="primary-button small" onClick={save}>Regel speichern</button>
+        <button type="button" className="ghost-button small" onClick={onDone}>Abbrechen</button>
+        <span className="mod-muted">Gilt sofort. Die Rechte im Index werden im Hintergrund nachgeführt.</span>
+      </div>
     </div>
   );
 }
@@ -200,19 +269,16 @@ function ErrorsPanel({ sourceId }: { sourceId: string }) {
   const { data } = useLoad(() => sourceErrors(sourceId), [sourceId]);
   if (!data) return null;
   return (
-    <div className="card">
-      <div className="admin-panel-head"><span className="label">Nicht lesbare Dateien</span></div>
-      <table className="planliste">
-        <thead><tr><th>Datei</th><th>Grund</th></tr></thead>
-        <tbody>
-          {data.map((d) => (
-            <tr key={d.id} className="static">
-              <td className="path" style={{ fontSize: 12 }}>{d.path}</td>
-              <td style={{ fontSize: 13 }}>{d.error}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="card fx-card" id="nicht-lesbar" aria-labelledby="src-errors">
+      <h2 id="src-errors" className="fx-title">Nicht lesbare Dateien</h2>
+      <div className="src-rule-table">
+        {data.map((d) => (
+          <div key={d.id} className="src-error-row">
+            <span className="mono">{d.path}</span>
+            <span className="mod-muted">{d.error}</span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

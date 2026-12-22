@@ -24,7 +24,9 @@ from ..core.config import get_settings
 from ..core.crypto import open_sealed, seal
 from ..core.models import AccessRule, Document, Job, Schedule, Source, User, UserSession
 from ..core.scheduler import ScheduleError, enqueue_now, first_run, validate_timing
+from ..modules import source_status
 from ..modules.indexing import request_refresh
+from ..modules.licence import indexing_allowed
 from ..providers.runtime import instance, registry
 from ..providers.sdk import ProviderContext
 from .deps import DB, admin
@@ -159,7 +161,31 @@ def _source(s: Session, x: Source) -> dict:
     return {"id": str(x.id), "name": x.name, "provider_id": x.provider_id, "provider": pname, "settings": x.settings,
             "secrets": secrets, "default_groups": x.default_groups, "ocr_enabled": x.ocr_enabled, "enabled": x.enabled,
             "last_sync": x.last_sync_at.isoformat() if x.last_sync_at else None, "status": x.last_status,
-            "files": sum(counts.values()), "indexed": counts.get("indexed", 0), "errors": counts.get("error", 0)}
+            "files": sum(counts.values()), "indexed": counts.get("indexed", 0), "errors": counts.get("error", 0),
+            "address": source_status.address(x), **{f"state_{k}": v for k, v in source_status.describe(x).items()},
+            "rules": s.scalar(select(func.count()).select_from(AccessRule).where(AccessRule.source_id == x.id)) or 0}
+
+
+def _runs(s: Session, sid: uuid.UUID, limit: int = 5) -> list[dict]:
+    """The last syncs of one source, newest first, for the "Letzte Läufe" box."""
+    q = (select(Job).where(Job.kind == "sources.sync", Job.dedupe_key == str(sid), Job.status != "merged")
+         .order_by(Job.created_at.desc()).limit(limit))
+    out = []
+    for j in s.scalars(q):
+        r = j.result or {}
+        if j.status in ("queued", "running"):
+            text, ok = ("Wartet" if j.status == "queued" else "Läuft"), None
+        elif j.status == "succeeded" and r.get("skipped"):
+            text, ok = source_status.describe(Source(enabled=True, last_status=f"Fehler: {r['skipped']}"))["text"], False
+        elif j.status == "succeeded":
+            parts = [f"{r[k]} {w}" for k, w in (("new", "neu"), ("changed", "geändert"), ("removed", "gelöscht"))
+                     if r.get(k)]
+            text, ok = ", ".join(parts) or "ohne Änderungen", True
+        else:
+            text, ok = "Fehlgeschlagen", False
+        out.append({"id": str(j.id), "status": j.status, "ok": ok, "text": text,
+                    "at": (j.finished_at or j.created_at).isoformat()})
+    return out
 
 
 def _validate(provider_id: str, settings: dict[str, Any], secrets: dict[str, str]) -> dict[str, Any]:
@@ -184,6 +210,18 @@ def _groups(gs: list[str]) -> list[str]:
 @router.get("/sources")
 def list_sources(s: Session = DB, p: Principal = Depends(admin)) -> list[dict]:
     return [_source(s, x) for x in s.scalars(select(Source).order_by(Source.name))]
+
+
+@router.get("/sources/{sid}")
+def get_source(sid: uuid.UUID, s: Session = DB, p: Principal = Depends(admin)) -> dict:
+    """One source with its last runs and when the next automatic read is due."""
+    x = s.get(Source, sid)
+    if x is None:
+        raise HTTPException(404, "Quelle nicht gefunden.")
+    sch = s.scalar(select(Schedule).where(Schedule.operation == "sources.sync_all"))
+    nxt = {"at": sch.next_run_at.isoformat(), "every_seconds": sch.interval_seconds, "cron": sch.cron} \
+        if sch is not None and sch.enabled else None
+    return {**_source(s, x), "runs": _runs(s, x.id), "next_run": nxt}
 
 
 @router.post("/sources", status_code=201)
@@ -219,6 +257,41 @@ def patch_source(sid: uuid.UUID, body: SourcePatch, s: Session = DB, p: Principa
         request_refresh(s, x.id, actor_id=str(p.id))
     audit.record(s, p.id, "source.update", str(x.id), fields=",".join(body.model_dump(exclude_unset=True)))
     return _source(s, x)
+
+
+class SourceCopy(BaseModel):
+    """What differs in the copy. Every other setting, the secrets and the default groups are taken over."""
+
+    name: str = Field(min_length=1, max_length=200)
+    settings: dict[str, Any] = Field({}, description="Settings that differ, e.g. {\"share\": \"Administration\"}")
+    copy_rules: bool = False
+    sync: bool = True
+
+
+@router.post("/sources/{sid}/duplicate", status_code=201)
+def duplicate_source(sid: uuid.UUID, body: SourceCopy, s: Session = DB, p: Principal = Depends(admin)) -> dict:
+    """A copy of a source, e.g. the same NAS and account with another share (Idee 24). Folder rules only on request:
+    the folders of another share rarely have the same names."""
+    x = s.get(Source, sid)
+    if x is None:
+        raise HTTPException(404, "Quelle nicht gefunden.")
+    secrets = open_sealed(x.secrets_enc, f"source:{x.id}")
+    clean = _validate(x.provider_id, {**x.settings, **body.settings}, secrets)
+    y = Source(id=uuid.uuid4(), name=body.name.strip(), provider_id=x.provider_id, settings=clean,
+               default_groups=list(x.default_groups), ocr_enabled=x.ocr_enabled, enabled=True)
+    y.secrets_enc = seal(secrets, f"source:{y.id}") if secrets else None
+    s.add(y)
+    s.flush()
+    if body.copy_rules:
+        for r in s.scalars(select(AccessRule).where(AccessRule.source_id == x.id)):
+            s.add(AccessRule(source_id=y.id, path_prefix=r.path_prefix, groups=list(r.groups), note=r.note))
+        s.flush()
+    audit.record(s, p.id, "source.duplicate", str(y.id), original=str(x.id), rules=body.copy_rules)  # no secrets
+    queued = False
+    if body.sync and indexing_allowed(s):
+        queued = jobs.enqueue(s, kind="sources.sync", payload={"source_id": str(y.id)}, actor_id=str(p.id),
+                              dedupe_key=str(y.id)) is not None
+    return {**_source(s, y), "queued": queued}
 
 
 @router.delete("/sources/{sid}", status_code=204)
