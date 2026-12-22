@@ -7,7 +7,7 @@ import logging
 import re
 
 from .base import Extracted, ExtractError, Page, clean
-from .meta import pdf_meta, plan_info
+from .meta import ocr_facts, pdf_meta, plan_info
 from .ocr import ocr_available, ocr_pdf
 
 # pypdf logs every small defect ("EOF marker not found", "Ignoring wrong pointing object"). Broken PDFs are normal
@@ -84,10 +84,15 @@ def extract_pdf(data: bytes, *, ocr: bool, languages: str) -> Extracted:
     if texts is None:
         out.note = "Texterkennung fehlgeschlagen: gescannte Seiten sind nicht durchsuchbar"
         return out
+    read = []
     for no, t in texts.items():
         if len(t) > len(out.pages[no - 1].text):
             out.pages[no - 1].text = t
             out.ocr_used = True
+            read.append(no)
+    out.meta.update(ocr_facts(out.pages, sorted(read)))
+    if read:
+        out.meta.update(_plan_facts(out))  # a scanned plan: the title block is only known now
     if len(scanned) > OCR_MAX_PAGES:
         out.note = f"Sehr langer Scan: Texterkennung nur für die ersten {OCR_MAX_PAGES} gescannten Seiten"
     return out

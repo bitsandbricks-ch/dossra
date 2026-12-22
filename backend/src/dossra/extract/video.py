@@ -58,7 +58,26 @@ def extract_video(head: bytes, tail: bytes, size: int) -> Extracted:
         return Extracted(note="Video ohne Metadaten (ffprobe fehlt)")
     info = _ffprobe(head, tail, size)
     lines = video_lines(info)
-    return Extracted(pages=[Page("Videoinfo", "\n".join(lines))] if lines else [])
+    return Extracted(pages=[Page("Videoinfo", "\n".join(lines))] if lines else [], meta=video_facts(lines, info))
+
+
+def video_facts(lines: list[str], info: dict) -> dict:
+    """Duration (seconds), pixels, day taken, camera and GPS for the details panel, from the Videoinfo lines."""
+    values = dict(line.split(": ", 1) for line in lines if ": " in line)
+    out: dict = {}
+    seconds = _number((info.get("format") or {}).get("duration"))
+    if seconds:
+        out["duration"] = round(seconds)
+    size = re.match(r"(\d+) x (\d+)", values.get("Auflösung", ""))
+    if size:
+        out["pixels"] = f"{size.group(1)} × {size.group(2)}"
+    taken = re.match(r"(\d\d)\.(\d\d)\.(\d{4})", values.get("Aufgenommen", ""))
+    if taken:
+        out["taken"] = f"{taken.group(3)}-{taken.group(2)}-{taken.group(1)}"
+    for label, key in (("Kamera", "camera"), ("GPS", "gps")):
+        if values.get(label):
+            out[key] = values[label]
+    return out
 
 
 def _ffprobe(head: bytes, tail: bytes, size: int, kind: str = "Video") -> dict:

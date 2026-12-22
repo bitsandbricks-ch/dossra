@@ -51,7 +51,7 @@ export interface FileMeta {
   comments?: number; tracked_changes?: boolean;
   sheets?: string[]; rows?: number; formulas?: number; external_links?: number;
   slides?: number; notes?: number; slide_titles?: string[];
-  ocr_confidence?: number; uncertain_pages?: string[];
+  ocr_pages?: string[]; uncertain_pages?: string[];
   pixels?: string; camera?: string; lens?: string; exposure?: string; taken?: string; gps?: string; duration?: number;
   schema?: string; project?: string; building?: string; storeys?: number; elements?: number; element_types?: string[]; spaces?: number;
   layers?: number; layer_names?: string[]; units?: string; version?: string; blocks?: string[];

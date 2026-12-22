@@ -9,12 +9,13 @@ The web app (pages/files/FileFacts.tsx) decides labels and groups. Keys, all opt
 - Word: ``comments`` (int), ``tracked_changes`` (bool)
 - Excel: ``sheets`` (list), ``rows`` (int), ``formulas`` (int), ``external_links`` (int)
 - PowerPoint: ``slides`` (int), ``notes`` (int), ``slide_titles`` (list)
-- scans: ``ocr_confidence`` (int, percent), ``uncertain_pages`` (list of page labels)
+- scans: ``ocr_pages`` (list of page labels read by OCR), ``uncertain_pages`` (OCR pages where less than half
+  of the text looks like words)
 - photos and videos: ``pixels`` ("4032 × 3024"), ``camera``, ``lens``, ``exposure``, ``taken`` (ISO date),
   ``gps`` ("47.002100, 8.651400"), videos also ``duration`` (seconds)
-- IFC: ``schema``, ``project``, ``building``, ``storeys`` (int), ``elements`` (int), ``element_types`` (list of
+- IFC: ``schema``, ``program``, ``project``, ``building``, ``storeys`` (int), ``elements`` (int), ``element_types`` (list of
   "Wände 214"), ``spaces`` (int)
-- DXF: ``layers`` (int), ``layer_names`` (list), ``units``, ``version``, ``blocks`` (list)
+- DXF: ``layers`` (int), ``layer_names`` (list), ``units``, ``version``, ``blocks`` (list); plan facts as for PDF
 - e-mail: ``sender``, ``recipients`` (list), ``subject``, ``sent`` (ISO), ``attachments`` (list)
 - ZIP: ``files`` (int), ``folders`` (int), ``unpacked_bytes`` (int), ``contents`` (list of "Pläne (31)")
 - CSV: ``rows`` (int), ``columns`` (int), ``column_names`` (list), ``encoding``, ``delimiter``
@@ -41,7 +42,7 @@ _STOPWORDS = {
 
 # Stored as meta["v"]. Files read with an older version (or before facts existed) are read again for their facts
 # only, without OCR (job index.read_facts). Raise it when an extractor learns new facts.
-FACTS_VERSION = 1
+FACTS_VERSION = 2
 
 # Facts that describe who took a photo, with what and where: dropped when photo metadata is switched off.
 PHOTO_FACTS = {"author", "camera", "lens", "exposure", "taken", "gps"}
@@ -201,3 +202,30 @@ def office_meta(core: ET.Element | None, app: ET.Element | None) -> dict:
 def _text(v: object) -> str | None:
     t = " ".join(str(v or "").replace("\x00", "").split())
     return t[:200] or None
+
+
+# --- scans ----------------------------------------------------------------------------------------------------------
+
+_TOKEN = re.compile(r"\S+")
+
+
+def looks_garbled(text: str) -> bool:
+    """True when less than half of the tokens of an OCR page look like words or numbers (a bad scan, a photo)."""
+    tokens = _TOKEN.findall(text)
+    if len(tokens) < 10:
+        return False
+    good = sum(1 for t in tokens if re.fullmatch(r"[(«\"']?([^\W\d_]{2,}|[\d.,'/:-]+)[)»\"'.,;:!?%]*", t))
+    return good / len(tokens) < 0.5
+
+
+def ocr_facts(pages: list[Page], ocr_nos: list[int]) -> dict:
+    """Which pages Dossra read with OCR (1-based numbers) and which of them came out garbled."""
+    labels = [pages[no - 1].label or f"S. {no}" for no in ocr_nos if 0 < no <= len(pages)]
+    uncertain = [pages[no - 1].label or f"S. {no}" for no in ocr_nos
+                 if 0 < no <= len(pages) and looks_garbled(pages[no - 1].text)]
+    out: dict = {}
+    if labels:
+        out["ocr_pages"] = labels
+    if uncertain:
+        out["uncertain_pages"] = uncertain
+    return out

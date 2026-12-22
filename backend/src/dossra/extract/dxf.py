@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 
 from .base import Extracted, ExtractError, Page, clean
+from .meta import plan_info
 
 _TEXT_TYPES = ("TEXT", "MTEXT", "ATTRIB", "ATTDEF", "DIMENSION", "INSERT")
 
@@ -49,4 +50,29 @@ def extract_dxf(data: bytes) -> Extracted:
         t = _texts(lay)
         if t:
             pages.append(Page(f"Layout {lay.name}", clean("\n".join(t))))
-    return Extracted(pages=[p for p in pages if p.text])
+    pages = [p for p in pages if p.text]
+    return Extracted(pages=pages, meta=dxf_facts(doc, layers, pages))
+
+
+# DXF unit codes ($INSUNITS) shown in the details panel; other codes are left out.
+_UNITS = {1: "Zoll", 2: "Fuss", 4: "Millimeter", 5: "Zentimeter", 6: "Meter", 7: "Kilometer"}
+
+
+def dxf_facts(doc, layers: list[str], pages: list[Page]) -> dict:  # noqa: ANN001 - ezdxf Drawing
+    """Version, units, layers, named blocks, and the title block facts (plan number, scale, index)."""
+    out: dict = {"version": doc.acad_release}
+    if _UNITS.get(doc.units):
+        out["units"] = _UNITS[doc.units]
+    if layers:
+        out["layers"] = len(layers)
+        out["layer_names"] = layers[:30]
+    blocks = sorted(b.name for b in doc.blocks if not b.name.startswith("*") and not b.is_any_layout)
+    if blocks:
+        out["blocks"] = blocks[:20]
+    # The title block is usually on a paper space layout; the model space is the fallback.
+    for page in sorted(pages, key=lambda p: p.label == "Modell"):
+        facts = plan_info(page.text)
+        if facts:
+            out.update(facts)
+            break
+    return out

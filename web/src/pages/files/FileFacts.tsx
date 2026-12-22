@@ -74,7 +74,7 @@ export function factGroups(f: FileDetails): Group[] {
       ['Kommentare', n(m.comments)],
       ['Änderungen verfolgt', m.tracked_changes ? 'ja' : undefined],
       ['Textebene', f.preview.kind === 'image' || f.preview.kind === 'video' ? undefined : textLayer(f)],
-      ['Texterkennung', m.ocr_confidence !== undefined ? `${m.ocr_confidence} %` : undefined],
+      ['Texterkennung', list(m.ocr_pages, 6)],
       ['Unsichere Seiten', list(m.uncertain_pages)],
       ['Sprache', m.language],
       ['Wörter', n(m.words)],
