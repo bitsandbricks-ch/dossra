@@ -36,12 +36,13 @@ TYPE_FILTERS = {
     "text": ["txt", "md"],
     "plan": ["dwg", "dxf"],
     "mail": ["msg", "eml"],
+    "video": ["mp4", "m4v", "mov", "mkv", "avi"],
 }
 
 
 def extensions_for(types: list[str]) -> list[str]:
-    """Filter keys ("word") -> file endings for /api/search. An unknown value is taken as a file ending."""
-    return [e for t in types for e in TYPE_FILTERS.get(t, [t])]
+    """Filter keys ("word") -> file endings for /api/search. Any other value is a file ending (".skp")."""
+    return [e for t in types for e in TYPE_FILTERS.get(t, [t.lstrip(".")])]
 
 
 def _visible_projects(p: Principal):

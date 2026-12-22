@@ -103,17 +103,17 @@ when a filter is applied; "Filter zurücksetzen" clears them all.
 | Pill | Address | Sent to `/api/search` as | Choices from |
 | --- | --- | --- | --- |
 | Art (with results: the tabs above them, `ResultTabs.tsx`, one kind each) | `art=dateien,normen,3d,bilder,projekte,plaene` (all ticked = no `art`) | `typ` = the endings of the ticked file kinds, together with Dateityp; Normen and Projekte only show or hide those cards | fixed list (`ART_KINDS`) and the public data parts that are on (`kinds`); the tabs take their counts from `ext_counts`, the norms and `projects` of the answer |
-| Projekt | `projekt=<id>,<id>` | `projekt` (repeated) | `choices.projects` of the answer; before a search `/api/search/options` (search box from 9 projects) |
-| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | `TYPE_FILTERS` with an ending in `choices.ext` of the answer; before a search all; with a type on, norm rows and project cards are hidden (they are not files of that type) |
-| Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `choices.sources` of the answer; before a search `/api/search/options` |
+| Projekt | `projekt=<id>,<id>` | `projekt` (repeated) | `/api/search/options`: projects with `files` (search box from 9 projects) |
+| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | `ext` of `/api/search/options` (`typesIn`); with a type on, norm rows and project cards are hidden (they are not files of that type) |
+| Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` |
 | Jahr | `jahr=2023` or `2022-2023` | `jahr` (file date) | `/api/search/options` (`years`) |
 
-Dateityp, Projekt and Quelle offer only what the search found, with the number of files. The server counts each menu
-without its own filter (`Searcher._choices`), so another value can be ticked; the other filters apply. A chosen value
-stays listed with 0 files. When a search has more than 1000 matching pages the values are complete but have no number.
-The search page hands them to the search bar through `pages/search/found.ts`.
+Dateityp, Projekt and Quelle offer what the index has, whatever is searched; an ending without an entry in `TYPE_FILTERS`
+is a type of its own (`typ=.skp`). After a search each value has the number of files found, also 0. The server counts
+each menu without its own filter (`Searcher._choices`); the other filters apply. When a search has more than 1000
+matching pages there are no numbers. The search page hands the counts to the search bar through `pages/search/found.ts`.
 
-`/api/search/options` lists only projects the person may see, and only sources and years where they can see at least
+`/api/search/options` lists only projects the person may see, and only sources, endings and years where they can see at least
 one file, so the dropdowns never reveal what the NAS hides. The Art counts come from the search itself, which only
 counts files the person can see; with a Dateityp or Art filter on, the server counts without it, so the menu shows
 what each kind would add. Quelle and Jahr narrow the files only, never the norms.

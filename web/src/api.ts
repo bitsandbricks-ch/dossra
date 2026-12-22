@@ -174,7 +174,7 @@ export interface SearchResult {
   limit: number;
   /** Matching files per extension, over all matches: counts for the "Art" filter. */
   ext_counts?: Record<string, number>;
-  /** What the filter menus offer for this search (first page only). */
+  /** The counts in the filter menus for this search (first page only). */
   choices?: FoundChoices | null;
   /** Visible projects with matching files, most matches first: the project cards among the results. */
   projects?: ProjectHitCard[];
@@ -188,7 +188,7 @@ export interface SearchResult {
   ai?: boolean;
 }
 
-/** Values with matching files, per filter menu; `hits` = files, null when there are too many to count. */
+/** The counts in the filter menus: values with matching files; `hits` = files, null when there are too many to count. */
 export interface FoundChoices {
   /** By file ending. */
   ext: Record<string, number | null>;
@@ -232,10 +232,13 @@ export const search = (p: SearchParams, signal?: AbortSignal) =>
     limit: p.limit, ausschluss: p.ausschluss ?? undefined,
   }, signal);
 
-/** Choices for the filter dropdowns: only projects, sources and years this person can see. */
+/** Choices for the filter dropdowns: only what this person can see. */
 export interface SearchOptions {
-  projects: { id: string; number: string; name: string; status: string }[];
+  /** `files` false: none in the index. */
+  projects: { id: string; number: string; name: string; status: string; files?: boolean }[];
   sources: { id: string; name: string }[];
+  /** Every file ending in the index. */
+  ext?: string[];
   /** Newest first. */
   years: number[];
   /** "Art" filter: public data parts with their own result group (board "Idee 17"). */

@@ -131,7 +131,7 @@ def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None =
 
 
 def _choices(sources: dict, projects: dict, found: dict[str, dict[str, int | None]]) -> dict:
-    """What the filter menus offer for this search: file endings, sources and visible projects with matching files.
+    """The counts in the filter menus for this search: file endings, sources and visible projects with matching files.
     `hits` is the number of files, or None when there are too many to count."""
     return {
         "ext": found["ext"],
@@ -202,8 +202,11 @@ def document_file(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(pri
 
 @router.get("/search/options")
 def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
-    """Choices for the filter dropdowns on the search page: projects, sources and years this person can see.
-    A source or year shows only if the person can see at least one file in it, so the list hides nothing new."""
+    """Choices for the filter dropdowns on the search page: projects, sources, file endings and years this person can
+    see. A source, ending or year shows only if the person can see at least one file with it, so the list hides nothing
+    new. Projects are all listed, for other menus too; `files` says if the index has files of it."""
+    index = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t)).in_index(
+        groups=list(p.nas_groups), hidden_projects=proj.hidden_numbers(s, p), exclude=exclusions.rules(s))
     visible = Document.groups.overlap(list(p.nas_groups) + ["*"])
     projects = s.scalars(proj.visible_query(p).order_by(Project.status != "aktiv", Project.number.desc()))
     sources = s.execute(select(Source.id, Source.name).where(select(Document.id).where(
@@ -211,7 +214,9 @@ def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
     year = func.extract("year", Document.mtime)
     years = s.scalars(select(year).where(visible).group_by(year).order_by(year.desc())).all()
     return {
-        "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status} for x in projects],
+        "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status,
+                      "files": x.number.lower() in index["project"]} for x in projects],
+        "ext": sorted(index["ext"]),
         "sources": [{"id": str(i), "name": n} for i, n in sources],
         "years": [int(y) for y in years],
         # "Art" filter: public data parts with their own search that are on (geodata, board "Idee 17").

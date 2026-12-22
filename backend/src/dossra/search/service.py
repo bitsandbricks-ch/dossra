@@ -399,6 +399,19 @@ class Searcher:
             out[f] = {value: None for value, pages in terms if pages}
         return out
 
+    def in_index(self, *, groups: list[str], hidden_projects: list[str] | None = None,
+                 exclude: list[dict] | None = None) -> dict[str, set[str]]:
+        """What this person's files in the index have, whatever is searched: every file ending ("ext") and project
+        number ("project")."""
+        rules = exclusions.applying(self.index, exclude or [], [])
+        query = tantivy.Query.boolean_query([
+            *self._filters(tantivy.Query.all_query(), groups, None, hidden_projects, None, None, None, True),
+            (tantivy.Occur.Must, tantivy.Query.term_query(self.index.schema, "kind", "file")),
+            *((tantivy.Occur.MustNot, exclusions.query(self.index, r)) for r in rules)])
+        searcher = self.index.searcher()
+        return {f: {value for value, pages in searcher.terms_with_prefix(f, "", filter_query=query) if value and pages}
+                for f in ("ext", "project")}
+
     def _any_of(self, field_name: str, values: list[str]) -> tuple[tantivy.Occur, tantivy.Query]:
         return tantivy.Occur.Must, tantivy.Query.term_set_query(self.index.schema, field_name, values)
 
