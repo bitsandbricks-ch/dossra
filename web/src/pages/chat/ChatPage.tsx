@@ -10,8 +10,10 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { searchOptions, type SearchOptions } from '../../api';
 import { useMe } from '../../auth';
 import { useFeatures } from '../../features';
+import { formatDate } from '../../format';
 import { askAi, failed, plainAnswer } from '../search/ai';
 import { AnswerText, SourcePills } from '../search/AnswerCard';
+import { CorrectDialog } from '../search/CorrectDialog';
 import { SourcePanel } from '../search/SourcePanel';
 import { changeChat, createChat, getChat, listChats, when, type Chat, type ChatDetail, type SavedAnswer } from './api';
 import { ChatDialogs, ProjectSelect, type Dialog } from './ChatDialogs';
@@ -172,7 +174,11 @@ export function ChatPage() {
           {shown?.answers.map((a) => (
             <Entry key={a.id} entry={a} open={open?.answer === a.id ? open.n : null} busy={waiting} askable={askable}
               status={now?.statt === a.id ? status : undefined} onOpen={(n) => setOpen({ answer: a.id, n })}
-              onAgain={() => id && void ask(id, a.question, a.id)} onDelete={() => setDialog({ kind: 'answer', id: a.id })} />
+              onAgain={() => id && void ask(id, a.question, a.id)} onDelete={() => setDialog({ kind: 'answer', id: a.id })}
+              onCorrected={() => {
+                setOpen(null);
+                if (id) void loadChat(id);
+              }} />
           ))}
           {now && !now.statt && <><div className="talk-question">{now.question}</div>{status}</>}
           <div ref={end} className="chat-end" />
@@ -202,7 +208,7 @@ export function ChatPage() {
 }
 
 /** One question with its saved answer. */
-function Entry({ entry, open, busy, askable, status, onOpen, onAgain, onDelete }: {
+function Entry({ entry, open, busy, askable, status, onOpen, onAgain, onDelete, onCorrected }: {
   entry: SavedAnswer;
   open: number | null;
   busy: boolean;
@@ -212,7 +218,9 @@ function Entry({ entry, open, busy, askable, status, onOpen, onAgain, onDelete }
   onOpen: (n: number) => void;
   onAgain: () => void;
   onDelete: () => void;
+  onCorrected: () => void;
 }) {
+  const [correcting, setCorrecting] = useState(false);
   const { answer, question, created } = entry;
   const [copied, setCopied] = useState(false);
   const changed = answer?.sources.some((x) => x.changed);
@@ -225,16 +233,25 @@ function Entry({ entry, open, busy, askable, status, onOpen, onAgain, onDelete }
           <div className="answer-text">
             {!answer && <p className="chat-gone"><IconLock size={17} stroke={1.7} aria-hidden /> Diese Antwort ist ausgeblendet, weil du nicht alle ihre Quellen öffnen kannst.</p>}
             {answer && !answer.found && <p>Dazu steht nichts in den Dateien und Grundlagen, die du öffnen darfst.</p>}
+            {answer?.corrected && <span className="saved-state">Korrigiert am {formatDate(created)}</span>}
             {answer?.found && <AnswerText answer={answer} open={open} onOpen={onOpen} />}
             {changed && <div className="warn-note">Eine Quelle wurde seither geändert. Lass die Frage neu beantworten.</div>}
           </div>
           {answer?.found && <div className="talk-sources"><SourcePills sources={answer.sources} open={open} onOpen={onOpen} /></div>}
           <div className="chat-actions">
             {answer?.found && <button type="button" className="link-button" onClick={copy}>{copied ? 'Kopiert' : 'Kopieren'}</button>}
+            {answer?.found && <button type="button" className="link-button" disabled={busy} onClick={() => setCorrecting(true)}>Korrigieren</button>}
             {askable && <button type="button" className="link-button" disabled={busy} onClick={onAgain}>Neu beantworten</button>}
             <button type="button" className="link-button" disabled={busy} onClick={onDelete}>Antwort löschen</button>
             <span className="chat-when">{when(created)}</span>
           </div>
+          {correcting && answer && (
+            <CorrectDialog id={entry.id} question={question} answer={answer} doubted={null} onClose={() => setCorrecting(false)}
+              onDone={() => {
+                setCorrecting(false);
+                onCorrected();
+              }} />
+          )}
         </article>
       )}
     </>

@@ -194,6 +194,10 @@ export function SearchPage() {
   };
   const openSaved = (id: string) => (n: number) => openPlace({ saved: id, turn: 0, n });
   const savedOpen = (id: string) => (source?.saved === id ? source.n : null);
+  const savedChanged = () => {
+    setOpenSource(null); // its numbers may be others now
+    saved.reload();
+  };
   const goOnInChat = (id: string) => goOn(id).then((chat) => navigate(`/chat/${chat}`),
     (e) => setFailure(e instanceof ApiError ? e.message : 'Der Server ist nicht erreichbar.'));
   const askAgain = (question: string) => (canAsk ? () => update({ q: question, tab: 'ki', art: null, normen: null, doc: null, seite: null }) : undefined);
@@ -320,7 +324,7 @@ export function SearchPage() {
           ) : savedTab ? (
             <div className="answer-col cards">
               {saved.items.map((x) => (
-                <SavedAnswer key={x.id} item={x} full open={savedOpen(x.id)} onOpen={openSaved(x.id)} onGoOn={() => goOnInChat(x.id)} onAgain={askAgain(x.question)} />
+                <SavedAnswer key={x.id} item={x} full open={savedOpen(x.id)} onOpen={openSaved(x.id)} onGoOn={() => goOnInChat(x.id)} onAgain={askAgain(x.question)} onChanged={savedChanged} />
               ))}
               {saved.items.length === 0 && (
                 <div className="card answer-empty" role="status">
@@ -334,7 +338,7 @@ export function SearchPage() {
           {onAll && !ai.answer && saved.items.length > 0 && (
             <SavedAnswer item={saved.items[0]} full={false} open={savedOpen(saved.items[0].id)} onOpen={openSaved(saved.items[0].id)}
               onMore={() => update({ tab: 'antworten', doc: null, seite: null })} more={saved.items.length - 1}
-              onGoOn={() => goOnInChat(saved.items[0].id)} onAgain={askAgain(saved.items[0].question)} />
+              onGoOn={() => goOnInChat(saved.items[0].id)} onAgain={askAgain(saved.items[0].question)} onChanged={savedChanged} />
           )}
           {canAsk && onAll && ai.answer && !hideAnswer && (
             <AnswerPreview answer={ai.answer} talk={ai.turns.length} open={source} onOpen={openPlace}

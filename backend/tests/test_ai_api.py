@@ -517,6 +517,84 @@ def test_the_ai_reads_the_pages_of_saved_answers_but_never_the_answers(env):
     assert env["as"]("chef").get(f"/api/chats/{again['chat_id']}").json()["answers"][0]["answer"]["earlier"] == again["earlier"]
 
 
+def _norm_page(env, who="mit"):
+    """The page of TEST 901, as the source of a correction."""
+    pages = env["as"](who).get("/api/answers/seiten", params={"q": "TEST 901 Abbrand"}).json()
+    assert not any("GEHEIM" in x["text"] for x in pages)  # paid text is not offered
+    page = next(x for x in pages if x["kind"] == "norm")
+    return {"kind": page["kind"], "id": page["id"], "ref": page["ref"]}
+
+
+RIGHT = {"text": "Der Abbrand ist **0.7 mm pro Minute**.", "quote": "Abbrand von 0.7 mm pro Minute"}
+
+
+def test_a_correction_counts_at_once_and_can_be_undone(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import AuditEvent
+
+    _switch_on(env)
+    env["reply"] = _concept
+    first = _ask(env)
+    chef, url = env["as"]("chef"), f"/api/answers/{first['answer_id']}"
+    copy = chef.post(f"{url}/chat").json()["chat_id"]
+    page = _norm_page(env, "chef")
+    chef = env["as"]("chef")
+    assert chef.post(f"{url}/korrektur", json={**RIGHT, **page}).status_code == 204
+    for who in ("mit", "chef"):
+        found, = _answers(env, who, q="Abbrand Minute")  # found by its new words
+        assert found["answer"]["corrected"] and found["answer"]["summary"][0]["text"] == RIGHT["text"]
+        assert [x["title"] for x in found["answer"]["sources"]] == ["TEST 901"]
+        assert "Chef" not in json.dumps(found)
+    for who, chat in (("mit", first["chat_id"]), ("chef", copy)):
+        assert env["as"](who).get(f"/api/chats/{chat}").json()["answers"][0]["answer"]["corrected"]
+    now, before = env["as"]("mit").get(f"{url}/verlauf").json()
+    assert now["id"] is None and now["corrected"] and not before["corrected"] and before["text"] == "Das **Konzept**."
+    with session_scope() as s:
+        assert s.query(AuditEvent).filter_by(action="answer.correct", target=first["answer_id"]).count() == 1
+    assert env["as"]("mit").post(f"{url}/verlauf/{before['id']}").status_code == 204
+    assert not _answers(env, q="Abbrand")[0]["answer"]["corrected"] and _answers(env, q="Abbrand Minute") == []
+    assert [x["corrected"] for x in env["as"]("mit").get(f"{url}/verlauf").json()] == [False, True]
+
+
+def test_a_correction_needs_a_readable_source_that_says_so(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+
+    _switch_on(env)
+    env["reply"] = _concept
+    url = f"/api/answers/{_ask(env)['answer_id']}/korrektur"
+    page = _norm_page(env)
+    mit = env["as"]("mit")
+    assert "wörtlich" in mit.post(url, json={**RIGHT, **page, "quote": "Abbrand von 0.8 mm"}).json()["detail"]
+    r = mit.post(url, json={**RIGHT, **page, "text": "Es sind 0.8 mm."})
+    assert r.status_code == 422 and "0.8" in r.json()["detail"]
+    with session_scope() as s:
+        ids = {d.rel_path: str(d.id) for d in s.query(Document)}
+    for path in ("Projekte/2406/Konzept.pdf", "Normen/SIA/Holzbau.pdf", "Projekte/2503/Scan 17.pdf"):  # not theirs, paid, paid
+        r = mit.post(url, json={"text": "Falsch.", "quote": "Abbrand", "kind": "file", "id": ids[path], "ref": 1})
+        assert r.status_code == 422 and "Quelle" in r.json()["detail"]
+    assert env["as"]("admin").post(url, json={**RIGHT, **page}).status_code == 404  # may not open the answer
+    assert not _answers(env, q="Abbrand")[0]["answer"]["corrected"]
+
+
+def test_a_doubtful_answer_is_no_hint_and_a_new_answer_does_not_undo_a_correction(env):
+    _switch_on(env)
+    env["reply"] = _concept
+    first = _ask(env)
+    url = f"/api/answers/{first['answer_id']}"
+    assert env["as"]("chef").post(f"{url}/fraglich", json={"doubted": True}).status_code == 204
+    assert _answers(env, q="Abbrand")[0]["doubted"]
+    assert _ask(env, who="chef")["earlier"] == []
+    assert not _answers(env, q="Abbrand")[0]["doubted"]  # the new answer goes first
+    page = _norm_page(env)
+    assert env["as"]("mit").post(f"{url}/korrektur", json={**RIGHT, **page}).status_code == 204
+    assert _ask(env)["answer_id"] != first["answer_id"]  # asked again on the search page: a new chat
+    found, = _answers(env, q="Abbrand")
+    assert found["id"] == first["answer_id"] and found["answer"]["corrected"] and not found["doubted"]
+    _ask(env, chat=first["chat_id"], statt=first["answer_id"])  # "Neu beantworten" replaces it, the history keeps it
+    assert [x["corrected"] for x in env["as"]("mit").get(f"{url}/verlauf").json()] == [False, True, False]
+
+
 def test_service_errors_are_german(env):
     _switch_on(env)
     env["status"] = 429

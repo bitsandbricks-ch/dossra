@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..core.auth import Principal
-from ..core.models import Chat, ChatAnswer, Document
+from ..core.models import AnswerVersion, Chat, ChatAnswer, Document
 from ..search.index import SearchIndex
 from ..search.service import _plain
 from . import ai_answers
@@ -47,8 +47,8 @@ def answers_of(s: Session, chat_id: uuid.UUID) -> list[ChatAnswer]:
 def opened(s: Session, p: Principal, index: SearchIndex, rows: list[ChatAnswer]) -> list[dict[str, Any] | None]:
     """The answers with their sources read again; None where this person may not open every source any more."""
     sources = ai_answers.reopen(s, p, index, [(x.answer["words"], x.answer["sources"]) for x in rows])
-    return [None if found is None else {"earlier": [], **x.answer, "question": x.question, "sources": found, "sent": [],
-                                       "sent_talk": 0}
+    return [None if found is None else {"earlier": [], "corrected": False, **x.answer, "question": x.question, "sources": found,
+                                       "sent": [], "sent_talk": 0}
             for x, found in zip(rows, sources, strict=True)]
 
 
@@ -91,6 +91,11 @@ def searchable(question: str, stored: dict[str, Any], labels: list[str]) -> str:
     return _plain("\n".join([question, plain(stored), *labels])) if stored["found"] else ""
 
 
+def keep_version(s: Session, row: ChatAnswer) -> None:
+    """Put the answer into its history before another one takes its place."""
+    s.add(AnswerVersion(answer_id=row.id, answer=row.answer, created_at=row.created_at))
+
+
 def _still_typing(s: Session, p: Principal, question: str, project_id: uuid.UUID | None) -> ChatAnswer | None:
     """The search page asks while someone types, and again when the page is opened again. The person's last chat is taken
     over when it holds only this question or its beginning, so the list does not fill up with halves."""
@@ -98,7 +103,7 @@ def _still_typing(s: Session, p: Principal, question: str, project_id: uuid.UUID
     if chat is None or chat.project_id != project_id:
         return None
     rows = answers_of(s, chat.id)
-    if len(rows) != 1:
+    if len(rows) != 1 or rows[0].answer.get("corrected"):  # a correction is replaced only on request
         return None
     old, new = rows[0].question.lower().rstrip("? "), question.lower().rstrip("? ")
     typing = new.startswith(old) and chat.updated_at > datetime.now(UTC) - TYPING
@@ -124,7 +129,9 @@ def save(s: Session, p: Principal, question: str, result: dict[str, Any], *, cha
         last = s.scalar(select(func.max(ChatAnswer.position)).where(ChatAnswer.chat_id == chat.id))
         replace = ChatAnswer(chat_id=chat.id, position=0 if last is None else last + 1)
         s.add(replace)
-    replace.question, replace.answer, replace.created_at = question, stored, now
+    elif replace.answer.get("corrected"):
+        keep_version(s, replace)
+    replace.question, replace.answer, replace.created_at, replace.doubted_at = question, stored, now, None
     replace.origin_id = None  # asked again, a copy is an answer of its own
     replace.search_text = searchable(question, stored, [x["label"] for x in result["sources"]])
     chat.updated_at = now

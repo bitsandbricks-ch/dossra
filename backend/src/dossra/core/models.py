@@ -546,9 +546,21 @@ class ChatAnswer(Base):
     # "Im Chat weiterfragen" on somebody's answer starts a chat with a copy of it. Only the original is found in search.
     origin_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("chat_answer.id", ondelete="CASCADE"),
                                                         index=True)
-    created_at: Mapped[datetime] = created()
+    # "Als fraglich gemeldet": still found, but no hint for the AI until it is corrected or asked again.
+    doubted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created()  # of the answer that counts now; a correction renews it
 
 
+class AnswerVersion(Base):
+    """An earlier version of a saved answer, replaced by a correction (modules/answers.py). Who replaced it is only in
+    the audit log."""
+
+    __tablename__ = "answer_version"
+    id: Mapped[uuid.UUID] = pk()
+    answer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("chat_answer.id", ondelete="CASCADE"),
+                                                 nullable=False, index=True)
+    answer: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = created()  # when this version was given, not when it was replaced
 
 # --- public data from federal and canton sources (Idee 17, geodata/) -------------------------------------------------
 

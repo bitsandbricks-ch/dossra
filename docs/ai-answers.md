@@ -87,12 +87,26 @@ So nobody asks what somebody else has asked before (`modules/answers.py`, `api/a
 - The project page has a tab Chats with the person's own chats and the office's answers about the project.
 - An answer is found only by people who may see the chat's project **and** open all its sources, checked each time. The
   API never says who asked. The switch "Antworten im Büro auffindbar" on a chat turns it off for that chat.
-- Answers that found nothing are not findable. The same question counts once, with its newest answer.
+- Answers that found nothing are not findable. The same question counts once: with a
+  correction, else with its newest answer.
 - "Im Chat weiterfragen" on somebody's answer starts an own chat with a copy (`origin_id`). Deleting the original
   deletes the copies.
 - For a new question the AI reads the pages first that such answers cite (`answers.hints`). It gets the pages, never the
   answers, so an error is not passed on. The answer then says "Ausgehend von 1 früheren Antwort".
 - With a Dateityp, Quelle, year or folder chosen, search shows files only and no saved answers.
+
+## Corrections
+
+Whoever sees a saved answer may correct it ("Korrigieren", `CorrectDialog.tsx`, second half of `modules/answers.py`):
+
+- A correction names a page and the words on it that prove it. The server checks both like an answer of the AI: the words
+  must stand on the page, every number of the text must stand in them, and paid standards cannot be a source.
+- It replaces the answer at once, for everybody, also in the chats that hold it or started from it.
+- "Verlauf" lists the versions (table `answer_version`), and anyone may put an earlier one back. Versions with a source
+  the person may not open are left out.
+- The page never says who corrected. The audit log does: `answer.correct`, `answer.restore`, `answer.doubt`, `answer.trust`.
+- "Nur als fraglich melden" marks an answer. It is still found, but gives the AI no pages, and the question is asked again.
+- "Neu beantworten" on a corrected answer keeps the correction in the history. The search page by itself never replaces one.
 
 ## What leaves the office
 
