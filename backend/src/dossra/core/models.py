@@ -138,6 +138,8 @@ class Document(Base):
     # SHA-256 of the content (System › Doppelte Dateien). None = not read yet; NO_HASH = not hashed (too large or
     # unreadable), so the backfill job doesn't try again until the file changes.
     sha256: Mapped[str | None] = mapped_column(String(64))
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"),
+                                                comment="facts for the details panel, see extract/meta.py")
     indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created()
     __table_args__ = (

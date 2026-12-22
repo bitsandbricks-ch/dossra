@@ -28,6 +28,9 @@ class Extracted:
     title: str | None = None
     ocr_used: bool = False
     note: str | None = None  # shown to admins next to the file, in German
+    # Facts about the file for the details panel (author, program, page format, camera ...). Keys and value types
+    # are listed in extract/meta.py; values are plain JSON (str, int, list of str).
+    meta: dict = field(default_factory=dict)
 
     @property
     def chars(self) -> int:

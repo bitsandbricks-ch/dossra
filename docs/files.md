@@ -13,7 +13,23 @@ Design: board "Dateiansicht mit Viewer" on the Dossra mock canvas.
 | Header | back to the results, project and folder, file name, "Pfad kopieren" (the smb:// address, else the path), "Im Finder öffnen" (when the source has an `open_url`); see "Opening on the NAS" below |
 | Left | a search field for this file, "2 / 6 Stellen" with up and down, the pages with hits and a snippet each, and the table of contents of the PDF |
 | Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images in a viewer (fitted, click or + to zoom). Videos (mp4, m4v, mov, webm) in the browser's player. Images, videos and IFC models have no search card: the viewer gets the room (Mike). IFC models in 3D (see below), with no text view. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
-| Right | type and pages, size, the element clicked in the 3D view with its property sets, changed, read on, project phase, text layer (original or OCR), the full path, download, the project link |
+| Right | three key figures for the kind of file (pages, hits, page format for a PDF; camera, taken, size for a photo ...), then the facts in groups (Datei, Zeichnung, Inhalt, Aufnahme, Herkunft, Ablage, Zugriff, Duplikate), the element clicked in the 3D view with its property sets, download, the project link. Empty rows are left out. Built by `FileFacts.tsx`, also used in the search side panel (two columns there) |
+
+### Treffer or Ganzes Dokument
+
+After a search a PDF or text file opens in **Treffer** view: only the part of the page around the current hit, with no
+scroll bar, "Seite 3 · Treffer 2 von 6" above it, and "← Vorheriger" / "Nächster Treffer →" below. "Ganzes Dokument"
+switches to the full viewer at the same page (also "Ganze Seite ansehen"). Without a search, or with no hits, the full
+viewer shows. The excerpt is `HitExcerpt.tsx`, shared with the search side panel.
+
+### Facts (`document.meta`)
+
+The facts come from the extractors (`backend/src/dossra/extract/meta.py` lists every key) and are stored per file in
+`document.meta`, so the page doesn't read the NAS for them. `visible_to` (the NAS groups, "alle" for everyone) and
+`copies` (other files with the same content that this person may see) are worked out per request.
+Files indexed before facts existed are read again by the job `index.read_facts` ("Angaben zu älteren Dateien lesen"):
+only the facts, no OCR, the search index stays as it is. It runs after indexing or hashing finishes. When an extractor
+learns new facts, raise `FACTS_VERSION` in `meta.py` and the job reads the files again.
 
 The search card only shows once Dossra has read text from the file (`searchable` in the details). Before that, or
 when a scan had no text for OCR to read, the card says why ("Im Text noch nicht durchsucht.", "Kein Text gefunden.",
@@ -100,9 +116,9 @@ DWG is not read yet (backlog): Autodesk's format is closed and needs the ODA con
 
 - `backend/src/dossra/api/files.py`: the four calls and the permission check
 - `backend/src/dossra/modules/files.py`: project of a file, search inside a file, preview kind, LibreOffice conversion
-- `web/src/pages/files/`: `FilePage.tsx` (the page), `PdfViewer.tsx` (pdf.js), `IfcViewer.tsx` (3D), `TextPages.tsx` (text view),
+- `web/src/pages/files/`: `FilePage.tsx` (the page), `FileFacts.tsx` (key figures and facts), `HitExcerpt.tsx` (the part of a page around a hit), `PdfViewer.tsx` (pdf.js), `IfcViewer.tsx` (3D), `TextPages.tsx` (text view),
   `api.ts`, `files.css`, `pdfjs.ts` (loads pdf.js only when a file is opened), `routes.tsx`
-- Tests: `backend/tests/test_files.py`, `backend/tests/test_extract_dxf.py`, `backend/tests/test_files_api.py` (needs `DOSSRA_TEST_DATABASE_URL`, and
+- Tests: `backend/tests/test_files.py`, `backend/tests/test_extract_meta.py`, `backend/tests/test_extract_dxf.py`, `backend/tests/test_files_api.py` (needs `DOSSRA_TEST_DATABASE_URL`, and
   LibreOffice for the Word test), `web/src/pages/files/FilePage.test.tsx`
 
 pdf.js (Apache-2.0, Mozilla) is used unmodified from the `pdfjs-dist` package. It runs PDFs without scripts.

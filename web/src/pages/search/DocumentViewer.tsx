@@ -7,14 +7,15 @@
  */
 import { Loader } from '@mantine/core';
 import { Link } from 'react-router-dom';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentPageText, type SearchHit } from '../../api';
-import { formatBytes, formatDate, markWords, queryWords } from '../../format';
-import { fileHref, previewUrl } from '../files/api';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { ApiError, documentInfo, type DocumentInfo, type SearchHit } from '../../api';
+import { formatBytes, formatDate, queryWords } from '../../format';
+import { fileDetails, fileHref, previewUrl, type FileDetails } from '../files/api';
 import { folderHref, folderOf } from '../files/folders';
+import { FileFacts } from '../files/FileFacts';
+import { HitExcerpt } from '../files/HitExcerpt';
 import { PathCrumbs } from '../files/PathCrumbs';
 import { finderHref, nasCopyText } from '../files/openOnNas';
-import { Parts } from './Parts';
 
 // The 3D viewer (web-ifc + three.js) is large: loaded only when an IFC file is previewed.
 const IfcViewer = lazy(() => import('../files/IfcViewer').then((m) => ({ default: m.IfcViewer })));
@@ -48,14 +49,14 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
   onClose: () => void;
 }) {
   const [info, setInfo] = useState<DocumentInfo | null>(null);
-  const [text, setText] = useState<DocumentPageText | null>(null);
+  const [details, setDetails] = useState<FileDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const sheet = useRef<HTMLDivElement>(null);
-  const [cut, setCut] = useState({ top: false, bottom: false });
 
   useEffect(() => {
     let alive = true;
     setInfo(null);
+    setDetails(null);
+    fileDetails(id).then((d) => alive && setDetails(d), () => undefined);
     setError(null);
     documentInfo(id).then(
       (d) => alive && setInfo(d),
@@ -71,28 +72,6 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
   // Images and videos show themselves, not their text (EXIF, OCR): no page to load.
   const current = info && !media ? (page ?? startPage(info, hit)) : null;
 
-  useEffect(() => {
-    if (current === null) return;
-    let alive = true;
-    setText(null);
-    documentPage(id, current).then(
-      (t) => alive && setText(t),
-      () => alive && setText({ no: current, label: null, text: '' }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [id, current]);
-
-  // Show the excerpt around the first match, and fade the edges where text is cut off.
-  useLayoutEffect(() => {
-    const el = sheet.current;
-    if (!el) return;
-    const mark = el.querySelector('mark');
-    el.scrollTop = mark ? Math.max(0, mark.offsetTop - 48) : 0;
-    setCut({ top: el.scrollTop > 0, bottom: el.scrollTop + el.clientHeight < el.scrollHeight - 1 });
-  }, [text]);
-
   const hitLabels = [...new Set([hit?.page, ...(hit?.pages ?? [])].filter(Boolean) as string[])];
   const words = queryWords(query);
   const [said, setSaid] = useState('');
@@ -102,7 +81,6 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
     ? (hitLabels.length ? info.pages.filter((p) => hitLabels.includes(labelOf(p))) : info.pages.slice(0, 12))
     : [];
   const at = pills.findIndex((p) => p.no === current);
-  const project = hit?.project ?? null;
 
   return (
     <section className="panel fade" aria-label="Vorschau">
@@ -149,15 +127,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
           )}
           {!media && info.pages.length > 0 && (
             <div className="panel-stage">
-              <div ref={sheet} className={`panel-page${cut.top ? ' cut-top' : ''}${cut.bottom ? ' cut-bottom' : ''}`} aria-live="polite">
-                {text === null ? (
-                  <Loader size="xs" color="dark" aria-label="Lädt" />
-                ) : text.text ? (
-                  <Parts parts={markWords(text.text, words)} />
-                ) : (
-                  <span style={{ color: 'var(--d-faint)' }}>Auf dieser Seite wurde kein Text gefunden.</span>
-                )}
-              </div>
+              {current !== null && <HitExcerpt docId={id} pageNo={current} words={words} />}
             </div>
           )}
           {pills.length > 0 && (
@@ -190,24 +160,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
             </button>
           </div>
           <span className="bnb-sr-only" role="status">{said}</span>
-          <div className="panel-grid">
-            <div>
-              <div className="label">Projekt</div>
-              {project ? <><span className="pnr">{project.number}</span> {project.name}</> : '–'}
-            </div>
-            <div>
-              <div className="label">Phase</div>
-              {project?.phase ?? '–'}
-            </div>
-            <div>
-              <div className="label">Quelle</div>
-              {hit?.source ?? '–'}
-            </div>
-            <div>
-              <div className="label">Gelesen</div>
-              {info.status === 'indexed' ? (info.ocr ? 'mit OCR' : 'Text') : info.status === 'error' ? 'nicht lesbar' : 'noch nicht'}
-            </div>
-          </div>
+          {details ? <FileFacts file={details} hits={hit?.places ?? undefined} columns={2} /> : null}
           <div className="path" style={{ marginTop: 0 }}>
             <PathCrumbs sourceId={sourceId} sourceName={info.source?.name ?? hit?.source} path={info.path} fileId={info.id} q={query} />
           </div>

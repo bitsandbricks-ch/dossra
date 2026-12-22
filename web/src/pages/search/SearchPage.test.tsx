@@ -484,6 +484,11 @@ describe('search page', () => {
         modified: HIT.modified, status: 'indexed', note: null, ocr: true, open_url: null,
         pages: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((no) => ({ no, label: String(no), chars: 100 })) },
       '/api/documents/d1/pages/7': { no: 7, label: '7', text: 'Wände in Holzelementbau mit EI 30.' },
+      '/api/files/d1': { id: 'd1', name: 'Brandschutzkonzept.pdf', title: null, ext: 'pdf', size: 120000, modified: HIT.modified,
+        path: HIT.path, folder: '', source: { id: 's1', name: 'NAS', provider: 'smb' }, open_url: null,
+        project: { id: 'p1', number: '2417', name: 'Doppelkindergarten', phase: 'Ausführung' }, status: 'indexed', note: null,
+        searchable: true, ocr: true, page_count: 9, indexed_at: HIT.modified, preview: { kind: 'pdf', source: 'original', ready: true },
+        meta: { author: 'Bauleitung', page_format: 'A4 hoch' }, visible_to: ['Projekte'], copies: 1 },
     });
     page('/?q=Holzelementbau');
     await userEvent.click((await screen.findByRole('listitem', { name: /Brandschutzkonzept Kindergarten/ })).querySelector('.card-snippet')!);
@@ -498,7 +503,11 @@ describe('search page', () => {
     expect(v.getByRole('link', { name: 'Datei öffnen' })).toHaveAttribute('href', '/dateien/d1?q=Holzelementbau&seite=7');
     expect(v.getByRole('link', { name: 'Im Ordner anzeigen' })).toHaveAttribute('href',
       '/dateien/ordner/s1?pfad=Projekte%2F2417_Doppelkindergarten%2F04_Ausf%C3%BChrung&datei=d1&q=Holzelementbau');
-    expect(v.getByText('2417')).toBeInTheDocument();
+    // The same facts as on the file page (FileFacts), in two columns.
+    expect(await v.findByText('2417 Doppelkindergarten')).toBeInTheDocument();
+    expect(v.getByText('Bauleitung')).toBeInTheDocument();
+    expect(v.getByText('A4 hoch')).toBeInTheDocument();
+    expect(v.getByText('1 weitere Kopie auf dem NAS')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('doc=d1');
   });
 
