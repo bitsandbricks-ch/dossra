@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
@@ -76,9 +76,9 @@ describe('shell', () => {
   it('hides the System section from people who are not admins', async () => {
     mockFetch({ '/api/auth/me': ME, '/api/overview': OVERVIEW });
     renderApp();
-    await screen.findByRole('navigation', { name: 'Bereiche' });
-    expect(screen.getByRole('link', { name: /Projekte/ })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /System/ })).not.toBeInTheDocument();
+    const rail = await screen.findByRole('navigation', { name: 'Bereiche' });
+    expect(within(rail).getByRole('link', { name: /Projekte/ })).toBeInTheDocument();
+    expect(within(rail).queryByRole('link', { name: /System/ })).not.toBeInTheDocument();
   });
 
   it('shows System to admins', async () => {

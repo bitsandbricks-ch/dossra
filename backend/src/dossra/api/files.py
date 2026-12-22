@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import mimetypes
 import uuid
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -21,7 +22,7 @@ from ..core.access import EVERYONE, may_see
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import DOC_INDEXED, Document, DocumentPage, Source
-from ..modules import files
+from ..modules import files, start
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
 from .deps import DB, principal
@@ -57,6 +58,7 @@ def _disposition(kind: str, name: str) -> str:
 def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     """Everything the details page shows next to the viewer."""
     d = _visible(s, p, doc_id)
+    start.remember_visit(s, p, d.id, datetime.now(UTC))  # Start page "Zuletzt geöffnet"
     src = s.get(Source, d.source_id)
     pr = files.project_of(s, p, d)
     kind = files.preview_kind(d)

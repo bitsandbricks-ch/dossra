@@ -35,10 +35,46 @@ export function rememberSearch(q: string) {
   const [newest, ...rest] = recentSearches();
   const refines = newest !== undefined && (text.startsWith(newest) || newest.startsWith(text));
   const others = (refines ? rest : [newest, ...rest]).filter((x) => x !== undefined && x !== text);
+  const kept = [text, ...others].slice(0, 10);
+  const info = recentInfo();
+  const next: Record<string, RecentInfo> = {};
+  for (const k of kept) if (info[k]) next[k] = info[k];
+  next[text] = { at: new Date().toISOString(), hits: info[text]?.hits };
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([text, ...others].slice(0, 10)));
+    localStorage.setItem(RECENT_KEY, JSON.stringify(kept));
+    localStorage.setItem(RECENT_INFO_KEY, JSON.stringify(next));
   } catch {
     // private mode or full: recent searches are a convenience only
+  }
+}
+
+const RECENT_INFO_KEY = 'dossra.recent-search-info';
+
+/** When a recent search was made and how many files it found (Start page "Zuletzt gesucht"). */
+export interface RecentInfo {
+  at: string;
+  hits?: number;
+}
+
+export function recentInfo(): Record<string, RecentInfo> {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_INFO_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The search page found ``hits`` files for ``q``: kept with the recent search, if it is one. */
+export function rememberHits(q: string, hits: number) {
+  const text = q.trim();
+  const info = recentInfo();
+  if (!info[text] || info[text].hits === hits) return;
+  info[text] = { ...info[text], hits };
+  try {
+    localStorage.setItem(RECENT_INFO_KEY, JSON.stringify(info));
+  } catch {
+    // see rememberSearch
   }
 }
 

@@ -14,8 +14,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
 import { useFeatures } from '../../features';
-import { ApiError, dataSearch, overview, search, type DataGroup, type Overview, type SearchHit, type SearchResult } from '../../api';
-import { formatNumber, queryTokens } from '../../format';
+import { ApiError, dataSearch, search, type DataGroup, type SearchHit, type SearchResult } from '../../api';
+import { formatNumber } from '../../format';
 import { useAnswer } from './ai';
 import { AnswerCard, AnswerPreview, type OpenSource } from './AnswerCard';
 import { DocumentViewer } from './DocumentViewer';
@@ -27,10 +27,12 @@ import { goOn } from '../chat/api';
 import { setFound } from './found';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
 import { rememberLastSearch } from './lastSearch';
+import { rememberHits } from '../../shell/TypeAhead';
 import { ResultCards } from './ResultCards';
 import { ResultsTable } from './ResultsTable';
 import { ResultTabs } from './ResultTabs';
 import { SourcePanel } from './SourcePanel';
+import { StartView } from './StartView';
 
 export const PAGE_SIZE = 20;
 /** The most results the address can ask for at once ("anzahl"); the server allows up to 1000. */
@@ -119,6 +121,8 @@ export function SearchPage() {
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
+        // Start page "Zuletzt gesucht": the number of files, for a search without filters only.
+        if (!typesKey && !projektKey && !quelleKey && !jahr && !ordner) rememberHits(q, r.documents);
         setFound(r.choices ?? null);
         setMore([]);
         setNextOffset(shownRef.current);
@@ -274,7 +278,7 @@ export function SearchPage() {
       <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt.length === 1 ? projekt[0] : null }}
         note={projekt.length > 1 ? 'Eine gespeicherte Suche kann nur ein Projekt enthalten. Diese wird ohne Projektfilter gespeichert.' : undefined} />
 
-      {!q.trim() && <StartView onProject={(id) => update({ projekt: id })} onExample={(ex) => update({ q: ex })} />}
+      {!q.trim() && <StartView onSearch={(text) => update({ q: text })} />}
 
       {noGroups && (
         <div className="notice error" role="alert">
@@ -502,68 +506,6 @@ function LoadOnScroll({ onVisible, busy }: { onVisible: () => void; busy: boolea
   return (
     <div ref={el} className="load-hint" aria-hidden={!busy}>
       {busy && <><span className="spinner" />Lädt weitere {PAGE_SIZE} …</>}
-    </div>
-  );
-}
-
-/** With nothing typed: recent projects to search in, and a few examples of the search language. */
-function StartView({ onProject, onExample }: { onProject: (id: string) => void; onExample: (q: string) => void }) {
-  const [data, setData] = useState<Overview | null>(null);
-  useEffect(() => {
-    overview().then(setData, () => setData(null));
-  }, []);
-  const examples = ['Brandschutz UND Holzbau', '"Geländerhöhe"', 'Fenster* NICHT Offerte', 'typ:pdf Baubewilligung'];
-  const { areas, labels } = useFeatures();
-
-  return (
-    <div className="search-body fade">
-      {areas.projects && <section className="planliste-wrap" aria-label={`Aktive ${labels.projects}`}>
-        <table className="planliste">
-          <thead>
-            <tr>
-              <th style={{ width: 80 }}>{labels.project}</th>
-              <th>Name</th>
-              <th>Phase</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(data?.projects ?? []).map((p) => (
-              <tr key={p.id} onClick={() => onProject(p.id)}>
-                <td className="pnr">{p.number}</td>
-                <td>
-                  <button type="button" onClick={(e) => { e.stopPropagation(); onProject(p.id); }} className="link-reset">
-                    {p.name}
-                  </button>
-                </td>
-                <td style={{ color: 'var(--d-muted)' }}>{p.phase ?? ''}</td>
-              </tr>
-            ))}
-            {data && data.projects.length === 0 && (
-              <tr>
-                <td colSpan={3} style={{ color: 'var(--d-muted)' }}>Noch keine aktiven {labels.projects}.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        <div className="list-foot">{labels.project} wählen, um nur darin zu suchen.</div>
-      </section>}
-      <aside className="aside">
-        <section className="schild">
-          <div className="schild-head">
-            <span className="label" style={{ fontSize: 10 }}>Beispiele</span>
-          </div>
-          <div className="schild-body">
-            {examples.map((ex) => (
-              <button key={ex} type="button" className="chip-add" style={{ textAlign: 'left' }} onClick={() => onExample(ex)}>
-                {queryTokens(ex).map((t, i) => (t.op ? <span key={i} className="op">{t.text}</span> : <span key={i}>{t.text}</span>))}
-              </button>
-            ))}
-            <div style={{ color: 'var(--d-muted)' }}>
-              Jeder Treffer nennt Dokument und Seite. Dossra ist eine Recherchehilfe, keine Prüfung.
-            </div>
-          </div>
-        </section>
-      </aside>
     </div>
   );
 }
