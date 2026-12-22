@@ -27,6 +27,21 @@ def test_zone_code(type_code, legend, want):
     assert oereb.zone_code(type_code, legend) == want
 
 
+def _land_use(*rows: tuple[str, str, int | None]) -> dict:
+    """An extract as Schwyz sends it: no sub-theme, only the federal type code (seen live 2026-12-22)."""
+    return {"GetExtractByIdResponse": {"extract": {"RealEstate": {"RestrictionOnLandownership": [
+        {"Theme": {"Code": "ch.Nutzungsplanung"}, "TypeCode": code, "AreaShare": area,
+         "LegendText": [{"Language": "de", "Text": legend}]} for code, legend, area in rows]}}}}
+
+
+def test_zone_is_the_base_use_not_an_overlay():
+    hazard = ("53.9.1", "Perimeter Abgrenzung Gefahrenkarte", 422)
+    s = oereb.summarize(_land_use(hazard, ("52.5.1", "Gewässerraumzone (überlagert)", 67),
+                                  ("12.1.1", "Gewerbezone", 48), ("11.4.1", "Wohnzone 4 Geschosse a", 422)))
+    assert s["zone_label"] == "Wohnzone 4 Geschosse a" and s["zone"] is None
+    assert oereb.summarize(_land_use(hazard))["zone_label"] is None  # only overlays: no zone rather than a wrong one
+
+
 def test_summarize_extract():
     s = oereb.summarize(geo_fake.EXTRACT)
     assert s["egrid"] == geo_fake.EGRID and s["area"] == 1240 and s["number"] == "1234"
