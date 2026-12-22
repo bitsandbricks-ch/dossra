@@ -67,6 +67,7 @@ def create_app() -> FastAPI:
     from .api import (
         admin,
         admin_ai,
+        admin_content,
         admin_duplicates,
         admin_exclusions,
         admin_jobs,
@@ -95,7 +96,8 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="Dossra", version=__version__, lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
     for r in (auth.router, search.router, projects.router, norms_api.router, grundlagen_api.router, admin.router,
-              admin_jobs.router, admin_duplicates.router, admin_exclusions.router, admin_overview.router, features.router,
+              admin_jobs.router, admin_duplicates.router, admin_content.router, admin_exclusions.router,
+              admin_overview.router, features.router,
               standort.router,
               saved_searches.router, files.router, licence.router, home.router,
               folders.router, daten.router):

@@ -94,13 +94,13 @@ export function SourcesPage() {
               <span role="cell" className="src-when">{s.last_sync ? formatAgo(s.last_sync) : 'noch nie'}</span>
               <span role="cell"><StateChip source={s} /></span>
               <span role="cell" className="src-actions">
-                <Link to={`/admin/quellen/${s.id}`} className="ghost-button small">Bearbeiten</Link>
+                <Link to={`/admin/quellen/${s.id}/einstellungen`} className="ghost-button small">Bearbeiten</Link>
                 <Menu position="bottom-end" radius="md" shadow="md" withinPortal>
                   <Menu.Target>
                     <button type="button" className="src-more" aria-label={`Weitere Aktionen für ${s.name}`}>⋯</button>
                   </Menu.Target>
                   <Menu.Dropdown miw={210}>
-                    <Menu.Item onClick={() => navigate(`/admin/quellen/${s.id}`)}>Bearbeiten</Menu.Item>
+                    <Menu.Item onClick={() => navigate(`/admin/quellen/${s.id}/einstellungen`)}>Bearbeiten</Menu.Item>
                     <Menu.Item onClick={() => setCopyOf(s)}>Duplizieren</Menu.Item>
                     <Menu.Item onClick={() => act(async () => {
                       await syncSource(s.id);
@@ -128,7 +128,7 @@ export function SourcesPage() {
         onClose={() => setCopyOf(null)}
         onDone={(copy) => {
           setCopyOf(null);
-          navigate(`/admin/quellen/${copy.id}`);
+          navigate(`/admin/quellen/${copy.id}/einstellungen`);
         }} />
       <RemoveDialog source={removing} onClose={() => setRemoving(null)} onRemoved={() => {
         setRemoving(null);

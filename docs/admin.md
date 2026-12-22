@@ -77,3 +77,26 @@ empty before the first sync). Saving or deleting a rule queues a background job 
   one address field; its parts open with "Einzeln bearbeiten". The save bar lists what differs from the stored source.
   Folder rules apply at once, apart from the save bar.
 - `GET /api/admin/sources/{id}` adds the last five `sources.sync` runs and the next automatic read.
+
+## Inhalt of a source (board "Idee 5")
+
+`/admin/quellen/<id>` opens the tab **Inhalt**: what Dossra holds of this source, folder by folder. The settings moved
+to the tab **Einstellungen** (`/admin/quellen/<id>/einstellungen`); the list's "Bearbeiten" goes there.
+
+- Counts on top: files, in the index, waiting, only name and data, problems, folders.
+- Chips `Alle / Probleme / Wartet / Nur Name`, plus Dateityp, Geändert and a name filter. Without a filter the list
+  shows the open folder's subfolders and files. With a filter it shows matching files in the folder **and below**,
+  each with its subfolder, so "Probleme" lists every problem at once.
+- The folder tree (same look as the folder browser) shows a red count of problem files per folder.
+- Each file's state is said in plain German: `Im Index` (with page count, `· OCR` when the text came from OCR),
+  `Nur Name und Daten` / `Kein Text gefunden`, `Wartet`, or a problem (`Passwortgeschützt`, `Datei beschädigt`,
+  `Zu gross`, `Zeitüberschreitung`, `NAS-Fehler beim Lesen`, else `Nicht lesbar`). The raw error stays in the second
+  line. The mapping is `state_of()` in `backend/src/dossra/api/admin_content.py`; add a pattern to `PROBLEMS` when a
+  new error text shows up.
+- **NAS groups still apply.** The page uses the admin's own groups like the folder browser. Files in folders the
+  admin can't see are only counted ("N Dateien liegen in Ordnern, die du auf dem NAS nicht siehst"), never named.
+- Files that an exclusion rule hides are not in the index at all, so they are not listed here.
+
+API: `GET /api/admin/sources/{id}/content?pfad=&zustand=alle|probleme|wartet|nurname&typ=pdf&geaendert=30&name=&offset=`
+returns `totals`, `types`, `levels` (the tree from the top down to `pfad`), `files` (50 per page, `more` for the next
+page). Tests: `backend/tests/test_admin_content.py`, web in `AdminPages.test.tsx`.

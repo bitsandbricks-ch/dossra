@@ -4,13 +4,13 @@
  * run is said in plain words at the top, with what to do.
  */
 import { Autocomplete, TagsInput, TextInput } from '@mantine/core';
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, NavLink, useNavigate, useParams } from 'react-router-dom';
 import { formatAgo, formatNumber } from '../../format';
 import { NotFoundPage } from '../NotFoundPage';
 import {
   deleteRule, getSource, listGroups, listProviders, listRules, putRule, sourceErrors, sourceFolders, syncSource, testSource,
-  updateSource, type CheckResult, type Rule,
+  updateSource, type CheckResult, type Provider, type Rule, type SourceDetail,
 } from './api';
 import { AdminTabs, CheckLine, ErrorBox, Loading, useLoad } from './common';
 import { DuplicateDialog } from './DuplicateDialog';
@@ -18,16 +18,25 @@ import { formatInterval } from './settingsForm';
 import { SourceForm } from './SourceForm';
 import { RemoveDialog, StateChip, STATE_TONE } from './SourcesPage';
 
-export function SourceDetailPage() {
-  const { id = '' } = useParams();
+interface FrameContext {
+  source: SourceDetail;
+  provider: Provider | undefined;
+  /** Read the source again, e.g. after saving. */
+  reload: () => void;
+  /** Show a line under the head ("Gespeichert.", "Lesen gestartet …"). */
+  say: (text: string) => void;
+}
+
+/**
+ * Head of a source's pages: name, chips, the main actions, a note when the last run failed, and the tabs «Inhalt»
+ * (board "Idee 5") and «Einstellungen» (board "Idee 24b"). The tab's content comes from `children`.
+ */
+export function SourceFrame({ id, children }: { id: string; tab: 'inhalt' | 'einstellungen'; children: (ctx: FrameContext) => ReactNode }) {
   const detail = useLoad(() => getSource(id), [id]);
   const providers = useLoad(listProviders);
-  const groups = useLoad(listGroups);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [formKey, setFormKey] = useState(0);
   const navigate = useNavigate();
 
   if (detail.error?.includes('nicht gefunden')) return <NotFoundPage />;
@@ -56,12 +65,6 @@ export function SourceDetailPage() {
     detail.reload();
   }
 
-  async function pause() {
-    await updateSource(source.id, { enabled: !source.enabled });
-    setFormKey((k) => k + 1);
-    detail.reload();
-  }
-
   return (
     <>
       <AdminTabs />
@@ -85,7 +88,41 @@ export function SourceDetailPage() {
           <Link to="/admin/aufgaben">Protokoll ›</Link>
         </div>
       )}
+      <nav className="src-tabs" aria-label="Quelle">
+        <NavLink to={`/admin/quellen/${source.id}`} end>Inhalt</NavLink>
+        <NavLink to={`/admin/quellen/${source.id}/einstellungen`}>Einstellungen</NavLink>
+      </nav>
+      {children({ source, provider, reload: detail.reload, say: setMessage })}
+      <DuplicateDialog source={copying ? source : null} provider={provider} onClose={() => setCopying(false)}
+        onDone={(copy) => {
+          setCopying(false);
+          navigate(`/admin/quellen/${copy.id}/einstellungen`);
+        }} />
+    </>
+  );
+}
 
+/** /admin/quellen/:id/einstellungen (board "Idee 24b"): the form in sections, the state and last runs on the right. */
+export function SourceDetailPage() {
+  const { id = '' } = useParams();
+  return <SourceFrame id={id} tab="einstellungen">{(ctx) => <Settings {...ctx} />}</SourceFrame>;
+}
+
+function Settings({ source, provider, reload, say }: FrameContext) {
+  const groups = useLoad(listGroups);
+  const [removing, setRemoving] = useState(false);
+  const [copying, setCopying] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const navigate = useNavigate();
+
+  async function pause() {
+    await updateSource(source.id, { enabled: !source.enabled });
+    setFormKey((k) => k + 1);
+    reload();
+  }
+
+  return (
+    <>
       <div className="mod-layout src-layout">
         <div className="ms-main">
           {provider ? (
@@ -95,9 +132,9 @@ export function SourceDetailPage() {
               onSubmit={async (input) => {
                 const { provider_id: _ignored, ...rest } = input;
                 await updateSource(source.id, rest);
-                setMessage('Gespeichert.');
+                say('Gespeichert.');
                 setFormKey((k) => k + 1);
-                detail.reload();
+                reload();
               }} />
           ) : (
             <section className="card fx-card">Der Anschluss «{source.provider_id}» ist auf diesem Server nicht installiert.</section>
@@ -113,7 +150,7 @@ export function SourceDetailPage() {
             <dl className="src-facts">
               <div><dt>Dateien</dt><dd className="mono">{formatNumber(source.files)}</dd></div>
               <div><dt>Im Index</dt><dd className="mono">{formatNumber(source.indexed)}</dd></div>
-              <div><dt>Nicht lesbar</dt><dd>{source.errors ? <a href="#nicht-lesbar">{formatNumber(source.errors)} ansehen</a> : '–'}</dd></div>
+              <div><dt>Nicht lesbar</dt><dd>{source.errors ? <Link to={`/admin/quellen/${source.id}?zustand=probleme`}>{formatNumber(source.errors)} ansehen</Link> : '–'}</dd></div>
               <div><dt>Zuletzt gelesen</dt><dd>{source.last_sync ? formatAgo(source.last_sync) : 'noch nie'}</dd></div>
               {source.next_run && source.enabled && (
                 <div>
@@ -142,7 +179,7 @@ export function SourceDetailPage() {
           <section className="card fx-card src-more-actions" aria-labelledby="src-more">
             <h2 id="src-more" className="fx-title">Weitere Aktionen</h2>
             <button type="button" className="link-button" onClick={() => setCopying(true)}>Duplizieren, z. B. für eine andere Freigabe</button>
-            <Link to={`/dateien/ordner/${source.id}`}>Dateien durchsehen</Link>
+            <Link to={`/admin/quellen/${source.id}`}>Inhalt durchsehen</Link>
             <button type="button" className="link-button" onClick={pause}>{source.enabled ? 'Pausieren' : 'Fortsetzen'}</button>
             <div className="src-remove">
               <button type="button" className="link-button danger" onClick={() => setRemoving(true)}>Quelle entfernen …</button>
@@ -151,11 +188,10 @@ export function SourceDetailPage() {
           </section>
         </aside>
       </div>
-
       <DuplicateDialog source={copying ? source : null} provider={provider} onClose={() => setCopying(false)}
         onDone={(copy) => {
           setCopying(false);
-          navigate(`/admin/quellen/${copy.id}`);
+          navigate(`/admin/quellen/${copy.id}/einstellungen`);
         }} />
       <RemoveDialog source={removing ? source : null} onClose={() => setRemoving(false)} onRemoved={() => navigate('/admin/quellen')} />
     </>
