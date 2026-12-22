@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import re
 import xml.etree.ElementTree as ET  # noqa: S405 - parses Office XML from the NAS; no DTDs or entities are expanded
 import zipfile
 
 from .base import Extracted, ExtractError, Page, clean, is_encrypted_office, open_zip
+from .meta import office_meta
 from .pdf import clean_title
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -35,6 +37,11 @@ def _xml(z: zipfile.ZipFile, name: str) -> ET.Element | None:
         return ET.fromstring(raw)  # noqa: S314 - see the DOCTYPE check above
     except ET.ParseError:
         return None
+
+
+def _props(z: zipfile.ZipFile) -> dict:
+    """Author, last editor, revision, creation day and program from docProps."""
+    return office_meta(_xml(z, "docProps/core.xml"), _xml(z, "docProps/app.xml"))
 
 
 def _core_title(z: zipfile.ZipFile) -> str | None:
@@ -144,7 +151,13 @@ def extract_docx(data: bytes) -> Extracted:
     while len(texts) > 1 and not texts[-1]:
         texts.pop()
     extra_text = clean("\n".join(_dedupe(extra.pages[0])))
-    out = Extracted(title=_core_title(z))
+    out = Extracted(title=_core_title(z), meta=_props(z))
+    comments = _xml(z, "word/comments.xml")
+    n_comments = len(comments.findall(f"{W}comment")) if comments is not None else 0
+    if n_comments:
+        out.meta["comments"] = n_comments
+    if body.find(f".//{W}ins") is not None or body.find(f".//{W}del") is not None:
+        out.meta["tracked_changes"] = True
     if len(texts) == 1:
         out.pages = [Page("Dokument", clean(texts[0] + "\n" + extra_text))]
     else:
@@ -180,6 +193,9 @@ def _cell(v: object) -> str:
     return str(v).strip()
 
 
+_FORMULA = re.compile(rb"<f[ >]")
+
+
 def extract_xlsx(data: bytes, max_chars: int) -> Extracted:
     import openpyxl
 
@@ -189,14 +205,24 @@ def extract_xlsx(data: bytes, max_chars: int) -> Extracted:
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as exc:  # noqa: BLE001
         raise ExtractError(f"Excel-Datei nicht lesbar: Datei ist beschädigt ({type(exc).__name__})") from exc
-    out = Extracted(title=clean_title(wb.properties.title))
+    z = open_zip(data, "Excel-Datei")
+    out = Extracted(title=clean_title(wb.properties.title), meta=_props(z))
+    out.meta["sheets"] = [ws.title for ws in wb.worksheets][:50]
+    links = sum(1 for n in z.namelist() if n.startswith("xl/externalLinks/externalLink"))
+    if links:
+        out.meta["external_links"] = links
+    formulas = sum(len(_FORMULA.findall(z.read(n))) for n in z.namelist() if n.startswith("xl/worksheets/sheet"))
+    if formulas:
+        out.meta["formulas"] = formulas
     total = 0
+    rows = 0
     try:
         for ws in wb.worksheets:
             lines: list[str] = []
             for row in ws.iter_rows(values_only=True):
                 vals = [_cell(v) for v in row if v is not None and str(v).strip()]
                 if vals:
+                    rows += 1
                     line = " | ".join(vals)
                     lines.append(line)
                     total += len(line)
@@ -212,6 +238,7 @@ def extract_xlsx(data: bytes, max_chars: int) -> Extracted:
         out.note = "Excel-Datei teilweise beschädigt: nur die ersten Blätter sind durchsuchbar"
     finally:
         wb.close()
+    out.meta["rows"] = rows
     return out
 
 
@@ -240,10 +267,23 @@ def extract_pptx(data: bytes) -> Extracted:
         prs = Presentation(io.BytesIO(data))
     except Exception as exc:  # noqa: BLE001
         raise ExtractError(f"PowerPoint-Datei nicht lesbar: Datei ist beschädigt ({type(exc).__name__})") from exc
-    out = Extracted(title=clean_title(prs.core_properties.title))
+    z = open_zip(data, "PowerPoint-Datei")
+    out = Extracted(title=clean_title(prs.core_properties.title), meta=_props(z))
+    titles: list[str] = []
+    notes = 0
     for i, slide in enumerate(prs.slides, 1):
         parts = _shape_texts(slide.shapes)
+        title = slide.shapes.title.text_frame.text.strip() if slide.shapes.title is not None else ""
+        if title:
+            titles.append(clean(title).replace("\n", " "))
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
+            if slide.notes_slide.notes_text_frame.text.strip():
+                notes += 1
             parts.append(slide.notes_slide.notes_text_frame.text)
         out.pages.append(Page(f"Folie {i}", clean("\n".join(parts))))
+    out.meta["slides"] = len(out.pages)
+    if notes:
+        out.meta["notes"] = notes
+    if titles:
+        out.meta["slide_titles"] = titles[:30]
     return out

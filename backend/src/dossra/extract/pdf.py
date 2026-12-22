@@ -7,6 +7,7 @@ import logging
 import re
 
 from .base import Extracted, ExtractError, Page, clean
+from .meta import pdf_meta, plan_info
 from .ocr import ocr_available, ocr_pdf
 
 # pypdf logs every small defect ("EOF marker not found", "Ignoring wrong pointing object"). Broken PDFs are normal
@@ -67,6 +68,8 @@ def extract_pdf(data: bytes, *, ocr: bool, languages: str) -> Extracted:
         if len(t) < MIN_CHARS_PER_PAGE:
             scanned.append(i + 1)
         out.pages.append(Page(f"S. {i + 1}", t))
+    out.meta = pdf_meta(reader)
+    out.meta.update(_plan_facts(out))
 
     if not scanned:
         return out
@@ -88,3 +91,12 @@ def extract_pdf(data: bytes, *, ocr: bool, languages: str) -> Extracted:
     if len(scanned) > OCR_MAX_PAGES:
         out.note = f"Sehr langer Scan: Texterkennung nur für die ersten {OCR_MAX_PAGES} gescannten Seiten"
     return out
+
+
+def _plan_facts(out: Extracted) -> dict:
+    """Title block facts for plans: a page larger than A4, or a first page that names a plan number."""
+    first = out.pages[0].text if out.pages else ""
+    facts = plan_info(first)
+    fmt = str(out.meta.get("page_format", ""))
+    is_plan = "plan_number" in facts or (fmt and not fmt.startswith(("A4", "A5")))
+    return facts if is_plan else {}

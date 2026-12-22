@@ -27,6 +27,12 @@ export interface FileDetails {
   ocr: boolean;
   page_count: number;
   indexed_at: string | null;
+  /** Facts for the details panel, read with the file (backend extract/meta.py). Missing keys = unknown. */
+  meta?: FileMeta;
+  /** NAS groups that may open the file ("alle" = everyone signed in). */
+  visible_to?: string[];
+  /** Other files with the same content that the viewer can see. */
+  copies?: number;
   preview: {
     /** pdf: pdf.js; model: IFC in 3D; drawing: DXF as SVG; image: as it is; text: the extracted text page by page. */
     kind: 'pdf' | 'model' | 'drawing' | 'image' | 'video' | 'text';
@@ -35,6 +41,23 @@ export interface FileDetails {
     /** false while a converted PDF has not been made yet (the first view takes a few seconds). */
     ready: boolean;
   };
+}
+
+/** Keys as in backend/src/dossra/extract/meta.py. */
+export interface FileMeta {
+  author?: string; last_modified_by?: string; program?: string; created?: string; revision?: string;
+  words?: number; language?: string;
+  page_format?: string; plan_number?: string; scale?: string; plan_index?: string;
+  comments?: number; tracked_changes?: boolean;
+  sheets?: string[]; rows?: number; formulas?: number; external_links?: number;
+  slides?: number; notes?: number; slide_titles?: string[];
+  ocr_confidence?: number; uncertain_pages?: string[];
+  pixels?: string; camera?: string; lens?: string; exposure?: string; taken?: string; gps?: string; duration?: number;
+  schema?: string; project?: string; building?: string; storeys?: number; elements?: number; element_types?: string[]; spaces?: number;
+  layers?: number; layer_names?: string[]; units?: string; version?: string; blocks?: string[];
+  sender?: string; recipients?: string[]; subject?: string; sent?: string; attachments?: string[];
+  files?: number; folders?: number; unpacked_bytes?: number; contents?: string[];
+  columns?: number; column_names?: string[]; encoding?: string; delimiter?: string;
 }
 
 export interface FilePageHit {

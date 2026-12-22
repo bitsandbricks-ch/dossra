@@ -16,12 +16,14 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { backLink, cameFrom } from '../../shell/cameFrom';
 import { ApiError } from '../../api';
-import { formatBytes, formatDate, snippetParts } from '../../format';
+import { snippetParts } from '../../format';
 import { downloadUrl, fileDetails, previewUrl, searchInFile, type FileDetails, type FileSearchResult } from './api';
 import { folderHref } from './folders';
 import { detectOs, openAction } from './openOnNas';
 import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewer';
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
+import { FileFacts } from './FileFacts';
+import { HitExcerpt } from './HitExcerpt';
 import { PathCrumbs } from './PathCrumbs';
 import { TextPages } from './TextPages';
 import { lastSearch } from '../search/lastSearch';
@@ -58,6 +60,9 @@ export function FilePage() {
   const [copied, setCopied] = useState(false);
   const [element, setElement] = useState<IfcElementInfo | null>(null);
   const [zoom, setZoom] = useState(1); // DXF drawing and images (1 = fit for images)
+  // With hits: "treffer" shows only the part of the page around the current hit (no scroll bar, Mike); "ganz" the
+  // whole document in the viewer. Without a search there is only the whole document.
+  const [view, setView] = useState<'treffer' | 'ganz'>('treffer');
   const viewer = useRef<PdfViewerHandle>(null);
   const model = useRef<IfcViewerHandle>(null);
 
@@ -90,6 +95,8 @@ export function FilePage() {
     searchInFile(id, word, ctrl.signal).then(
       (r) => {
         setResult(r);
+        // Opened from the search at the page of the best hit (?seite=): the "Treffer" view starts there.
+        setHitIndex(Math.max(0, r.pages.findIndex((h) => h.no === startPage)));
         viewer.current?.find(r.terms);
         model.current?.find(r.terms);
       },
@@ -100,7 +107,8 @@ export function FilePage() {
 
   const kind = file?.preview.kind;
   const is3d = kind === 'model';
-  const usePdfFind = (kind === 'pdf' || is3d) && viewMatches.total > 0;
+  const hitView = (kind === 'pdf' || kind === 'text') && view === 'treffer' && (result?.pages.length ?? 0) > 0;
+  const usePdfFind = ((kind === 'pdf' && !hitView) || is3d) && viewMatches.total > 0;
   const finder = is3d ? model.current : viewer.current;
   const hits = result?.pages ?? [];
   const terms = useMemo(() => result?.terms ?? [], [result]);
@@ -260,10 +268,19 @@ export function FilePage() {
 
         <section className="file-view" aria-label="Vorschau">
           <div className="view-bar">
-            {page.of > 0 && (
+            {(kind === 'pdf' || kind === 'text') && hits.length > 0 && (
+              <span className="seg" role="group" aria-label="Ansicht">
+                <button type="button" className={hitView ? 'on' : undefined} aria-pressed={hitView} onClick={() => setView('treffer')}>Treffer</button>
+                <button type="button" className={!hitView ? 'on' : undefined} aria-pressed={!hitView} onClick={() => {
+                  setViewMatches({ current: 0, total: 0 });
+                  setView('ganz');
+                }}>Ganzes Dokument</button>
+              </span>
+            )}
+            {!hitView && page.of > 0 && (
               <span>Seite <b>{page.no}</b> / {page.of}</span>
             )}
-            {kind === 'pdf' && (
+            {kind === 'pdf' && !hitView && (
               <>
                 <span className="bar-sep">|</span>
                 <span className="zoom">
@@ -298,8 +315,24 @@ export function FilePage() {
             <span className="grow" />
             <span className="kind">{viewLabel(file)}</span>
           </div>
-          {kind === 'pdf' && (
-            <PdfViewer ref={viewer} url={previewUrl(file.id)} initialPage={startPage} initialTerms={terms}
+          {hitView && (
+            <div className="hit-stage">
+              <div className="hit-where mono">
+                {/^\d+$/.test(hits[hitIndex].label) ? `Seite ${hits[hitIndex].label}` : hits[hitIndex].label} · Treffer {hitIndex + 1} von {hits.length}
+              </div>
+              <HitExcerpt className="large" docId={file.id} pageNo={hits[hitIndex].no} words={terms} />
+              <div className="hit-steps">
+                <button type="button" className="btn-outline" onClick={() => step(-1)} disabled={hits.length < 2}>← Vorheriger</button>
+                <button type="button" className="btn-outline" onClick={() => step(1)} disabled={hits.length < 2}>Nächster Treffer →</button>
+                <button type="button" className="bar-link" onClick={() => {
+                  setViewMatches({ current: 0, total: 0 });
+                  setView('ganz');
+                }}>Ganze Seite ansehen</button>
+              </div>
+            </div>
+          )}
+          {kind === 'pdf' && !hitView && (
+            <PdfViewer ref={viewer} url={previewUrl(file.id)} initialPage={hits[hitIndex]?.no ?? startPage} initialTerms={terms}
               onPage={(no, of) => setPage({ no, of })} onMatches={(current, total) => setViewMatches({ current, total })}
               onOutline={setOutline} onScale={setScale} />
           )}
@@ -324,22 +357,15 @@ export function FilePage() {
               <img src={previewUrl(file.id)} alt={`Plan: ${file.title || file.name}`} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} />
             </div>
           )}
-          {kind === 'text' && (
+          {kind === 'text' && !hitView && (
             <TextPages id={file.id} name={file.name} terms={terms} current={page.no}
               onCount={(of) => setPage((p) => ({ ...p, of }))} />
           )}
         </section>
 
         <aside className="file-info" aria-label="Dateidetails">
+          <FileFacts file={file} hits={result ? result.matches : undefined} />
           <div className="info-block">
-            <div className="info-grid">
-              <div><div className="file-label">Typ</div><div className="v">{file.ext.toUpperCase() || '–'}{file.page_count && (kind === 'pdf' || kind === 'text') ? ` · ${file.page_count} ${file.page_count === 1 ? 'Seite' : 'Seiten'}` : ''}</div></div>
-              <div><div className="file-label">Grösse</div><div className="v">{formatBytes(file.size)}</div></div>
-              <div><div className="file-label">Geändert</div><div className="v">{formatDate(file.modified)}</div></div>
-              <div><div className="file-label">Gelesen</div><div className="v">{formatDate(file.indexed_at) || '–'}</div></div>
-              <div><div className="file-label">Phase</div><div className="v">{file.project?.phase || '–'}</div></div>
-              <div><div className="file-label">Textebene</div><div className="v">{textLayer(file)}</div></div>
-            </div>
             <div className="info-path">
               <PathCrumbs sourceId={file.source?.id} sourceName={file.source?.name} path={file.path} fileId={file.id} q={q} />
             </div>
@@ -417,8 +443,4 @@ function viewLabel(f: FileDetails): string {
   return 'Gelesener Text';
 }
 
-function textLayer(f: FileDetails): string {
-  if (f.status !== 'indexed') return 'Noch keine';
-  if (f.ocr) return 'Texterkennung';
-  return 'Original';
-}
+

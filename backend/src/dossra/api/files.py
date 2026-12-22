@@ -18,7 +18,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from ..core import audit
-from ..core.access import may_see
+from ..core.access import EVERYONE, may_see
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import DOC_INDEXED, Document, DocumentPage, Source
@@ -77,7 +77,20 @@ def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
         "searchable": bool(has_text),
         "indexed_at": d.indexed_at.isoformat() if d.indexed_at else None,
         "preview": {"kind": kind, "source": files.preview_source(d) if kind == "pdf" else None, "ready": _ready(d, kind)},
+        # Facts for the details panel (extract/meta.py), the NAS groups that may open the file, and how many other
+        # files the viewer can see have the same content (same SHA-256).
+        "meta": d.meta or {},
+        "visible_to": sorted(g for g in d.groups if g != EVERYONE) or (["alle"] if EVERYONE in d.groups else []),
+        "copies": _copies(s, p, d),
     }
+
+
+def _copies(s: Session, p: Principal, d: Document) -> int:
+    if not d.sha256:
+        return 0
+    return s.scalar(select(func.count()).select_from(Document).where(
+        Document.sha256 == d.sha256, Document.id != d.id,
+        Document.groups.overlap(list(p.nas_groups) + [EVERYONE]))) or 0
 
 
 def _ready(d: Document, kind: str) -> bool:

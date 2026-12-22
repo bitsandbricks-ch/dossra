@@ -201,3 +201,26 @@ def test_only_admins_and_nothing_is_deleted(env):
     assert r.status_code == 200 and r.json()["queued"] is True
     # The page has no way to delete: no DELETE route under /duplicates.
     assert env["as"]("admin").delete("/api/admin/duplicates").status_code == 405
+
+
+def test_files_indexed_before_facts_existed_get_their_facts_without_ocr(env):
+    from sqlalchemy import update
+
+    from dossra.core.db import session_scope
+    from dossra.core.jobs import JobContext
+    from dossra.core.models import Document
+    from dossra.extract.meta import FACTS_VERSION
+    from dossra.modules.indexing import read_facts
+
+    _index_all(env)
+    with session_scope() as s:
+        s.execute(update(Document).values(meta={}, status="indexed"))  # as process_pending leaves them
+    result = read_facts(JobContext(job_id=uuid.uuid4(), kind="index.read_facts", payload={}, attempt=1,
+                                   actor_id=None))
+    assert result["more"] is False and result["files"] >= 2
+    with session_scope() as s:
+        note = s.get(Document, env["Projekte/2401_Muster/notiz.txt"])
+        assert note.meta["v"] == FACTS_VERSION and note.meta["words"] == 3
+    again = read_facts(JobContext(job_id=uuid.uuid4(), kind="index.read_facts", payload={}, attempt=1,
+                                  actor_id=None))
+    assert again == {"files": 0, "more": False}  # read once only

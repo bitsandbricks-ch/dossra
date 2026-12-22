@@ -1,6 +1,6 @@
 import { mediaKind } from '../search/DocumentViewer';
 import { MantineProvider } from '@mantine/core';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { theme } from '../../theme';
@@ -119,6 +119,7 @@ test('shows the title block, path, project and the PDF at the hit page', async (
   mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
   renderAt('/dateien/f1?q=holz&seite=7');
   expect(await screen.findByRole('heading', { name: 'Brandschutzkonzept.pdf' })).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('button', { name: 'Ganzes Dokument' }));
   expect(screen.getByTestId('pdf')).toHaveTextContent('/api/files/f1/preview @ 7');
   expect(screen.getByText('Texterkennung')).toBeInTheDocument(); // text layer from OCR
   expect(document.querySelector('.info-path')).toHaveTextContent('NAS/Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf');
@@ -137,6 +138,7 @@ test('lists pages with hits, marks words without HTML, and jumps to a page', asy
   mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
   renderAt('/dateien/f1?q=holz');
   const hit = await screen.findByRole('button', { name: /S\. 9/ });
+  await userEvent.click(screen.getByRole('button', { name: 'Ganzes Dokument' }));
   expect(screen.getByText('… in')).toBeInTheDocument();
   expect(screen.getByText(/elementbau <x>/)).toBeInTheDocument(); // escaped text stays text
   // The words are marked in the PDF: handed over at the start, or sent with find() when the PDF was there first.
@@ -209,6 +211,7 @@ test('files without a preview show the text Dossra read, page by page', async ()
     '/api/documents/f2/pages/1': { no: 1, label: '1', text: 'Wand aus Holz und Beton' },
   });
   renderAt('/dateien/f2?q=holz');
+  await userEvent.click(await screen.findByRole('button', { name: 'Ganzes Dokument' }));
   expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
   expect(screen.getByText('Gelesener Text')).toBeInTheDocument();
   expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
@@ -372,4 +375,40 @@ test('the search side panel shows images, videos and IFC models themselves, not 
   expect(mediaKind('mov')).toBe('video');
   expect(mediaKind('IFC')).toBe('model');
   expect(mediaKind('pdf')).toBeNull();
+});
+
+test('with hits, the preview shows only the part of the page around each hit, with no scroll bar', async () => {
+  mockFetch({
+    '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH,
+    '/api/documents/f1/pages/7': { no: 7, label: '7', text: 'Wände in Holzelementbau, Bekleidung EI 30.' },
+    '/api/documents/f1/pages/9': { no: 9, label: '9', text: 'Treppenhaus nicht in Holz.' },
+  });
+  renderAt('/dateien/f1?q=holz&seite=9');
+  // Starts at the page the search opened (seite=9), the second hit.
+  expect(await screen.findByText(/Treffer 2 von 2/)).toBeInTheDocument();
+  expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
+  expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Nächster Treffer →' }));
+  expect(await screen.findByText(/Treffer 1 von 2/)).toBeInTheDocument();
+  expect(await screen.findByText('Holz', { selector: 'mark', exact: false })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Ganze Seite ansehen' }));
+  expect(screen.getByTestId('pdf')).toHaveTextContent('@ 7');
+});
+
+test('the details show key figures and the facts read from the file, without empty rows', async () => {
+  mockFetch({
+    '/api/files/f1': { ...DETAILS, meta: { author: 'Bauleitung', program: 'Archicad 27', page_format: 'A1 quer', scale: '1:100',
+      plan_number: '2417-AR-201', plan_index: 'C', words: 5840, language: 'Deutsch' }, visible_to: ['Projekte', 'Bauleitung'], copies: 2 },
+    '/api/files/f1/search': SEARCH,
+  });
+  renderAt('/dateien/f1');
+  const info = await screen.findByRole('complementary', { name: 'Dateidetails' });
+  const figures = [...info.querySelectorAll('.key-figure')].map((x) => x.textContent);
+  expect(figures).toEqual(['A1quer', '1:100Massstab', 'CIndex']);
+  expect(within(info).getByText('2417-AR-201')).toBeInTheDocument();
+  expect(within(info).getByText('Archicad 27')).toBeInTheDocument();
+  expect(within(info).getByText('Projekte, Bauleitung')).toBeInTheDocument();
+  expect(within(info).getByText('2 weitere Kopien auf dem NAS')).toBeInTheDocument();
+  expect(within(info).queryByText('Zuletzt gespeichert von')).not.toBeInTheDocument();
+  expect(within(info).queryByText('–')).not.toBeInTheDocument();
 });

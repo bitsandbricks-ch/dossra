@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import tempfile
 from pathlib import Path
 
 from .base import Extracted, Page, clean
+from .meta import iso_date
 from .ocr import ocr_available, ocr_image
 
 log = logging.getLogger("dossra.extract")
@@ -46,6 +48,9 @@ def _exif_text(img) -> list[str]:  # noqa: ANN001 - PIL image
         lens = str(sub.get(0xA434) or "").strip(" \x00")
         if lens:
             lines.append(f"Objektiv: {clean(lens)}")
+        exposure = _exposure(sub)
+        if exposure:
+            lines.append(f"Belichtung: {exposure}")
         taken = sub.get(0x9003) or exif.get(0x0132)
         if taken:
             d, _, t = str(taken).partition(" ")
@@ -59,6 +64,47 @@ def _exif_text(img) -> list[str]:  # noqa: ANN001 - PIL image
     except Exception:  # noqa: BLE001 - date and GPS are a bonus; the other tags are kept
         log.debug("EXIF date/GPS not readable", exc_info=True)
     return lines
+
+
+def _exposure(sub: dict) -> str | None:
+    """1/120 s · f/1.5 · ISO 50 from the EXIF sub-IFD."""
+    parts = []
+    try:
+        t = sub.get(0x829A)
+        if t:
+            t = float(t)
+            parts.append(f"1/{round(1 / t)} s" if 0 < t < 1 else f"{t:g} s")
+        f = sub.get(0x829D)
+        if f:
+            parts.append(f"f/{float(f):g}")
+        iso = sub.get(0x8827)
+        if iso:
+            parts.append(f"ISO {iso[0] if isinstance(iso, tuple) else iso}")
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+    return " · ".join(parts) or None
+
+
+# Lines of the "Bildinfo" page that become facts for the details panel (extract/meta.py).
+_FACTS = {"Autor": "author", "Objektiv": "lens", "Belichtung": "exposure", "GPS": "gps"}
+
+
+def photo_facts(lines: list[str]) -> dict:
+    """Camera, lens, exposure, day taken, GPS and pixel size from the "Bildinfo" lines."""
+    values = dict(line.split(": ", 1) for line in lines if ": " in line)
+    out = {key: values[label] for label, key in _FACTS.items() if values.get(label)}
+    make, model = values.get("Kamera", ""), values.get("Modell", "")
+    camera = model if make and model.lower().startswith(make.lower()) else f"{make} {model}".strip()
+    if camera:
+        out["camera"] = camera
+    taken = values.get("Aufgenommen", "")
+    if m := re.match(r"(\d{2})\.(\d{2})\.(\d{4})", taken):
+        day = iso_date(f"{m.group(3)}-{m.group(2)}-{m.group(1)}")
+        if day:
+            out["taken"] = day
+    if m := re.match(r"(\d+) x (\d+)", values.get("Grösse", "")):
+        out["pixels"] = f"{m.group(1)} × {m.group(2)}"
+    return out
 
 
 def _iptc_text(img) -> list[str]:  # noqa: ANN001 - PIL image
@@ -135,6 +181,7 @@ def extract_image(data: bytes, *, ocr: bool, languages: str) -> Extracted:
         img, n_frames = None, 1
     if meta:
         out.pages.append(Page("Bildinfo", "\n".join(meta)))
+        out.meta = photo_facts(meta)
     if not ocr:
         return out
     if not ocr_available():

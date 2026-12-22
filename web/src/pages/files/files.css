@@ -71,8 +71,8 @@
 .view-bar b { color: var(--d-ink); font-weight: 500; }
 .view-bar .bar-sep { color: #c9c9cf; }
 .view-bar .zoom { display: inline-flex; align-items: center; gap: 6px; }
-.view-bar .zoom button, .view-bar .bar-link { border: 0; background: none; font: inherit; color: var(--d-planblau); cursor: pointer; padding: 0 4px; font-size: 13px; border-radius: 6px; }
-.view-bar .zoom button:hover, .view-bar .bar-link:hover { background: #eef2f7; }
+.view-bar .zoom button, .view-bar .bar-link, .hit-steps .bar-link { border: 0; background: none; font: inherit; color: var(--d-planblau); cursor: pointer; padding: 0 4px; font-size: 13px; border-radius: 6px; }
+.view-bar .zoom button:hover, .view-bar .bar-link:hover, .hit-steps .bar-link:hover { background: #eef2f7; }
 .view-bar .grow { flex: 1; }
 .view-bar .kind { font-family: var(--bnb-font-sans); font-size: 12px; padding: 1px 8px; border: 1px solid var(--f-line); border-radius: 4px; color: var(--d-ink); }
 .seg { display: inline-flex; border: 1px solid var(--f-line); border-radius: 8px; overflow: hidden; }
@@ -214,3 +214,23 @@
   .folder-side { width: 100%; flex: none; position: static; }
 }
 .file-head .file-crumbs .crumb { color: var(--d-planblau); }
+
+/* File facts (FileFacts.tsx, board "Dateiansicht: Treffer und Metadaten") */
+.facts-block { display: flex; flex-direction: column; gap: 14px; }
+.key-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; }
+.key-figure { background: #f6f6f7; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; min-width: 0; }
+.key-figure b { font-size: 19px; font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }
+.key-figure span { font-size: 12px; color: var(--d-muted); }
+.fact-groups { display: flex; flex-direction: column; gap: 12px; }
+.fact-groups.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.fact-group dl { margin: 4px 0 0; }
+.fact-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--f-line-soft, #ececef); font-size: 13px; }
+.fact-row dt { color: var(--d-muted); flex: none; max-width: 50%; }
+.fact-row dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .fact-groups.two { grid-template-columns: minmax(0, 1fr); } }
+
+/* "Treffer" view: only the part of the page around the current hit, no scroll bar (HitExcerpt.tsx) */
+.hit-stage { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px; overflow: hidden; }
+.hit-where { font-size: 12px; color: var(--d-muted); }
+.panel-page.large { max-width: 680px; max-height: min(520px, calc(100vh - 360px)); min-height: 160px; font-size: 13px; line-height: 1.65; padding: 24px 32px; }
+.hit-steps { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }

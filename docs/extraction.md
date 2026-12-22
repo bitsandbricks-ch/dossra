@@ -73,6 +73,24 @@ plain text, Office/IFC/DXF, PDF, images and videos (`indexing.read_order()`).
 All text goes through `clean()`: decomposed umlauts from macOS become normal umlauts (NFC), ligatures (ﬁ) become
 letters, soft hyphens go, and words split at a line end ("Brand-␤schutz") are joined.
 
+## Facts for the details panel
+
+Besides text, an extractor may fill `Extracted.meta` with short facts that the file page and the search side panel
+show. `extract/meta.py` lists every key; the main ones:
+
+| Format | Facts |
+| --- | --- |
+| PDF | author, program, created, page format ("A4 hoch", "A1 quer", else "420 × 900 mm") |
+| Plans (PDF in a large format or with a plan number) | plan number, scale, index (from the title block on page 1) |
+| Word | author, last saved by, revision, program, comments, tracked changes |
+| Excel | sheets, rows, formulas, external links |
+| PowerPoint | slides, slides with notes, slide titles |
+| Photos | camera, lens, exposure, taken, GPS, pixels (dropped when photo metadata is switched off) |
+| Everything with text | language (de, fr, it, en, by common words), word count |
+
+Facts are short and never replace the text. Raise `FACTS_VERSION` in `meta.py` when an extractor learns new ones,
+so the job `index.read_facts` reads older files again (see docs/files.md).
+
 ## Errors and notes the office sees
 
 | Case | Result |
