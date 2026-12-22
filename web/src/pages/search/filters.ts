@@ -15,17 +15,32 @@ export const TYPE_FILTERS: TypeFilter[] = [
   { key: 'text', label: 'Text', ext: ['txt', 'md'] },
   { key: 'plan', label: 'DWG, DXF', ext: ['dwg', 'dxf'] },
   { key: 'mail', label: 'E-Mail', ext: ['msg', 'eml'] },
+  { key: 'video', label: 'Video', ext: ['mp4', 'm4v', 'mov', 'mkv', 'avi'] },
 ];
 
-/** "pdf,word" (from the address) -> the known filter keys, in TYPE_FILTERS order. */
+/** An ending without an entry above is a type of its own: "skp" -> key ".skp", label "SKP". */
+const ownType = (ext: string): TypeFilter => ({ key: `.${ext}`, label: ext.toUpperCase(), ext: [ext] });
+
+/** The type of a filter key; null for an unknown one. */
+export const typeOf = (key: string): TypeFilter | null =>
+  TYPE_FILTERS.find((f) => f.key === key) ?? (/^\.[a-z0-9_-]{1,12}$/.test(key) ? ownType(key.slice(1)) : null);
+
+/** The types of these file endings: the known ones first, then the others by name. */
+export function typesIn(endings: string[]): TypeFilter[] {
+  const known = TYPE_FILTERS.filter((f) => f.ext.some((e) => endings.includes(e)));
+  const others = endings.filter((e) => !TYPE_FILTERS.some((f) => f.ext.includes(e)) && typeOf(`.${e}`));
+  return [...known, ...others.sort().map(ownType)];
+}
+
+/** "pdf,word" (from the address) -> the known filter keys, in TYPE_FILTERS order, then endings of their own. */
 export function parseTypes(value: string | null): string[] {
-  const keys = new Set((value ?? '').split(',').filter(Boolean));
-  return TYPE_FILTERS.filter((f) => keys.has(f.key)).map((f) => f.key);
+  const keys = [...new Set((value ?? '').split(','))].filter((k) => typeOf(k));
+  return [...TYPE_FILTERS.map((f) => f.key).filter((k) => keys.includes(k)), ...keys.filter((k) => k.startsWith('.'))];
 }
 
 /** Filter keys -> file endings for the API. */
 export function extensionsFor(keys: string[]): string[] {
-  return TYPE_FILTERS.filter((f) => keys.includes(f.key)).flatMap((f) => f.ext);
+  return keys.flatMap((k) => typeOf(k)?.ext ?? []);
 }
 
 /** Show norms from the register with the files (default), hide them, or show only norms. */
@@ -94,7 +109,7 @@ export function fileExtensions(f: Filters): string[] {
   if (kinds.length === FILE_KINDS.length) return typed;
   const art = kinds.flatMap((k) => k.ext!);
   if (!typed.length) return art.length ? art : ['-'];
-  const both = typed.filter((e) => art.includes(e));
+  const both = typed.filter((e) => f.art!.includes(artOf(e)));
   return both.length ? both : ['-']; // nothing fits both: ask for an ending no file has
 }
 
@@ -112,7 +127,7 @@ export const artProjects = (f: Filters) => f.typ.length === 0 && (f.art === null
 export interface Filters {
   /** Project ids. */
   projekt: string[];
-  /** TYPE_FILTERS keys. */
+  /** TYPE_FILTERS keys, or ".skp" for an ending without one (typeOf). */
   typ: string[];
   /** Source ids. */
   quelle: string[];

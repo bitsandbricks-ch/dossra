@@ -6,9 +6,8 @@
  * Projekt and Normen are left out when their area is switched off under System › Funktionen; Projekt takes the
  * office's name for projects (Mandant, Liegenschaft …).
  *
- * With a search on the page, Dateityp, Projekt and Quelle offer only what it found (`found`), with the number of files;
- * a chosen value stays listed even with none. Before a search they offer everything from /api/search/options, which
- * lists only what the person may see. The values live in the address (see filters.ts), so the page passes them in and
+ * Dateityp, Projekt and Quelle offer what the index has, whatever is searched (/api/search/options, which lists only what
+ * the person may see). With a search on the page (`found`) each value has the number of files it found. The values live in the address (see filters.ts), so the page passes them in and
  * gets changes back through `onChange`.
  */
 import { Checkbox, Menu, Popover, TextInput } from '@mantine/core';
@@ -16,7 +15,7 @@ import { useState, type ReactNode } from 'react';
 import type { FoundChoices, SearchOptions } from '../../api';
 import { formatNumber } from '../../format';
 import { useFeatures, type Labels } from '../../features';
-import { ART_KINDS, TYPE_FILTERS, typeFitsArt, type Filters } from './filters';
+import { ART_KINDS, TYPE_FILTERS, typeFitsArt, typeOf, typesIn, type Filters } from './filters';
 
 /** More projects than this: the menu gets a search box. */
 const PROJECT_SEARCH_FROM = 8;
@@ -35,15 +34,17 @@ export function FilterBar({ filters, options, found = null, onChange, withArt = 
   const projects = options?.projects ?? [];
   const sources = options?.sources ?? [];
   const years = options?.years ?? [];
-  const foundTypes = TYPE_FILTERS.filter((f) => typeFitsArt(f, filters.art))
-    .map((f) => ({ ...f, id: f.key, hits: found ? filesOf(f.ext, found.ext) : null }))
-    .filter((f) => !found || f.hits !== 0);
-  const typeChoices = withChosen(foundTypes, TYPE_FILTERS.map((f) => ({ ...f, id: f.key })), filters.typ);
-  const sourceChoices = withChosen(found?.sources ?? sources, sources, filters.quelle);
-  const projectChoices = withChosen(found?.projects ?? projects, projects, filters.projekt);
+  const chosenTypes = filters.typ.flatMap((k) => typeOf(k) ?? []);
+  const indexTypes = options?.ext ? typesIn(options.ext) : TYPE_FILTERS;
+  // A chosen value stays listed when the index has no files of it any more, so it can be taken off again.
+  const typeChoices = [...indexTypes.filter((f) => typeFitsArt(f, filters.art) || filters.typ.includes(f.key)),
+    ...chosenTypes.filter((f) => !indexTypes.some((x) => x.key === f.key))]
+    .map((f) => ({ ...f, hits: found ? filesOf(f.ext, found.ext) : null }));
+  const sourceChoices = withHits(sources, found?.sources);
+  const projectChoices = withHits(projects.filter((p) => p.files !== false || filters.projekt.includes(p.id)), found?.projects);
   const projectNames = projectChoices.filter((p) => filters.projekt.includes(p.id))
     .map((p) => (filters.projekt.length === 1 ? `${p.number} ${p.name}` : p.number));
-  const typeLabels = TYPE_FILTERS.filter((f) => filters.typ.includes(f.key)).map((f) => f.label);
+  const typeLabels = chosenTypes.map((f) => f.label);
   const sourceNames = sources.filter((x) => filters.quelle.includes(x.id)).map((x) => x.name);
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
   const any = filters.projekt.length || filters.typ.length || filters.quelle.length || filters.jahr || filters.ordner
@@ -73,12 +74,14 @@ export function FilterBar({ filters, options, found = null, onChange, withArt = 
       <FilterMenu name="Dateityp" value={summary(typeLabels)} keepOpen>
         <Menu.Item onClick={() => onChange({ typ: [] })} rightSection={filters.typ.length === 0 ? '✓' : null}>Alle Typen</Menu.Item>
         <Menu.Divider />
+        <div style={{ maxHeight: 340, overflowY: 'auto' }}>
         {typeChoices.map((f) => (
-          <Choice key={f.id} on={filters.typ.includes(f.id)} hits={f.hits} onClick={() => onChange({ typ: toggle(filters.typ, f.id) })}>
+          <Choice key={f.key} on={filters.typ.includes(f.key)} hits={f.hits} onClick={() => onChange({ typ: toggle(filters.typ, f.key) })}>
             {f.label}
           </Choice>
         ))}
-        {typeChoices.length === 0 && <Menu.Label>Keine Dateien gefunden</Menu.Label>}
+        </div>
+        {typeChoices.length === 0 && <Menu.Label>Keine Dateien im Index</Menu.Label>}
       </FilterMenu>
 
       {areas.projects && (
@@ -95,7 +98,7 @@ export function FilterBar({ filters, options, found = null, onChange, withArt = 
             {x.name}
           </Choice>
         ))}
-        {sourceChoices.length === 0 && <Menu.Label>{found ? 'Keine Dateien gefunden' : 'Keine Quellen'}</Menu.Label>}
+        {sourceChoices.length === 0 && <Menu.Label>Keine Quellen</Menu.Label>}
       </FilterMenu>
 
       {(years.length > 0 || filters.jahr) && (
@@ -135,10 +138,9 @@ function filesOf(endings: string[], counts: FoundChoices['ext']): number | null 
   return some.some((e) => counts[e] === null) ? null : some.reduce((n, e) => n + (counts[e] ?? 0), 0);
 }
 
-/** The choices of a menu, plus the values that are on but not among them (0 files), so they can be taken off again. */
-function withChosen<T extends { id: string }>(choices: (T & { hits?: number | null })[], all: T[], chosen: string[]) {
-  const missing = all.filter((x) => chosen.includes(x.id) && !choices.some((c) => c.id === x.id));
-  return [...choices, ...missing.map((x) => ({ ...x, hits: 0 as number | null }))];
+/** The values with the number of files the search found; null without a search or a number. */
+function withHits<T extends { id: string }>(all: T[], found?: { id: string; hits: number | null }[]) {
+  return all.map((x) => ({ ...x, hits: found ? (found.find((f) => f.id === x.id) ?? { hits: 0 }).hits : null }));
 }
 
 /** One value to tick in a menu, with its number of files when known. */

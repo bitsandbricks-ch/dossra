@@ -206,3 +206,9 @@ def test_unknown_id_and_signed_out(office):
     from dossra.app import create_app
 
     assert TestClient(create_app()).get("/api/saved-searches").status_code == 401
+
+
+def test_file_types_become_endings():
+    from dossra.modules.saved_searches import extensions_for
+
+    assert extensions_for(["pdf", "plan", ".skp"]) == ["pdf", "dwg", "dxf", "skp"]

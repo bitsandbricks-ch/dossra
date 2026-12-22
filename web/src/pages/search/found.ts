@@ -1,6 +1,6 @@
 /**
- * What the last search found, for the filter menus: the search page writes it, the search bar in the shell reads it.
- * null: no search on the page, so the menus offer everything from /api/search/options.
+ * What the last search found, for the counts in the filter menus: the search page writes it, the search bar in the shell reads it.
+ * null: no search on the page, so no counts.
  */
 import { useSyncExternalStore } from 'react';
 import type { FoundChoices } from '../../api';

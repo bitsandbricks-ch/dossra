@@ -262,27 +262,31 @@ describe('search page', () => {
     expect(await screen.findByRole('button', { name: applied })).toBeInTheDocument();
   });
 
-  it('offers only the projects that were found, and takes several', async () => {
+  it('offers the projects with files in the index, and takes several', async () => {
     const more = { ...OPTIONS, projects: [...OPTIONS.projects, { id: 'p2', number: '1901', name: 'Schulhaus', status: 'archiviert' },
-      { id: 'p3', number: '2001', name: 'Ohne Treffer', status: 'aktiv' }] };
+      { id: 'p3', number: '2001', name: 'Ohne Treffer', status: 'aktiv' }, { id: 'p4', number: '2002', name: 'Ohne Dateien', status: 'aktiv', files: false }] };
     const choices = { ext: { pdf: 3 }, sources: [{ id: 's1', name: 'Projekte', hits: 3 }],
       projects: [{ ...OPTIONS.projects[0], hits: 2 }, { ...more.projects[1], hits: 1 }] };
     const calls = mockFetch({ '/api/search': result({ choices }), '/api/search/options': more });
     page('/?q=holz&projekt=p1');
     await userEvent.click(await screen.findByRole('button', { name: 'Projekt: 2417 Doppelkindergarten Brunnen' }));
     const items = (await screen.findAllByRole('menuitem')).slice(1); // the first is "Alle Projekte"
-    expect(items.map((x) => x.textContent)).toEqual(['2417 Doppelkindergarten Brunnen2✓', '1901 Schulhaus · archiviert1']);
+    expect(items.map((x) => x.textContent)).toEqual(['2417 Doppelkindergarten Brunnen2✓', '1901 Schulhaus · archiviert1', '2001 Ohne Treffer0']);
     await userEvent.click(items[1]);
     expect(await screen.findByRole('button', { name: 'Projekt: 2417, 1901' })).toBeInTheDocument();
     expect(calls.filter((c) => c.url.pathname === '/api/search').at(-1)!.url.searchParams.getAll('projekt')).toEqual(['p1', 'p2']);
   });
 
-  it('offers only the file types that were found, and keeps a chosen one without files', async () => {
-    mockFetch({ '/api/search': result({ choices: { ext: { pdf: 3, dwg: null }, sources: [], projects: [] } }), '/api/search/options': OPTIONS });
-    page('/?q=holz&typ=word');
+  it('offers the file types in the index whatever was found, and keeps a chosen one', async () => {
+    mockFetch({ '/api/search': result({ choices: { ext: { pdf: 3, dwg: null }, sources: [], projects: [] } }), '/api/search/options': { ...OPTIONS, ext: ['docx', 'dwg', 'ifc', 'pdf', 'skp'] } });
+    page('/?q=holz&typ=mail');
     await screen.findByText('Brandschutzkonzept Kindergarten');
-    await userEvent.click(screen.getByRole('button', { name: 'Dateityp: Word' }));
-    expect((await screen.findAllByRole('menuitem')).slice(1).map((x) => x.textContent)).toEqual(['PDF3', 'DWG, DXF', 'Word0✓']);
+    await screen.findByRole('button', { name: 'Geändert' }); // filter choices loaded
+    await userEvent.click(screen.getByRole('button', { name: 'Dateityp: E-Mail' }));
+    const items = (await screen.findAllByRole('menuitem')).slice(1); // the first is "Alle Typen"
+    expect(items.map((x) => x.textContent)).toEqual(['PDF3', 'Word0', 'IFC-Modell0', 'DWG, DXF', 'SKP0', 'E-Mail0✓']);
+    await userEvent.click(items[4]);
+    expect(screen.getByTestId('where')).toHaveTextContent(/typ=mail(,|%2C)\.skp/);
   });
 
   it('clears every filter with "Filter zurücksetzen"', async () => {

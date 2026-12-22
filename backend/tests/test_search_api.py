@@ -165,7 +165,16 @@ def _found(env, **params) -> dict:
             "projects": {x["number"]: x["hits"] for x in c["projects"]}}
 
 
-def test_filter_menus_offer_only_what_was_found(env):
+def test_filter_menus_list_what_the_index_has(env):
+    _second_project(env)
+    data = env["as"]("mit").get("/api/search/options").json()
+    assert data["ext"] == ["docx", "pdf"]
+    assert {x["number"]: x["files"] for x in data["projects"]} == {"2401": True, "1901": True}
+    nobody = env["as"]("admin_ohne").get("/api/search/options").json()
+    assert nobody["ext"] == [] and not any(x["files"] for x in nobody["projects"])
+
+
+def test_filter_menus_count_what_was_found(env):
     archive, other = _second_project(env)
     everything = {"files": 3, "ext": {"pdf": 2, "docx": 1}, "sources": {"Archiv": 1, "Demo": 2},
                   "projects": {"1901": 1, "2401": 2}}
