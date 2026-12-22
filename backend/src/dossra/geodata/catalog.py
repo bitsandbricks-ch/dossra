@@ -88,7 +88,7 @@ SCHWEIZ = Module(
     subtitle="Grundpaket für alle Kantone",
     parts=(
         Part("ch.baugesuche", "Baugesuche und Bewilligungen",
-             "Baugesuche aus den Amtsblättern der gewählten Kantone, täglich (jetzt: Schwyz, Obwalden, Nidwalden)",
+             "Baugesuche aus den Amtsblättern der gewählten Kantone, täglich (jetzt: Schwyz, Obwalden, Nidwalden, Zürich)",
              "Amtsblattportal (SECO)", FAIR_USE,
              "Das Amtsblattportal bietet eine Schnittstelle; Nutzung auch gewerblich erlaubt (AGB 07.06.2024, Ziff. 3). "
              "Quelle nennen und darauf hinweisen, dass es keine amtliche Veröffentlichung ist. Dossra speichert nur "
@@ -259,7 +259,20 @@ OBWALDEN = _canton("OW", "Obwalden", free=GIS_DATEN_FREE, terms_url=GIS_DATEN_TE
 NIDWALDEN = _canton("NW", "Nidwalden", free=GIS_DATEN_FREE, terms_url=GIS_DATEN_TERMS,
                     umwelt="Gewässerschutz, Gewässerraum, Waldabstand und Planungszonen")
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN)
+ZH_TERMS = "https://www.zh.ch/de/politik-staat/opendata/offene-geodaten.html"
+ZH_FREE = "Offene Geodaten des Kantons Zürich: kostenlos und frei nutzbar, Quelle «Kanton Zürich» angeben."
+ZUERICH = _canton(
+    "ZH", "Zürich", free=ZH_FREE, terms_url=ZH_TERMS,
+    umwelt="Gewässerschutz, Gewässerraum, Waldabstand und Planungszonen",
+    extra=(
+        Part("zh.denkmal", "Denkmal und Archäologie",
+             "Denkmalschutzobjekte und archäologische Zonen an der Projektadresse", "GIS-ZH, Kanton Zürich",
+             MAP_SERVICE, f"{ZH_FREE} Kommunale Inventare der Gemeinden sind nicht enthalten.", ZH_TERMS, mode="site",
+             own_search=True),
+    ),
+)
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (

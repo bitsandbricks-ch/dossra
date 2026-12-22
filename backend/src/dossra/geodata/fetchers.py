@@ -146,13 +146,14 @@ AMTSBLATT_NOTE = ("Quelle: Amtsblattportal. Dies ist keine amtliche Veröffentli
                   "Amtsblattportal.")
 AMTSBLATT_DAYS = 60
 AMTSBLATT_PAGE_SIZE = 100
-AMTSBLATT_MAX_PAGES = 10
+AMTSBLATT_MAX_PAGES = 30  # Zürich alone has over 1000 in 60 days
 # Canton -> (tenant, sub-rubric for building applications, gazette host). To add a canton: find its tenant and the
 # sub-rubric named "Baugesuch" on amtsblattportal.ch (a publication's XML shows both).
 AMTSBLATT_CANTONS: dict[str, tuple[str, str, str]] = {
     "SZ": ("kabsz", "BA-SZ05", "amtsblatt.sz.ch"),
     "OW": ("kabow", "BA-OW05", "amtsblatt.ow.ch"),
     "NW": ("kabnw", "BA-NW05", "amtsblatt.nw.ch"),
+    "ZH": ("kabzh", "BP-ZH01", "amtsblatt.zh.ch"),
 }
 
 
