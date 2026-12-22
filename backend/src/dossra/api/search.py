@@ -204,7 +204,8 @@ def document_file(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(pri
 def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
     """Choices for the filter dropdowns on the search page: projects, sources, file endings and years this person can
     see. A source, ending or year shows only if the person can see at least one file with it, so the list hides nothing
-    new. Projects are all listed, for other menus too; `files` says if the index has files of it."""
+    new. Endings Dossra knows by name only (.dwg, .bak ...) are left out: their content is not in the index.
+    Projects are all listed, for other menus too; `files` says if the index has files of it."""
     index = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t)).in_index(
         groups=list(p.nas_groups), hidden_projects=proj.hidden_numbers(s, p), exclude=exclusions.rules(s))
     visible = Document.groups.overlap(list(p.nas_groups) + ["*"])
@@ -216,7 +217,7 @@ def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
     return {
         "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status,
                       "files": x.number.lower() in index["project"]} for x in projects],
-        "ext": sorted(index["ext"]),
+        "ext": sorted(index["ext"] & SUPPORTED),
         "sources": [{"id": str(i), "name": n} for i, n in sources],
         "years": [int(y) for y in years],
         # "Art" filter: public data parts with their own search that are on (geodata, board "Idee 17").

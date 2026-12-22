@@ -237,7 +237,7 @@ export interface SearchOptions {
   /** `files` false: none in the index. */
   projects: { id: string; number: string; name: string; status: string; files?: boolean }[];
   sources: { id: string; name: string }[];
-  /** Every file ending in the index. */
+  /** File endings in the index whose content is read. */
   ext?: string[];
   /** Newest first. */
   years: number[];
