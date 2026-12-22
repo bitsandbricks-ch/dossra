@@ -146,6 +146,13 @@
   .file-cols > * { max-height: none; }
   .file-search, .file-info { flex-basis: 100%; }
   .pdf-stage, .model-stage { min-height: 70vh; }
+  /* Phones: the file first, the search and details under it; the path wraps instead of overlapping. */
+  .file-cols > .file-view { order: -1; flex-basis: 100%; }
+  .file-head .sep { display: none; }
+  .file-head .file-crumbs { flex-basis: 100%; overflow: visible; }
+  .file-head .file-crumbs .crumbs { flex-wrap: wrap; white-space: normal; }
+  .file-head .crumb-part { min-width: auto; overflow-wrap: anywhere; }
+  .file-head h1 { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
 }
 
 /* Folder browser (board "Idee 7") */
