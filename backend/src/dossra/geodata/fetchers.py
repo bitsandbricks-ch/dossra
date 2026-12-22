@@ -154,6 +154,7 @@ AMTSBLATT_CANTONS: dict[str, tuple[str, str, str]] = {
     "OW": ("kabow", "BA-OW05", "amtsblatt.ow.ch"),
     "NW": ("kabnw", "BA-NW05", "amtsblatt.nw.ch"),
     "ZH": ("kabzh", "BP-ZH01", "amtsblatt.zh.ch"),
+    "ZG": ("kabzg", "BP-ZG10", "amtsblatt.zg.ch"),
 }
 
 

@@ -88,7 +88,7 @@ SCHWEIZ = Module(
     subtitle="Grundpaket für alle Kantone",
     parts=(
         Part("ch.baugesuche", "Baugesuche und Bewilligungen",
-             "Baugesuche aus den Amtsblättern der gewählten Kantone, täglich (jetzt: Schwyz, Obwalden, Nidwalden, Zürich)",
+             "Baugesuche aus den Amtsblättern der gewählten Kantone, täglich (jetzt: Schwyz, Obwalden, Nidwalden, Zürich, Zug)",
              "Amtsblattportal (SECO)", FAIR_USE,
              "Das Amtsblattportal bietet eine Schnittstelle; Nutzung auch gewerblich erlaubt (AGB 07.06.2024, Ziff. 3). "
              "Quelle nennen und darauf hinweisen, dass es keine amtliche Veröffentlichung ist. Dossra speichert nur "
@@ -299,7 +299,18 @@ GLARUS = _canton(
     ),
 )
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH, AARGAU, GLARUS)
+ZG_TERMS = "https://zg.ch/de/planen-bauen/geoinformation/geoinformationen-nutzen/nutzungsbedingungen"
+ZG_FREE = "Geodaten des Kantons Zug: frei, auch gewerblich, «Quelle: GIS Kanton Zug» angeben."
+ZUG = _canton(
+    "ZG", "Zug", free=ZG_FREE, terms_url=ZG_TERMS,
+    umwelt="Gewässerschutz, Gewässerraum, Waldabstand und Planungszonen",
+    extra=(
+        Part("zg.denkmal", "Denkmal", "Geschützte und schützenswerte Bauten", "GIS Kanton Zug", MAP_SERVICE,
+             f"{ZG_FREE} Der Kartendienst des Kantons weist automatische Abfragen zurzeit ab.", ZG_TERMS, mode="later"),
+    ),
+)
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH, AARGAU, GLARUS, ZUG)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (
