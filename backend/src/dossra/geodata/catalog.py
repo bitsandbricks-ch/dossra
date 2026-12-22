@@ -272,7 +272,20 @@ ZUERICH = _canton(
     ),
 )
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH)
+AG_TERMS = "https://www.ag.ch/de/themen/staat-politik/daten-und-zahlen/geoportal/geodaten"
+AG_FREE = "Geodaten des Kantons Aargau: freie Nutzung, Quellenangabe Pflicht."
+AARGAU = _canton(
+    "AG", "Aargau", free=AG_FREE, terms_url=AG_TERMS, umwelt="Gewässerschutz, Gewässerraum und Planungszonen",
+    umwelt_terms="Waldabstandslinien bietet der Aargau dort nicht an.",
+    extra=(
+        Part("ag.denkmal", "Denkmal", "Kantonale Denkmalschutzobjekte und Bauinventar", "AGIS, Kanton Aargau",
+             MAP_SERVICE, f"{AG_FREE} Der Kartendienst des Kantons ist zurzeit abgeschaltet.", AG_TERMS, mode="later"),
+        _gazette("AG", "Das Amtsblatt Aargau ist nicht auf dem Amtsblattportal. Automatische Abfrage erst nach "
+                       "Rückfrage bei der Staatskanzlei Aargau.", "https://www.ag.ch/"),
+    ),
+)
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH, AARGAU)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (
