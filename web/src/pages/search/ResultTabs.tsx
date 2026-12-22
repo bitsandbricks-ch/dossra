@@ -9,7 +9,7 @@ import { formatNumber } from '../../format';
 import { useFeatures } from '../../features';
 import { ART_KINDS, type Filters } from './filters';
 
-export function ResultTabs({ filters, counts, data, ai, onAi, onChange }: {
+export function ResultTabs({ filters, counts, data, ai, onAi, saved, onSaved, onChange }: {
   filters: Filters;
   counts: Record<string, number>;
   /** Public data that fits the search. */
@@ -18,6 +18,9 @@ export function ResultTabs({ filters, counts, data, ai, onAi, onChange }: {
   ai: boolean;
   /** The AI tab is open. */
   onAi: boolean;
+  /** Saved answers that fit (SavedAnswers.tsx), and whether their tab is open. */
+  saved: number;
+  onSaved: boolean;
   /** Address values to change; null removes one. */
   onChange: (changes: Record<string, string | null>) => void;
 }) {
@@ -26,6 +29,7 @@ export function ResultTabs({ filters, counts, data, ai, onAi, onChange }: {
   const chosen = filters.art ?? (filters.normen === 'nur' ? ['normen'] : []);
   const kinds = ART_KINDS.filter((k) => (k.key !== 'normen' || areas.norms) && (k.key !== 'projekte' || (areas.projects && filters.projekt.length === 0))
     && (chosen.includes(k.key) || counts[k.key] > 0));
+  const onOther = onAi || onSaved;
   const tab = (key: string, label: string, on: boolean, changes: Record<string, string | null>, count?: number) => (
     <button key={key} type="button" className={on ? 'on' : undefined} aria-current={on ? 'page' : undefined}
       onClick={() => onChange({ tab: null, art: null, normen: null, doc: null, seite: null, ...changes })}>
@@ -34,13 +38,14 @@ export function ResultTabs({ filters, counts, data, ai, onAi, onChange }: {
   );
   return (
     <nav className="result-tabs" aria-label="Ergebnisse">
-      {tab('alle', 'Alle', !onAi && chosen.length === 0, {})}
+      {tab('alle', 'Alle', !onOther && chosen.length === 0, {})}
       {(ai || onAi) && tab('ki', 'KI-Antwort', onAi, { tab: 'ki' })}
-      {kinds.map((k) => tab(k.key, k.key === 'projekte' ? labels.projects : k.label, !onAi && chosen.includes(k.key),
+      {(saved > 0 || onSaved) && tab('antworten', 'Antworten', onSaved, { tab: 'antworten' }, saved)}
+      {kinds.map((k) => tab(k.key, k.key === 'projekte' ? labels.projects : k.label, !onOther && chosen.includes(k.key),
         // A Dateityp fits files only: norms, projects and images would come up empty.
         { art: k.key, ...(k.key === 'dateien' ? {} : { typ: null }) }, counts[k.key]))}
       {data.filter((g) => g.mode === 'feed' && (g.total > 0 || chosen.includes(g.key)))
-        .map((g) => tab(g.key, g.name, !onAi && chosen.includes(g.key), { art: g.key, typ: null }, g.total))}
+        .map((g) => tab(g.key, g.name, !onOther && chosen.includes(g.key), { art: g.key, typ: null }, g.total))}
     </nav>
   );
 }

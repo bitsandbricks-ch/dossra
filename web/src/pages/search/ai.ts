@@ -84,6 +84,8 @@ export interface Answer {
   sent_talk: number;
   /** There were more matching pages than the AI got. */
   more: boolean;
+  /** When the saved answers were given that led to its pages. */
+  earlier?: string[];
   /** The chat it was saved in (pages/chat); null when it was not saved. */
   chat_id?: string | null;
   answer_id?: string | null;

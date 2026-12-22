@@ -15,7 +15,7 @@ const ANSWER: Answer = {
     status: null, date: '15.03.2025', project: null, document_id: 'd1', page_no: 1, path: 'a/Konzept.pdf', source_id: 's1', link: null, text: 'Abbrand 0.7 mm', marks: [[0, 14]] }],
 };
 const PROJECT = { id: 'p1', number: '2503', name: 'MFH Obstgarten', status: 'aktiv' };
-const CHAT: ChatDetail = { id: 'c1', title: 'Abbrand', questions: 2, updated: '2026-12-02T09:00:00Z', project: PROJECT, ai: true, answers: [
+const CHAT: ChatDetail = { id: 'c1', title: 'Abbrand', questions: 2, updated: '2026-12-02T09:00:00Z', project: PROJECT, shared: true, ai: true, answers: [
   { id: 'a1', question: 'Welcher Abbrand gilt?', created: '2026-12-02T09:00:00Z', answer: ANSWER },
   { id: 'a2', question: 'Was steht im Vertrag?', created: '2026-12-02T09:01:00Z', answer: null },
 ] };
@@ -54,10 +54,11 @@ describe('chat page', () => {
     const calls = routes();
     show('/chat?projekt=p1');
     expect(await screen.findByText(/Sucht in Projekt 2503/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('switch', { name: 'Antworten im Büro auffindbar' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Frage stellen' }), 'Welcher Abbrand gilt?{Enter}');
     expect(await screen.findByText('0.7 mm')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent('/chat/c1');
-    expect(sent(calls, '/api/chats', 'POST')).toEqual([{ title: 'Welcher Abbrand gilt?', projekt: 'p1' }]);
+    expect(sent(calls, '/api/chats', 'POST')).toEqual([{ title: 'Welcher Abbrand gilt?', projekt: 'p1', shared: false }]);
     expect(sent(calls, '/api/ai/answer', 'POST')[0]).toMatchObject({ q: 'Welcher Abbrand gilt?', chat: 'c1' });
   });
 

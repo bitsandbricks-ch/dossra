@@ -524,6 +524,8 @@ class Chat(Base):
     project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="SET NULL"),
                                                          index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
+    # "Antworten im Büro auffindbar": others may find its answers in search, without a name (modules/answers.py).
+    shared: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
     created_at: Mapped[datetime] = created()
     updated_at: Mapped[datetime] = created()  # the last question
 
@@ -539,6 +541,11 @@ class ChatAnswer(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     question: Mapped[str] = mapped_column(String(500), nullable=False)
     answer: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    # Question, answer and source titles, folded and lowercase, for search. Empty when nothing was found.
+    search_text: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # "Im Chat weiterfragen" on somebody's answer starts a chat with a copy of it. Only the original is found in search.
+    origin_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("chat_answer.id", ondelete="CASCADE"),
+                                                        index=True)
     created_at: Mapped[datetime] = created()
 
 

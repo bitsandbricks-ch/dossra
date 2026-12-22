@@ -3,6 +3,7 @@
  * /chat starts a new one (?projekt=<id> chooses its project), /chat/:id opens one. The server reads the sources of
  * every answer again when a chat is opened, and hides an answer whose sources the person may no longer open.
  */
+import { Switch } from '@mantine/core';
 import { IconArrowUp, IconLock } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -12,7 +13,7 @@ import { useFeatures } from '../../features';
 import { askAi, failed, plainAnswer } from '../search/ai';
 import { AnswerText, SourcePills } from '../search/AnswerCard';
 import { SourcePanel } from '../search/SourcePanel';
-import { createChat, getChat, listChats, when, type Chat, type ChatDetail, type SavedAnswer } from './api';
+import { changeChat, createChat, getChat, listChats, when, type Chat, type ChatDetail, type SavedAnswer } from './api';
 import { ChatDialogs, ProjectSelect, type Dialog } from './ChatDialogs';
 import { ChatList } from './ChatList';
 import './chat.css';
@@ -40,6 +41,7 @@ export function ChatPage() {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [open, setOpen] = useState<{ answer: string; n: number } | null>(null);
   const [text, setText] = useState('');
+  const [shared, setShared] = useState(true); // of a new chat
   const [starting, setStarting] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const shownId = useRef(id);
@@ -101,13 +103,23 @@ export function ChatPage() {
     setStarting(true);
     setProblem(null);
     try {
-      const made = await createChat(question, project);
+      const made = await createChat(question, project, shared);
       void ask(made.id, question);
       navigate(`/chat/${made.id}`);
     } catch (err) {
       setProblem(failed(err));
     } finally {
       setStarting(false);
+    }
+  }
+
+  async function share(on: boolean) {
+    if (!shown) return setShared(on);
+    try {
+      await changeChat(shown.id, { shared: on });
+      await loadChat(shown.id);
+    } catch (e) {
+      setProblem(failed(e));
     }
   }
 
@@ -142,6 +154,11 @@ export function ChatPage() {
         <header className="chat-head">
           <h1>{id ? shown?.title ?? ' ' : 'Neuer Chat'}</h1>
           {shown?.project && <span className="chat-project">{labels.project} {shown.project.number}</span>}
+          <span style={{ flex: 1 }} />
+          {(!id || shown) && (
+            <Switch color="var(--d-waldgruen)" label="Antworten im Büro auffindbar" checked={shown?.shared ?? shared}
+              onChange={(e) => void share(e.currentTarget.checked)} />
+          )}
         </header>
         <div className="chat-body">
           {problem && <div className="notice error" role="alert">{problem}</div>}

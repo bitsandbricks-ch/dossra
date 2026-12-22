@@ -65,7 +65,7 @@ Chat ("Im Chat öffnen").
 
 Every answer that found something is saved as a chat of the person who asked, also one asked on the search page.
 "Chat" in the rail lists them by project (`web/src/pages/chat/`, `api/chats.py`, `modules/chats.py`, tables `chat` and
-`chat_answer`). Nobody else sees a person's chats, admins neither.
+`chat_answer`). Nobody else sees a person's chats, admins neither. Single answers can be found by others, see below.
 
 - A chat with a project searches only there. Changing the project counts for the next question.
 - An answer holds the AI's text and, per source, the place and the quote, not the page. Opening a chat reads the pages
@@ -77,6 +77,22 @@ Every answer that found something is saved as a chat of the person who asked, al
 - An answer that found nothing is saved only inside a chat. While someone types a question on the search page, the
   halves do not become chats of their own (`chats._still_typing`).
 - With AI answers off, "Chat" is not in the rail; `/chat` still opens the saved ones to read.
+
+## Saved answers in search
+
+So nobody asks what somebody else has asked before (`modules/answers.py`, `api/answers.py`, `SavedAnswers.tsx`):
+
+- Search shows a saved answer with all the words as "Schon beantwortet", and all of them on the tab Antworten. A
+  question that is answered already, with unchanged sources, is not sent to the AI by itself again.
+- The project page has a tab Chats with the person's own chats and the office's answers about the project.
+- An answer is found only by people who may see the chat's project **and** open all its sources, checked each time. The
+  API never says who asked. The switch "Antworten im Büro auffindbar" on a chat turns it off for that chat.
+- Answers that found nothing are not findable. The same question counts once, with its newest answer.
+- "Im Chat weiterfragen" on somebody's answer starts an own chat with a copy (`origin_id`). Deleting the original
+  deletes the copies.
+- For a new question the AI reads the pages first that such answers cite (`answers.hints`). It gets the pages, never the
+  answers, so an error is not passed on. The answer then says "Ausgehend von 1 früheren Antwort".
+- With a Dateityp, Quelle, year or folder chosen, search shows files only and no saved answers.
 
 ## What leaves the office
 

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..core.auth import Principal
-from ..modules import ai_answers, ai_settings, chats, site
+from ..modules import ai_answers, ai_settings, answers, chats, site
 from ..modules import projects as proj
 from ..search.index import get_index
 from ..search.service import Searcher
@@ -59,11 +59,12 @@ def ask(body: Question, s: Session = DB, p: Principal = Depends(principal)) -> d
         raise HTTPException(429, f"Höchstens {ai_answers.MAX_PER_HOUR} Fragen pro Stunde. Versuch es später nochmals.")
     if chat is not None:
         talk = chats.talk_before(s, p, get_index(), chat, old.position if old else None)
+    hints = answers.hints(s, p, get_index(), body.q, without=(chat.id if chat else None))
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t), lambda f, v: site.resolve_field(s, p, f, v))
     in_folder = bool(body.ordner and body.ordner.strip("/"))
     try:
         result = ai_answers.answer(
-            s, p, searcher, body.q, talk=talk.turns, cited=talk.cited, with_files=body.normen != "nur",
+            s, p, searcher, body.q, talk=talk.turns, cited=talk.cited, hints=hints, with_files=body.normen != "nur",
             with_norms=body.normen != "aus" and not in_folder,
             project_numbers=numbers, ext=body.typ or None, sources=[str(x) for x in body.quelle], year=body.jahr,
             folder=body.ordner, subfolders=body.unterordner)

@@ -22,11 +22,13 @@ router = APIRouter(prefix="/api/chats", tags=["chats"])
 class ChatIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)  # the first question
     projekt: uuid.UUID | None = None
+    shared: bool = True
 
 
 class ChatPatch(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=200)
     projekt: uuid.UUID | None = None
+    shared: bool | None = None
 
 
 def _out(s: Session, p: Principal, rows: list[Chat]) -> list[dict]:
@@ -36,6 +38,7 @@ def _out(s: Session, p: Principal, rows: list[Chat]) -> list[dict]:
     # A project the person may not see any more is not named.
     projects = {x.id: x for x in s.scalars(proj.visible_query(p).where(Project.id.in_({x.project_id for x in rows})))}
     return [{"id": str(x.id), "title": x.title, "questions": counts.get(x.id, 0), "updated": x.updated_at.isoformat(),
+             "shared": x.shared,
              "project": {"id": str(pr.id), "number": pr.number, "name": pr.name}
              if x.project_id and (pr := projects.get(x.project_id)) else None} for x in rows]
 
@@ -62,7 +65,7 @@ def list_chats(projekt: uuid.UUID | None = None, s: Session = DB, p: Principal =
 @router.post("", status_code=201)
 def create_chat(body: ChatIn, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     _check_project(s, p, body.projekt)
-    chat = Chat(user_id=p.id, project_id=body.projekt, title=body.title.strip() or "Chat")
+    chat = Chat(user_id=p.id, project_id=body.projekt, title=body.title.strip() or "Chat", shared=body.shared)
     s.add(chat)
     s.flush()
     s.refresh(chat)
@@ -88,6 +91,8 @@ def patch_chat(chat_id: uuid.UUID, body: ChatPatch, s: Session = DB, p: Principa
     if "projekt" in body.model_fields_set:
         _check_project(s, p, body.projekt)
         chat.project_id = body.projekt
+    if body.shared is not None:
+        chat.shared = body.shared
     s.flush()
     return _out(s, p, [chat])[0]
 

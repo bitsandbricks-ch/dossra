@@ -10,6 +10,8 @@ export interface Chat {
   questions: number;
   updated: string;
   project: { id: string; number: string; name: string } | null;
+  /** Others in the office may find its answers. */
+  shared: boolean;
 }
 
 export interface SavedAnswer {
@@ -26,10 +28,23 @@ export interface ChatDetail extends Chat {
   answers: SavedAnswer[];
 }
 
-export const listChats = () => get<Chat[]>('/api/chats');
+/** A saved answer of anybody in the office, found in search or on the project page. Nobody is told who asked. */
+export interface OfficeAnswer extends SavedAnswer {
+  answer: Answer;
+  project: Chat['project'];
+  /** Set on the person's own answers. */
+  chat_id: string | null;
+}
+
+/** Answers that fit the words, in these projects; without words all of the projects. */
+export const findAnswers = (q: string, projekt: string[], signal?: AbortSignal) => get<OfficeAnswer[]>('/api/answers', { q: q || undefined, projekt }, signal);
+/** The own chat with this answer, or a new one that starts with it. */
+export const goOn = (id: string) => post<{ chat_id: string }>(`/api/answers/${id}/chat`).then((r) => r.chat_id);
+
+export const listChats = (projekt?: string) => get<Chat[]>('/api/chats', { projekt });
 export const getChat = (id: string, signal?: AbortSignal) => get<ChatDetail>(`/api/chats/${id}`, undefined, signal);
-export const createChat = (title: string, projekt: string | null) => post<Chat>('/api/chats', { title: title.slice(0, 200), projekt });
-export const changeChat = (id: string, body: { title?: string; projekt?: string | null }) => patch<Chat>(`/api/chats/${id}`, body);
+export const createChat = (title: string, projekt: string | null, shared = true) => post<Chat>('/api/chats', { title: title.slice(0, 200), projekt, shared });
+export const changeChat = (id: string, body: { title?: string; projekt?: string | null; shared?: boolean }) => patch<Chat>(`/api/chats/${id}`, body);
 export const deleteChat = (id: string) => del<void>(`/api/chats/${id}`);
 export const deleteAnswer = (id: string) => del<void>(`/api/chats/answers/${id}`);
 

@@ -8,6 +8,7 @@ import { Modal } from '@mantine/core';
 import { IconArrowUp, IconMessage2 } from '@tabler/icons-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { formatDate } from '../../format';
 import { fullTitle, passages, standOf, type Answer, type AnswerSection, type AnswerSource, type Turn } from './ai';
 
 const SOURCES_SHOWN = 3;
@@ -15,6 +16,8 @@ const PREVIEW_ITEMS = 3;
 
 /** The source shown on the right: number `n` of the first answer (turn 0) or of a follow-up answer (turn 1, 2, …). */
 export interface OpenSource {
+  /** A saved answer (SavedAnswers.tsx) instead of the one on the page. */
+  saved?: string;
   turn: number;
   n: number;
 }
@@ -54,8 +57,14 @@ export function AnswerText({ answer, open, onOpen }: { answer: Answer; open: num
       {n}
     </button>
   ));
+  const earlier = answer.earlier ?? [];
   return (
     <>
+      {earlier.length > 0 && (
+        <span className="answer-earlier">
+          Ausgehend von {earlier.length === 1 ? `1 früheren Antwort vom ${formatDate(earlier[0])}` : `${earlier.length} früheren Antworten`}. Quellen neu geprüft.
+        </span>
+      )}
       {answer.summary.length > 0 && (
         <p className="answer-lead">{answer.summary.map((x, i) => <span key={i}>{withBold(x.text)}{cite(x.sources)} </span>)}</p>
       )}

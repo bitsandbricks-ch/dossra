@@ -91,6 +91,14 @@ class Turn:
     answer: str
 
 
+@dataclass(frozen=True)
+class Hint:
+    """A saved answer to the same thing: when it was given (ISO) and the pages it cites (document or norm, page)."""
+
+    created: str
+    pages: frozenset[tuple[str, int]]
+
+
 @dataclass
 class Answer:
     summary: list[dict[str, Any]] = field(default_factory=list)  # {"text", "sources": [n, …]}
@@ -608,14 +616,17 @@ def count_question(user_id: Any) -> bool:
 
 
 def answer(s: Session, p: Principal, searcher: Searcher, question: str, *, talk: list[Turn] | None = None,
-           cited: set[tuple[str, int]] | None = None, **filters: Any) -> dict[str, Any]:
-    """The answer for the page; `talk` and `cited` for a follow-up question. Raises AiError when the AI service fails."""
+           cited: set[tuple[str, int]] | None = None, hints: list[Hint] | None = None, **filters: Any) -> dict[str, Any]:
+    """The answer for the page; `talk` and `cited` for a follow-up question. `hints` are saved answers to the same thing
+    (modules/answers.py): the pages they cite are read first, but only the pages are sent, never the answers.
+    Raises AiError when the AI service fails."""
     st = ai_settings.get(s)
     provider = st["provider"]
     talk = talk or []
     words = search_words(question, follow_up=bool(talk))
     earlier = list(dict.fromkeys(w for t in talk for w in search_words(t.question, follow_up=True)))[-MAX_WORDS:]
-    passages, candidates = find_passages(s, p, searcher, words, st["reads"], earlier=earlier, pinned=cited, **filters)
+    pinned = (cited or set()).union(*(h.pages for h in hints or []))
+    passages, candidates = find_passages(s, p, searcher, words, st["reads"], earlier=earlier, pinned=pinned, **filters)
     result = Answer()
     if passages:
         key = ai_settings.api_key(s, provider) or ""
@@ -624,6 +635,7 @@ def answer(s: Session, p: Principal, searcher: Searcher, question: str, *, talk:
         s.commit()  # give the database connection back while the AI writes
         reply = ai_provider.chat(provider, st["product_id"], key, st["models"][provider], messages(question, passages, talk))
         result = check(read_json(reply), passages, question)
+    used = {(x["id"], x["ref"]) for x in result.sources}
     return {
         "question": question, "words": words, "found": result.found, "summary": result.summary, "sections": result.sections,
         "not_found": result.not_found, "suggestions": result.suggestions, "sources": result.sources,
@@ -631,4 +643,6 @@ def answer(s: Session, p: Principal, searcher: Searcher, question: str, *, talk:
         "provider": ai_provider.PROVIDERS[provider].name, "place": ai_provider.PROVIDERS[provider].place,
         "sent": [{"label": x.label, "text": x.text} for x in passages], "sent_talk": len(talk) if passages else 0,
         "more": candidates > len(passages),
+        # When the saved answers were given whose pages this one cites too.
+        "earlier": [h.created for h in hints or [] if h.pages & used],
     }

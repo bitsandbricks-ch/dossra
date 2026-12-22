@@ -21,11 +21,13 @@ from sqlalchemy.orm import Session
 from ..core.auth import Principal
 from ..core.models import Chat, ChatAnswer, Document
 from ..search.index import SearchIndex
+from ..search.service import _plain
 from . import ai_answers
 from .ai_answers import Turn
 
 MAX_TURNS = 5  # earlier questions that go along with a new one
-KEPT = ("words", "found", "summary", "sections", "not_found", "suggestions", "dropped", "unread", "provider", "place", "more")
+KEPT = ("earlier", "words", "found", "summary", "sections", "not_found", "suggestions", "dropped", "unread", "provider", "place",
+        "more")
 TYPING = timedelta(minutes=10)
 
 
@@ -45,7 +47,8 @@ def answers_of(s: Session, chat_id: uuid.UUID) -> list[ChatAnswer]:
 def opened(s: Session, p: Principal, index: SearchIndex, rows: list[ChatAnswer]) -> list[dict[str, Any] | None]:
     """The answers with their sources read again; None where this person may not open every source any more."""
     sources = ai_answers.reopen(s, p, index, [(x.answer["words"], x.answer["sources"]) for x in rows])
-    return [None if found is None else {**x.answer, "question": x.question, "sources": found, "sent": [], "sent_talk": 0}
+    return [None if found is None else {"earlier": [], **x.answer, "question": x.question, "sources": found, "sent": [],
+                                       "sent_talk": 0}
             for x, found in zip(rows, sources, strict=True)]
 
 
@@ -83,6 +86,11 @@ def _stored(s: Session, result: dict[str, Any]) -> dict[str, Any]:
             "sources": [ai_answers.stored_source(x, hashes.get(x["id"]) or None) for x in result["sources"]]}
 
 
+def searchable(question: str, stored: dict[str, Any], labels: list[str]) -> str:
+    """The text a saved answer is found by (ChatAnswer.search_text)."""
+    return _plain("\n".join([question, plain(stored), *labels])) if stored["found"] else ""
+
+
 def _still_typing(s: Session, p: Principal, question: str, project_id: uuid.UUID | None) -> ChatAnswer | None:
     """The search page asks while someone types, and again when the page is opened again. The person's last chat is taken
     over when it holds only this question or its beginning, so the list does not fill up with halves."""
@@ -117,6 +125,8 @@ def save(s: Session, p: Principal, question: str, result: dict[str, Any], *, cha
         replace = ChatAnswer(chat_id=chat.id, position=0 if last is None else last + 1)
         s.add(replace)
     replace.question, replace.answer, replace.created_at = question, stored, now
+    replace.origin_id = None  # asked again, a copy is an answer of its own
+    replace.search_text = searchable(question, stored, [x["label"] for x in result["sources"]])
     chat.updated_at = now
     s.flush()
     return replace
