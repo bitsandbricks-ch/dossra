@@ -31,6 +31,25 @@ export function formatBytes(bytes: number): string {
   return `${v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v)} ${units[i]}`;
 }
 
+const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+
+/** Start page times: "vor 20 Min.", "heute 09:12", "gestern", "Fr 18.12." within a week, else "18.12.2026". */
+export function formatWhen(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const min = Math.floor((now.getTime() - d.getTime()) / 60000);
+  if (min < 1) return 'gerade eben';
+  if (min < 60) return `vor ${min} Min.`;
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(now) - day(d)) / 86400000);
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  if (days === 0) return `heute ${hm}`;
+  if (days === 1) return 'gestern';
+  if (days < 7) return `${WEEKDAYS[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.`;
+  return formatDate(iso);
+}
+
 /** "vor 4 Min.", "vor 3 Std.", "vor 2 Tagen", or the date when older than a week. */
 export function formatAgo(iso: string | null | undefined, now: Date = new Date()): string {
   if (!iso) return '';
