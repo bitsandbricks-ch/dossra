@@ -68,7 +68,9 @@ plain text, Office/IFC/DXF, PDF, images and videos (`indexing.read_order()`).
 | IFC | `Modell` | `IfcSpace: 0.01 · Gruppenraum`, `IfcPropertySingleValue: FireRating · EI 30`, project, site, storeys, zones, materials, addresses, classifications. |
 | DXF | `Modell`, `Layout <name>` | TEXT, MTEXT, block attributes, changed dimension texts, layer names. Damaged files are repaired where ezdxf can. |
 | Text, CSV, HTML | `Text` | UTF-8, Windows-1252, UTF-16 (Excel "Unicode text"). HTML without tags. |
-| .pln, .dwg, .doc, .xls, .heic, ... | none | Found by name and folder only. HEIC needs a decoder with a GPL/LGPL licence (libheif), so it waits. |
+| E-mail (.eml) | `E-Mail` | Sender, recipients, subject, date, attachment names, then the text (plain, else HTML without tags). Attachments are not read. |
+| ZIP | `Inhalt` | The names of the files inside, one per line. Only the table of contents is read, nothing is unpacked. |
+| .pln, .dwg, .doc, .xls, .msg, .heic, ... | none | Found by name and folder only. HEIC needs a decoder with a GPL/LGPL licence (libheif), so it waits. |
 
 All text goes through `clean()`: decomposed umlauts from macOS become normal umlauts (NFC), ligatures (ﬁ) become
 letters, soft hyphens go, and words split at a line end ("Brand-␤schutz") are joined.
@@ -90,6 +92,9 @@ show. `extract/meta.py` lists every key; the main ones:
 | IFC | schema, program (from the file header), project, building, storeys, spaces, building elements by kind ("Wände 214") |
 | DXF | version, units, layers, named blocks, plan number, scale and index from the title block |
 | Videos | duration, pixels, taken, camera, GPS |
+| E-mail | sender, recipients, subject, sent, attachments |
+| ZIP | files, folders, unpacked size, top folders with their file counts |
+| CSV | rows, columns, column names, delimiter, encoding |
 | Everything with text | language (de, fr, it, en, by common words), word count |
 
 Facts are short and never replace the text. Raise `FACTS_VERSION` in `meta.py` when an extractor learns new ones,

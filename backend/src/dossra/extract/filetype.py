@@ -97,6 +97,10 @@ def resolve(ext: str, head: bytes, readable: set[str]) -> tuple[str | None, str 
         return (ext if ext in readable else None), None  # empty: extract() says "Leere Datei"
     kind = detect(head)
     label = LABELS.get(kind, kind)
+    if kind == "zip" and ext != "zip":
+        # Many formats are ZIPs inside (.pages, .idml, .ifczip, .skp exports ...): only a file named .zip is read
+        # as an archive, the others keep their own rules below.
+        readable = readable - {"zip"}
     if ext in TEXT_LIKE:
         if kind == "text":
             return ext, None

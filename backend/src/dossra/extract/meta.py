@@ -42,7 +42,7 @@ _STOPWORDS = {
 
 # Stored as meta["v"]. Files read with an older version (or before facts existed) are read again for their facts
 # only, without OCR (job index.read_facts). Raise it when an extractor learns new facts.
-FACTS_VERSION = 2
+FACTS_VERSION = 3
 
 # Facts that describe who took a photo, with what and where: dropped when photo metadata is switched off.
 PHOTO_FACTS = {"author", "camera", "lens", "exposure", "taken", "gps"}

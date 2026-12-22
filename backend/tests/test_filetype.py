@@ -91,3 +91,8 @@ def test_a_demo_dxf_plan_is_read(tmp_path):
     assert note is None
     ex = extract(DXF, as_ext, path="09_Plaene/Grundriss.dxf")
     assert "Grundriss EG 1:100" in " ".join(p.text for p in ex.pages)
+
+
+def test_only_a_file_named_zip_is_read_as_an_archive():
+    assert resolve("zip", b"PK\x03\x04" + BINARY, SUPPORTED) == ("zip", None)
+    assert resolve("idml", b"PK\x03\x04" + BINARY, SUPPORTED) == (None, None)
