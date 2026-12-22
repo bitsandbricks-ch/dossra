@@ -83,6 +83,8 @@ export interface Me {
   mode?: 'buero' | 'privat';
   /** System › Funktionen: switches, areas and labels (src/features.ts). */
   features?: Features;
+  /** AI answers are set up and on: the rail shows Chat. */
+  ai?: boolean;
 }
 
 export const login = (email: string, password: string) => post<Me>('/api/auth/login', { email, password });
@@ -153,6 +155,9 @@ export interface NormCard {
   verified: boolean;
   /** Relevance from the index; comparable with SearchHit.score in the same answer. */
   score?: number;
+  /** Set when the hit is in the entry's full text ("Volltext im Index"): the page ("S. 7") and the marked words. */
+  page?: string | null;
+  snippet?: string | null;
 }
 
 export interface SearchResult {
@@ -169,11 +174,26 @@ export interface SearchResult {
   limit: number;
   /** Matching files per extension, over all matches: counts for the "Art" filter. */
   ext_counts?: Record<string, number>;
+  /** What the filter menus offer for this search (first page only). */
+  choices?: FoundChoices | null;
   /** Visible projects with matching files, most matches first: the project cards among the results. */
   projects?: ProjectHitCard[];
   /** Matching files hidden by search exclusion rules (System › Ausschlüsse), and those rules' patterns. */
   hidden?: number;
   hidden_by?: string[];
+  /** The search is a question; the results are for these words from it. */
+  question?: boolean;
+  question_words?: string[];
+  /** The AI can be asked (System › KI-Antworten). */
+  ai?: boolean;
+}
+
+/** Values with matching files, per filter menu; `hits` = files, null when there are too many to count. */
+export interface FoundChoices {
+  /** By file ending. */
+  ext: Record<string, number | null>;
+  sources: { id: string; name: string; hits: number | null }[];
+  projects: { id: string; number: string; name: string; status: string; hits: number | null }[];
 }
 
 export interface ProjectHitCard {
@@ -187,7 +207,8 @@ export interface ProjectHitCard {
 
 export interface SearchParams {
   q: string;
-  projekt?: string | null;
+  /** Project ids. */
+  projekt?: string[];
   typ?: string[];
   /** Source ids (NAS shares and other connectors). */
   quelle?: string[];
@@ -217,9 +238,50 @@ export interface SearchOptions {
   sources: { id: string; name: string }[];
   /** Newest first. */
   years: number[];
+  /** "Art" filter: public data parts with their own result group (board "Idee 17"). */
+  kinds?: DataKind[];
 }
 
 export const searchOptions = () => get<SearchOptions>('/api/search/options');
+
+// ── Public data in search (board "Idee 17") ─────────────────────────────────
+
+export interface DataKind {
+  key: string;
+  name: string;
+}
+
+export interface DataItem {
+  id: string;
+  title: string;
+  summary: string | null;
+  kind: string | null;
+  published: string | null;
+  place: string | null;
+  canton: string | null;
+  url: string | null;
+  /** Site hits: the project at whose address it was found. */
+  project?: { id: string; number: string | null } | null;
+}
+
+/** One result group: stored entries (feed), hits at the office's project addresses (site), or a link to search
+ * elsewhere (link). */
+export interface DataGroup {
+  key: string;
+  name: string;
+  module: string;
+  source: string;
+  access: { key: string; label: string; icon: string };
+  mode: 'feed' | 'site' | 'link';
+  /** Shown under the group when the source's terms ask for it. */
+  note: string | null;
+  total: number;
+  items: DataItem[];
+  link: { label: string; url: string; external: boolean } | null;
+}
+
+export const dataSearch = (q: string, art: string[], signal?: AbortSignal) =>
+  get<{ groups: DataGroup[] }>('/api/daten/suche', { q, art: art.length ? art.join(',') : null }, signal);
 
 export interface DocumentInfo {
   id: string;

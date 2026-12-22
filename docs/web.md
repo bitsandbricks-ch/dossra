@@ -27,10 +27,11 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `theme.ts` | Planblau accent and square corners on the shared BitsAndBricks theme |
 | `styles.css` | the soft look: shell, results table, info cards, chips, buttons |
 | `format.ts` | Swiss dates and numbers, snippet and query helpers |
-| `shell/` | header with NAS status and the rail (`Shell.tsx`, `nav.tsx`), the search bar on every page (`SearchBar.tsx`: field, filter pills, ⌘K and / focus it), status bar, logo |
-| `pages/search/` | the search page: result cards (`ResultCards.tsx`, default) or the list (`ResultsTable.tsx`), mouse and keyboard for both (`useResultNav.tsx`), filters, the side panel (`DocumentViewer.tsx`) |
+| `shell/` | header with NAS status and the rail (`Shell.tsx`, `nav.tsx`), the search bar (`SearchBar.tsx`: field, filter pills, ⌘K and / focus it), status bar, logo |
+| `pages/search/` | the search page: result cards (`ResultCards.tsx`, default) or the list (`ResultsTable.tsx`), mouse and keyboard for both (`useResultNav.tsx`), filters, the side panel (`DocumentViewer.tsx`), the AI answer (`AnswerCard.tsx`, `SourcePanel.tsx`) |
+| `pages/chat/` | saved chats with the AI ([ai-answers.md](ai-answers.md#chats)) |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
-| `pages/licence/` | System › Module und Lizenz (`/admin/lizenz`, a tab of the System pages, `ModulesPage.tsx`) and the licence banner in the shell ([licensing.md](licensing.md)) |
+| `pages/licence/` | System › Module und Lizenz (`/admin/lizenz`, a tab of the System pages, `ModulesPage.tsx`), the settings page of one module (`/admin/lizenz/<id>`, `ModuleSettingsPage.tsx`) and the licence banner in the shell ([licensing.md](licensing.md)) |
 
 ## Rules
 
@@ -44,7 +45,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   new styles. The square "Planpapier" style was rejected.
 - **Never show what the NAS hides.** The server already filters; the UI shows a 404 as "gesperrt oder nicht mehr da"
   and never guesses.
-- **Norms are register only.** Show number, edition, status, the office's own note and the viewer link. Never norm text.
+- **Norms are register entries.** Show number, edition, status, the office's own note and the viewer link. Text only for entries with "Volltext im Index" (docs/grundlagen.md), always cited with edition and page.
 - **Every hit names its source:** document, page, and "nicht gefunden" when nothing matches.
 - **No HTML from files.** Snippets come as escaped text with `<b>` around matches; `snippetParts()` turns them into
   React text. Never use `dangerouslySetInnerHTML`.
@@ -59,10 +60,17 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   shows the selected file's page on a white sheet (an image or video shows itself, with the file page's preview URL), the pages with matches, Datei öffnen / Im Finder / Pfad kopieren
   and an info grid. It is 520 px wide; below 1200 px window width it floats over the results at the right edge.
 - **Search as you type** (spec board "Tippen", Idee 1). On the search page the results follow the field 250 ms after
-  the last key (from 2 characters); the first search gets a history entry, refining it replaces that entry. On every
-  other page typing opens suggestions under the field (`shell/TypeAhead.tsx`): counts per kind, recent searches (kept
+  the last key (from 2 characters); the first search gets a history entry, refining it replaces that entry. On the
+  other pages with the bar, typing opens suggestions under the field (`shell/TypeAhead.tsx`): counts per kind, recent searches (kept
   in the browser's localStorage only), words to complete from the results, the best three files, projects and norms.
   ↑ ↓ choose, Enter opens the chosen one or all results, Tab takes the word, Esc closes. The field is an ARIA combobox.
+- **Search bar only where you search.** `searchBarFor()` in `shell/nav.tsx` lists the pages with a search bar: the
+  search page, Dateien and its folders, Grundlagen, Grundstücke (parcel search) and Start in privat mode. All others
+  (Projekte, Merkliste, Meldungen, System, detail pages and forms) have none; ⌘K or / opens the search page there. A
+  new page gets the bar only when it is added to that function.
+- **Recent searches** (spec board "Leer"). Clicking into the empty field on any page with the bar lists the last five searches;
+  picking one runs it. A search is remembered on Enter, on a suggestion, or when typing pauses on the search page.
+  Typing "hol" and then "holz" keeps one entry, not two. Kept in the browser's localStorage only (10 entries).
 - **Load more, no page numbers.** Scrolling to the end, or "Weitere Treffer laden", appends the next 20 results. `anzahl=40` records how many
   are shown (replacing the history entry, so Back still leaves the search). Opening a file keeps it; a new search or
   filter drops it. On return the page asks `/api/search` for `limit=anzahl` at once (at most 1000).
@@ -72,13 +80,17 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
   ↑ ↓ move (↓ on the last row loads more), Enter opens, Ctrl+Enter new tab, Space toggles the preview, Shift+F10 or the
   menu key opens the menu, Ctrl+Shift+C copies the NAS path, Esc closes the preview, then goes to the search field.
   Never hide the focus ring: for a bare-looking button use the `link-reset` class, not an inline `all: unset`.
+- **Back to the search** (`pages/search/lastSearch.ts`). The last search of the tab is kept in sessionStorage. "Zurück zu
+  den Treffern" on the file and folder page restores its text, filters and view.
 - **Folders** (spec boards "Idee 7" and "Idee 7b"). `/dateien` lists the sources, `/dateien/ordner/<source id>?pfad=…`
   one folder: the way down as links, the folder tree on the left, subfolders and files on the right
   (`pages/files/FolderPage.tsx`, API `/api/folders`). With `q` (kept from the results) it counts matches per file and
-  subfolder, fades the rest, and "Nur Treffer" hides it; `datei=<id>` marks the file you came from. Every file path
+  subfolder, fades the rest, and "Nur Treffer" hides it; the pill "Suche: «…» ×" names that
+  search and ends it. A search inside a file (`wort` on the file page) never reaches the folder. `datei=<id>` marks the file you came from. Every file path
   (result cards, the list, the side panel, the file page) is a row of links, one per folder
   (`pages/files/PathCrumbs.tsx`), and "Im Ordner anzeigen" sits in the side panel, the right-click menu and on the
-  file page. Searching from a folder page keeps the folder: the search page then shows a "Nur in: …" chip with
+  file page. In a folder the search field searches that folder and
+  stays there; "Als Suche zeigen" opens the results, where the search page shows a "Nur in: …" chip with
   "mit Unterordnern" (`ordner=`, `unterordner=nein`, sent to `/api/search` with the source in `quelle`). The server
   builds folders from the index filtered by NAS groups; a hidden folder answers 404 like a missing one, and its name
   and file count never show.
@@ -90,11 +102,16 @@ when a filter is applied; "Filter zurücksetzen" clears them all.
 
 | Pill | Address | Sent to `/api/search` as | Choices from |
 | --- | --- | --- | --- |
-| Art | `art=dateien,normen,3d,bilder,projekte,plaene` (all ticked = no `art`) | `typ` = the endings of the ticked file kinds, together with Dateityp; Normen and Projekte only show or hide those cards | fixed list (`ART_KINDS`), counts from `ext_counts`, the norms and `projects` of the answer |
-| Projekt | `projekt=<id>` | `projekt` | `/api/search/options` (`projects`, active first; search box from 9 projects) |
-| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | fixed list; with a type on, norm rows and project cards are hidden (they are not files of that type) |
-| Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` (`sources`); hidden with only one source |
+| Art (with results: the tabs above them, `ResultTabs.tsx`, one kind each) | `art=dateien,normen,3d,bilder,projekte,plaene` (all ticked = no `art`) | `typ` = the endings of the ticked file kinds, together with Dateityp; Normen and Projekte only show or hide those cards | fixed list (`ART_KINDS`) and the public data parts that are on (`kinds`); the tabs take their counts from `ext_counts`, the norms and `projects` of the answer |
+| Projekt | `projekt=<id>,<id>` | `projekt` (repeated) | `choices.projects` of the answer; before a search `/api/search/options` (search box from 9 projects) |
+| Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | `TYPE_FILTERS` with an ending in `choices.ext` of the answer; before a search all; with a type on, norm rows and project cards are hidden (they are not files of that type) |
+| Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `choices.sources` of the answer; before a search `/api/search/options` |
 | Jahr | `jahr=2023` or `2022-2023` | `jahr` (file date) | `/api/search/options` (`years`) |
+
+Dateityp, Projekt and Quelle offer only what the search found, with the number of files. The server counts each menu
+without its own filter (`Searcher._choices`), so another value can be ticked; the other filters apply. A chosen value
+stays listed with 0 files. When a search has more than 1000 matching pages the values are complete but have no number.
+The search page hands them to the search bar through `pages/search/found.ts`.
 
 `/api/search/options` lists only projects the person may see, and only sources and years where they can see at least
 one file, so the dropdowns never reveal what the NAS hides. The Art counts come from the search itself, which only
@@ -112,4 +129,5 @@ To add a filter: add the field to `Filters` and `readFilters()` in `filters.ts`,
    the server (`/api/docs` shows them).
 4. Add a test next to it (`*.test.tsx`); `test/render.tsx` has `renderAt()` and `mockFetch()`.
 
-A new section needs a line in `shell/nav.tsx` (the rail) and a route in `App.tsx`.
+A new section needs a line in `shell/nav.tsx` (the rail) and a route in `App.tsx`. If people search
+files there, add it to `searchBarFor()` too.

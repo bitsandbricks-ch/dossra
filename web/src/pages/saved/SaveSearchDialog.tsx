@@ -17,10 +17,12 @@ export interface SaveSearchDialogProps {
   search?: { query: string; types: string[]; project_id: string | null };
   /** ... or the saved search to change. */
   existing?: SavedSearch;
+  /** Something about this search that saving leaves out. */
+  note?: string;
   onSaved?: (saved: SavedSearch) => void;
 }
 
-export function SaveSearchDialog({ opened, onClose, search, existing, onSaved }: SaveSearchDialogProps) {
+export function SaveSearchDialog({ opened, onClose, search, existing, note, onSaved }: SaveSearchDialogProps) {
   const [options, setOptions] = useState<SaveOptions | null>(null);
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
@@ -96,7 +98,7 @@ export function SaveSearchDialog({ opened, onClose, search, existing, onSaved }:
             searchable />
         )}
         <div style={{ fontSize: 13, color: 'var(--d-muted)' }}>
-          Gespeichert wird nur die Suche. Alle sehen darin nur die Dateien, die sie auf dem NAS öffnen dürfen.
+          {note && `${note} `}Gespeichert wird nur die Suche. Alle sehen darin nur die Dateien, die sie auf dem NAS öffnen dürfen.
         </div>
         {error && (
           <div role="alert" style={{ color: 'var(--bnb-err, #b91c1c)', fontSize: 14 }}>

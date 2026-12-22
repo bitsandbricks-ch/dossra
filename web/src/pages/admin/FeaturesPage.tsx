@@ -125,12 +125,12 @@ export function FeaturesPage() {
 }
 
 /** One switch with its label and a grey line below (mock rows: 34 x 20 switch, Waldgrün when on). */
-export function SwitchRow({ id, label, help, pill, on, onChange }: {
-  id: string; label: string; help: string; pill?: string; on: boolean; onChange: (on: boolean) => void;
+export function SwitchRow({ id, label, help, pill, on, disabled, onChange }: {
+  id: string; label: string; help: string; pill?: string; on: boolean; disabled?: boolean; onChange: (on: boolean) => void;
 }) {
   return (
     <div className={'fx-row' + (on ? '' : ' off')}>
-      <button type="button" role="switch" aria-checked={on} aria-labelledby={id} className="fx-switch"
+      <button type="button" role="switch" aria-checked={on} aria-labelledby={id} className="fx-switch" disabled={disabled}
         onClick={() => onChange(!on)}>
         <span className="knob" />
       </button>
@@ -147,7 +147,7 @@ export function SwitchRow({ id, label, help, pill, on, onChange }: {
 
 /** "So sieht es dann aus": the rail as it will be, and what goes away. */
 function Preview({ features }: { features: Features }) {
-  const rail = sectionsFor(features).filter((s) => !s.hidden);
+  const rail = sectionsFor(features).filter((s) => !s.hidden && !s.ai);
   const hidden: string[] = [];
   if (!features.areas.projects) hidden.push(`Filter «${features.labels.project}»`);
   if (!features.areas.norms) hidden.push('Normen in der Suche');

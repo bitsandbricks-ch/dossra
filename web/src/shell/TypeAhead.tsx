@@ -30,9 +30,13 @@ export function recentSearches(): string[] {
 
 export function rememberSearch(q: string) {
   const text = q.trim();
-  if (!text) return;
+  if (text.length < MIN_CHARS) return;
+  // Typing "hol", then "holz" is one search: a refinement replaces the newest entry instead of adding one.
+  const [newest, ...rest] = recentSearches();
+  const refines = newest !== undefined && (text.startsWith(newest) || newest.startsWith(text));
+  const others = (refines ? rest : [newest, ...rest]).filter((x) => x !== undefined && x !== text);
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify([text, ...recentSearches().filter((x) => x !== text)].slice(0, 10)));
+    localStorage.setItem(RECENT_KEY, JSON.stringify([text, ...others].slice(0, 10)));
   } catch {
     // private mode or full: recent searches are a convenience only
   }
@@ -199,6 +203,25 @@ export function TypeAheadPanel({ typed, result, choices, active, onChoose, onKin
         <span><kbd>↑</kbd> <kbd>↓</kbd> wählen</span>
         <span><kbd>Tab</kbd> Begriff übernehmen</span>
         <span><kbd>Esc</kbd> schliessen</span>
+      </div>
+    </div>
+  );
+}
+
+/** The panel under the empty field: the last searches, newest first (board "Leer"). */
+export function RecentPanel({ choices, active, onChoose }: { choices: Choice[]; active: number; onChoose: (c: Choice) => void }) {
+  return (
+    <div className="ta-panel" onMouseDown={(e) => e.preventDefault()}>
+      <div role="listbox" id="ta-list" aria-label="Zuletzt gesucht">
+        <div role="group" aria-label="Zuletzt gesucht" className="ta-group">
+          <div className="ta-label">Zuletzt gesucht</div>
+          {choices.map((c, i) => 'text' in c && (
+            <div key={choiceId(c)} id={choiceId(c)} role="option" aria-selected={i === active}
+              className={i === active ? 'ta-option active' : 'ta-option'} onClick={() => onChoose(c)}>
+              <span className="ta-icon">↺</span><span>{c.text}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

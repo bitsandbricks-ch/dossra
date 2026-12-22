@@ -2,11 +2,13 @@
  * /grundlagen (board "Idee 14: Grundlagen statt nur Normen"): norms, laws, the office's own rules and contracts in
  * one list, filtered by pack. Each row shows edition and status, whether the full text can be opened or only the
  * register entry exists, how many of your files cite it, and an open alert or a deadline under the title. Clicking
- * a row opens the side panel. Paid standards (SIA, SN, EN, ISO, DIN) stay register-only: never their text.
+ * a row opens the side panel. "Volltext im Index" entries are searchable by their text; paid standards (SIA, SN, EN,
+ * ISO, DIN) only from the office's own copy, while the office setting allows it.
  *
  * Filters live in the URL: paket, status, herausgeber (provider: SIA, VKF, Fedlex ...), zitiert (ja | nein),
  * gruppe (herausgeber | paket: group the rows under headings), eintrag (the selected row).
- * Admins also get "Eintrag erfassen" and "CSV importieren"; editing an entry happens on /normen/:id.
+ * Admins also get "Eintrag erfassen", "CSV importieren", the office switch for paid full text, and in the panel
+ * "Volltext indexieren" / "Nur Link"; editing an entry happens on /normen/:id.
  */
 import { Menu } from '@mantine/core';
 import { Fragment, useEffect, useState, type ReactNode } from 'react';
@@ -15,8 +17,9 @@ import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
 import { formatDate, formatNumber } from '../../format';
 import {
-  getGrundlage, listGrundlagen, NORM_STATUSES, packOf, PACKS, watchEntry,
-  type GrundlageDetail, type GrundlageRow, type GrundlagenList,
+  deleteCopy, getGrundlage, getGrundlagenSettings, listGrundlagen, nasPaths, NORM_STATUSES, packOf, PACKS,
+  saveGrundlagenSettings, updateNorm, uploadCopy, watchEntry,
+  type GrundlageDetail, type GrundlageRow, type GrundlagenList, type NasPath, type TextMode,
 } from './api';
 import { ImportModal } from './EditionAndImport';
 import { NormForm } from './NormForm';
@@ -104,6 +107,7 @@ export function GrundlagenPage() {
             <span className="gl-admin">
               <button type="button" className="gl-soft" onClick={() => setImportOpen(true)}>CSV importieren</button>
               <button type="button" className="gl-soft" onClick={() => setFormOpen(true)}>Eintrag erfassen</button>
+              <PaidMenu onChanged={() => setReload((x) => x + 1)} />
             </span>
           )}
         </div>
@@ -248,8 +252,156 @@ export function PackTag({ pack }: { pack: string }) {
   return <span className={`gl-tag pack-${pack}`}>{packOf(pack)?.chip ?? pack}</span>;
 }
 
-export function TextTag({ text }: { text: 'volltext' | 'register' }) {
-  return text === 'volltext' ? <span className="gl-tag full">Volltext</span> : <span className="gl-tag reg">nur Register</span>;
+export function TextTag({ text }: { text: TextMode }) {
+  if (text === 'index') return <span className="gl-tag full" title="Text im Index, mit Seitenzahl durchsuchbar">Volltext im Index</span>;
+  return text === 'volltext' ? <span className="gl-tag link">Volltext-Link</span> : <span className="gl-tag reg">nur Register</span>;
+}
+
+/** "Volltext im Index" on or off for one entry (admins). Off deletes the stored text; the link stays. */
+export function TextSwitch({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function toggle(on: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await updateNorm(d.id, { text_indexed: on });
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!d.full_text_url && !d.file_path && !d.upload_name) return null;
+  return (
+    <>
+      <button type="button" className="gl-soft" disabled={busy} onClick={() => void toggle(!d.text_indexed)}
+        title={d.text_indexed ? 'Text aus dem Index entfernen, Link und Datei bleiben' : 'Text laden und mit Seitenzahl durchsuchbar machen'}>
+        {d.text_indexed ? 'Nur Link' : 'Volltext indexieren'}
+      </button>
+      {error && <div role="alert" className="gl-error">{error}</div>}
+    </>
+  );
+}
+
+/** Office setting: may paid standards (SIA, SN, ISO ...) be indexed in full from the office's own copies? */
+function PaidMenu({ onChanged }: { onChanged: () => void }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    getGrundlagenSettings().then((s) => setOn(s.paid_full_text), () => setOn(null));
+  }, []);
+  if (on === null) return null;
+  async function set(value: boolean) {
+    const s = await saveGrundlagenSettings({ paid_full_text: value });
+    setOn(s.paid_full_text);
+    onChanged();
+  }
+  return (
+    <Menu position="bottom-end" withinPortal>
+      <Menu.Target>
+        <button type="button" className="gl-soft" aria-label="Einstellungen">Bezahlte Normen: {on ? 'Volltext erlaubt' : 'nur Register'}</button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Item onClick={() => void set(true)} aria-checked={on}>Volltext aus eigenen Kopien erlauben</Menu.Item>
+        <Menu.Item onClick={() => void set(false)} aria-checked={!on}>Nur Register (Text aller bezahlten Normen entfernen)</Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+/** Where the office's own copy comes from (admins): an uploaded PDF, or a file or folder on the NAS. */
+export function OwnCopy({ d, onChanged }: { d: GrundlageDetail; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [q, setQ] = useState('');
+  const [options, setOptions] = useState<NasPath[]>([]);
+
+  useEffect(() => {
+    if (!picking || q.trim().length < 2) {
+      setOptions([]);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => nasPaths(q).then((r) => live && setOptions(r), () => live && setOptions([])), 200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [picking, q]);
+
+  async function run(step: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await step();
+      setPicking(false);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Das hat nicht geklappt.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="gl-copy">
+      <div className="label">Eigene Kopie</div>
+      {d.upload_name && (
+        <div className="gl-copy-row">
+          <span className="gl-ext">PDF</span>
+          <span className="gl-file-name">{d.upload_name}</span>
+          <button type="button" className="gl-link" disabled={busy} onClick={() => void run(() => deleteCopy(d.id))}>Entfernen</button>
+        </div>
+      )}
+      {d.file_path && (
+        <div className="gl-copy-row">
+          <span className="gl-ext">NAS</span>
+          <span className="gl-file-name">{d.file_path}</span>
+          <button type="button" className="gl-link" disabled={busy}
+            onClick={() => void run(() => updateNorm(d.id, { file_path: null }))}>Lösen</button>
+        </div>
+      )}
+      <div className="gl-copy-actions">
+        <label className={`gl-soft${busy ? ' disabled' : ''}`}>
+          {d.upload_name ? 'Neues PDF hochladen' : 'PDF hochladen'}
+          <input type="file" accept="application/pdf,.pdf" hidden disabled={busy} aria-label="PDF hochladen"
+            onChange={(e) => {
+              const f = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (f) void run(() => uploadCopy(d.id, f));
+            }} />
+        </label>
+        <button type="button" className="gl-soft" disabled={busy} onClick={() => setPicking((x) => !x)}>
+          Mit NAS verknüpfen
+        </button>
+      </div>
+      {picking && (
+        <div className="gl-picker">
+          <input className="gl-picker-input" autoFocus placeholder="Datei oder Ordner suchen, z.B. Normen/SIA" value={q}
+            aria-label="Datei oder Ordner auf dem NAS" onChange={(e) => setQ(e.currentTarget.value)} />
+          {options.map((o) => (
+            <button type="button" key={`${o.kind}:${o.path}`} className="gl-picker-row" disabled={busy}
+              onClick={() => void run(() => updateNorm(d.id, { file_path: o.path, text_indexed: true }))}>
+              <span className="gl-ext">{o.kind === 'ordner' ? 'ORD' : 'DAT'}</span>
+              <span className="gl-file-name">{o.path}</span>
+              {o.kind === 'ordner' && <span className="gl-where">{o.files} Dateien</span>}
+            </button>
+          ))}
+          {q.trim().length >= 2 && options.length === 0 && <div className="gl-empty">Nicht gefunden.</div>}
+        </div>
+      )}
+      {error && <div role="alert" className="gl-error">{error}</div>}
+    </div>
+  );
+}
+
+export function textLine(d: GrundlageDetail): string | null {
+  if (!d.text_indexed) return null;
+  if (d.text_status === 'geladen') return `${d.text_pages} Seiten im Index${d.text_loaded_at ? `, geladen ${formatDate(d.text_loaded_at)}` : ''}`;
+  if (d.text_status === 'fehler') return `Nicht geladen: ${d.text_error ?? 'Fehler'}`;
+  return 'Wird geladen …';
 }
 
 function Row({ row, selected, onSelect }: { row: GrundlageRow; selected: boolean; onSelect: () => void }) {
@@ -283,17 +435,38 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
 
+  const [missing, setMissing] = useState(false);
+  const [params] = useSearchParams();
+
   useEffect(() => {
     let live = true;
+    setError(null);
+    setMissing(false);
     getGrundlage(id).then(
-      (r) => live && (setD(r), setError(null)),
-      (e: Error) => live && setError(e.message),
+      (r) => live && setD(r),
+      (e: Error) => {
+        if (!live) return;
+        if (e instanceof ApiError && (e.status === 404 || e.status === 422)) setMissing(true);
+        else setError(e.message);
+      },
     );
     return () => {
       live = false;
     };
   }, [id, reload]);
 
+  if (missing) {
+    // An old link (?eintrag=...) to an entry that was deleted or imported anew under another id.
+    const rest = new URLSearchParams(params);
+    rest.delete('eintrag');
+    return (
+      <section className="gl-panel" role="status">
+        <b className="gl-panel-title">Nicht gefunden</b>
+        <div className="gl-empty">Diesen Eintrag gibt es nicht mehr im Register. Er wurde gelöscht oder neu importiert.</div>
+        <Link className="gl-soft" to={`/grundlagen${rest.toString() ? `?${rest}` : ''}`}>Zur Liste</Link>
+      </section>
+    );
+  }
   if (error) return <section className="gl-panel" role="alert">{error}</section>;
   if (!d || d.id !== id) return <section className="gl-panel" aria-busy="true" />;
 
@@ -311,13 +484,17 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
     }
   }
 
-  const open = d.full_text_url
-    ? <a className="gl-soft" href={d.full_text_url} target="_blank" rel="noreferrer">Volltext öffnen</a>
+  const open = d.upload_url
+    ? <a className="gl-soft" href={d.upload_url} target="_blank" rel="noreferrer">Volltext öffnen</a>
     : d.file_id
       ? <Link className="gl-soft" to={`/dateien/${d.file_id}`}>Volltext öffnen</Link>
-      : d.viewer_url
-        ? <a className="gl-soft" href={d.viewer_url} target="_blank" rel="noreferrer">Beim Herausgeber</a>
-        : null;
+      : d.folder
+        ? <Link className="gl-soft" to={`/?q=*&quelle=${d.folder.source_id}&ordner=${encodeURIComponent(d.folder.path)}`}>Ordner öffnen</Link>
+        : d.full_text_url
+          ? <a className="gl-soft" href={d.full_text_url} target="_blank" rel="noreferrer">Volltext öffnen</a>
+          : d.viewer_url
+            ? <a className="gl-soft" href={d.viewer_url} target="_blank" rel="noreferrer">Beim Herausgeber</a>
+            : null;
 
   return (
     <section className="gl-panel">
@@ -337,12 +514,14 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
         {d.previous && <><span>Ersetzt</span><span>{d.previous}</span></>}
         {d.newer && <><span>Neuer</span><span><Link to={`/normen/${d.newer.id}`}>Ausgabe {d.newer.edition}</Link></span></>}
         {d.deadline && <><span>Frist</span><span>{formatDate(d.deadline)}</span></>}
+        {textLine(d) && <><span>Volltext</span><span>{textLine(d)}</span></>}
+        {d.licence_note && <><span>Lizenz</span><span className="gl-licence">{d.licence_note}</span></>}
       </div>
       <div className="label gl-cited-head">
-        In deinen Dateien zitiert{d.cited.count > d.cited.files.length ? ` (${formatNumber(d.cited.count)})` : ''}
+        In deinen Dateien zitiert{(d.cited?.count ?? 0) > (d.cited?.files ?? []).length ? ` (${formatNumber(d.cited.count)})` : ''}
       </div>
-      {d.cited.files.length === 0 && <div className="gl-empty">Nicht gefunden: keine deiner Dateien nennt {d.code}.</div>}
-      {d.cited.files.map((f) => (
+      {(d.cited?.files ?? []).length === 0 && <div className="gl-empty">Nicht gefunden: keine deiner Dateien nennt {d.code}.</div>}
+      {(d.cited?.files ?? []).map((f) => (
         <Link key={f.id} className="gl-file" to={citeHref(f.id, d.code, f.page)}>
           <span className="gl-ext">{f.ext.toUpperCase().slice(0, 4)}</span>
           <span className="gl-file-name">{f.name}</span>
@@ -356,8 +535,15 @@ function DetailPanel({ id, admin }: { id: string; admin: boolean }) {
           </button>
         )}
         {open}
+        {admin && <TextSwitch d={d} onChanged={() => setReload((x) => x + 1)} />}
+        <Link className="gl-soft" to={`/normen/${d.id}`}>Alle Angaben</Link>
       </div>
-      <div className="gl-fine">Bezahlte Normen (SIA, SN, ISO, DIN) nur als Register: Titel, Ausgabe, Status. Kein Normtext.</div>
+      {admin && <OwnCopy d={d} onChanged={() => setReload((x) => x + 1)} />}
+      <div className="gl-fine">
+        {d.paid
+          ? 'Bezahlte Norm: Volltext nur aus der eigenen Kopie des Büros, der Text bleibt im Büro.'
+          : 'Volltext im Index: Treffer nennen Seite und Ausgabe. Hilfe zur Recherche, keine Prüfung der Einhaltung.'}
+      </div>
     </section>
   );
 }

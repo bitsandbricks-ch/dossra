@@ -14,6 +14,7 @@ const TABS: { to: string; label: string; end?: boolean; area?: AreaKey }[] = [
   // No `end`: /admin/funktionen/daten (data from federal and cantonal offices) keeps this tab highlighted.
   { to: '/admin/funktionen', label: 'Funktionen' },
   { to: '/admin/ausschluesse', label: 'Ausschlüsse' },
+  { to: '/admin/ki', label: 'KI-Antworten', area: 'questions' },
   { to: '/admin/doppelte', label: 'Doppelte Dateien', area: 'duplicates' },
   { to: '/admin/personen', label: 'Personen und Rechte' },
   { to: '/admin/aufgaben', label: 'Aufgaben' },
@@ -22,12 +23,14 @@ const TABS: { to: string; label: string; end?: boolean; area?: AreaKey }[] = [
 /**
  * Title row of every System page (boards "Idee 4" and "Idee 11"): "System" on the left, the tabs on the right.
  * A page can set its own title and put controls before the tabs (Übersicht, board "Idee 13").
+ * `crumb` names a sub-page next to the title (board "Idee 17": "Funktionen › Daten aus Bund und Kantonen").
  */
-export function AdminTabs({ title = 'System', children }: { title?: string; children?: ReactNode }) {
+export function AdminTabs({ title = 'System', crumb, children }: { title?: string; crumb?: string; children?: ReactNode }) {
   const features = useFeatures();
   return (
-    <div className="admin-title">
+    <div className={crumb ? 'admin-title with-crumb' : 'admin-title'}>
       <h1>{title}</h1>
+      {crumb && <span className="admin-crumb">{crumb}</span>}
       {children}
       <nav className="admin-tabs" aria-label="System">
         {TABS.filter((t) => !t.area || features.areas[t.area]).map((t) => (

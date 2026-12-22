@@ -67,6 +67,7 @@ file is created in `DATA_DIR`), `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `OUTBOUND_ENABL
 - [docs/extraction.md](docs/extraction.md): which file types are read, OCR, limits, error messages
 - [docs/features.md](docs/features.md): System › Funktionen: content and area switches, presets by industry, setup step
 - [docs/search.md](docs/search.md): the search language (German guide for the office) and how search works
+- [docs/ai-answers.md](docs/ai-answers.md): AI answers in search: setup, what leaves the office, what the AI may read, checks
 - [docs/web.md](docs/web.md): the web UI, its look and how to add a page
 - [docs/saved-searches.md](docs/saved-searches.md): saved searches, their scopes and who may see or change them
 - [docs/files.md](docs/files.md): the file details page, the in-app viewer and the Office preview

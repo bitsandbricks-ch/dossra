@@ -231,6 +231,8 @@ SYSTEM_SCHEDULES: dict[str, dict] = {
     "norms.check_replacements": {"label": "Ersetzte Normen melden", "cron": "30 5 * * *"},
     "grundlagen.check_deadlines": {"label": "Fristen in Verträgen melden", "cron": "35 5 * * *"},
     "housekeeping.prune": {"label": "Alte Einträge aufräumen", "cron": "15 3 * * *"},
+    "daten.fetch_all": {"label": "Daten aus Bund und Kantonen abrufen", "cron": "0 9 * * *"},
+    "daten.fetch_sites": {"label": "Daten zu Projektstandorten abrufen", "cron": "0 5 * * 1"},
 }
 
 

@@ -1,18 +1,19 @@
 /**
  * The frame around every page (layout "Variante B", spec board "Tippen"): a full-width header with the 3 px Waldgrün
  * strip, logo, "where you are", NAS status and account; below it the section rail and the content column, which
- * starts with the search bar on every page; the status bar with the index counts at the bottom.
+ * starts with the search bar on the pages that need one (searchBarFor in nav.tsx); the status bar with the index counts at the bottom.
  */
 import { Menu } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { trackLocation } from './cameFrom';
 import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { LogoMark, Wordmark } from './Logo';
 import { useFeatures } from '../features';
-import { sectionFor, sectionsFor, type Section } from './nav';
+import { searchBarFor, sectionFor, sectionsFor, type Section } from './nav';
 import { ParcelSearchBar } from '../pages/parcels/ParcelSearchBar';
-import { SearchBar } from './SearchBar';
+import { SearchBar, SearchShortcut } from './SearchBar';
 import { StatusBar, useOverview } from './StatusBar';
 import type { Overview } from '../api';
 
@@ -27,11 +28,13 @@ export function initials(name: string, email: string): string {
 export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const { signOut } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  // Remember where the person was, so pages can offer a back link to it (see cameFrom.ts).
+  useEffect(() => trackLocation(pathname + search), [pathname, search]);
   const features = useFeatures();
   const all = sectionsFor(features, me.mode);
   const section = sectionFor(pathname, all);
-  const sections = all.filter((s) => !s.hidden && (!s.adminOnly || isAdmin(me)));
+  const sections = all.filter((s) => !s.hidden && (!s.adminOnly || isAdmin(me)) && (!s.ai || me.ai === true));
   const railLink = (s: Section) => (
     <NavLink key={s.href} to={s.href} end={s.href === '/'}
       className={({ isActive }) => 'rail-item' + (isActive || (s.href !== '/' && section === s) ? ' active' : '')}>
@@ -39,6 +42,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <span>{s.label}</span>
     </NavLink>
   );
+
+  const searchBar = searchBarFor(pathname, me.mode);
 
   const { data, failed } = useOverview();
 
@@ -82,7 +87,9 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
         <div className="main">
           {/* Grundstücke searches parcels, with its own filter pills. */}
-          {pathname.startsWith('/grundstuecke') ? <ParcelSearchBar /> : <SearchBar />}
+          {searchBar === 'parcels' && <ParcelSearchBar />}
+          {searchBar === 'files' && <SearchBar />}
+          {searchBar === null && <SearchShortcut />}
           <LicenceBanner />
           <main className="page">{children}</main>
         </div>

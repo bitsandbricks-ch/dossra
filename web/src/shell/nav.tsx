@@ -5,7 +5,7 @@
  * Start is the home page and the search moves to /suche. docs/privat.md.
  */
 import {
-  IconBell, IconBookmark, IconCalendarEvent, IconFileText, IconFolder, IconFolders, IconHome, IconPhoto, IconReceipt,
+  IconBell, IconBookmark, IconCalendarEvent, IconFileText, IconFolder, IconFolders, IconHome, IconMessage2, IconPhoto, IconReceipt,
   IconSearch, IconSettings,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
@@ -27,16 +27,20 @@ export interface Section {
   bottom?: boolean;
   /** Hidden when this area is switched off under System › Funktionen. */
   area?: AreaKey;
+  /** Hidden while AI answers are off (System › KI-Antworten). */
+  ai?: boolean;
   /** Not in the rail, only a title in the top bar (the setup step). */
   hidden?: boolean;
 }
 
 const icon = { size: 20, stroke: 1.6 };
 const SYSTEM: Section = { label: 'System', title: 'System', href: '/admin', icon: <IconSettings {...icon} />, adminOnly: true, bottom: true };
+const CHAT: Section = { label: 'Chat', title: 'Chat', href: '/chat', icon: <IconMessage2 {...icon} />, ai: true };
 const SETUP: Section = { label: 'Einrichtung', title: 'Einrichtung', href: '/einrichtung', icon: null, adminOnly: true, hidden: true };
 
 export const SECTIONS: Section[] = [
   { label: 'Suche', title: 'Suche im Büroarchiv', href: '/', icon: <IconSearch {...icon} /> },
+  CHAT,
   { label: 'Dateien', title: 'Dateien', href: '/dateien', icon: <IconFolders {...icon} /> },
   { label: 'Merkliste', title: 'Gespeicherte Suchen', href: '/gespeichert', icon: <IconBookmark {...icon} /> },
   { label: 'Projekte', title: 'Projekte', href: '/projekte', icon: <IconFolder {...icon} />, area: 'projects' },
@@ -51,6 +55,7 @@ export const SECTIONS: Section[] = [
 export const PRIVAT_SECTIONS: Section[] = [
   { label: 'Start', title: 'Start', href: '/', icon: <IconHome {...icon} /> },
   { label: 'Suche', title: 'Suche', href: '/suche', icon: <IconSearch {...icon} /> },
+  CHAT,
   { label: 'Dateien', title: 'Dateien', href: '/dateien', icon: <IconFolder {...icon} /> },
   { label: 'Fotos', title: 'Fotos', href: '/fotos', icon: <IconPhoto {...icon} /> },
   { label: 'Steuern', title: 'Steuern', href: '/steuern', icon: <IconReceipt {...icon} /> },
@@ -78,6 +83,20 @@ export function sectionFor(pathname: string, sections: Section[] = SECTIONS): Se
 
 /** Where the search page is: "/" in the office, "/suche" at home (Start is "/" there). */
 export const searchPathFor = (mode: Mode | undefined): string => (mode === 'privat' ? '/suche' : '/');
+
+/**
+ * Which search bar the shell shows on a page: the file search, the parcel search, or none. Only pages where you look
+ * for files or norms have one; pages with their own filter (Projekte), forms, detail pages and System get the space
+ * instead. A new page has no search bar until it is listed here.
+ */
+export function searchBarFor(pathname: string, mode?: Mode): 'files' | 'parcels' | null {
+  if (pathname === searchPathFor(mode) || pathname === '/') return 'files'; // the search page, and Start at home
+  if (pathname === '/dateien' || under(pathname, '/dateien/ordner')) return 'files'; // searches in the open folder
+  if (mode === 'privat') return null;
+  if (pathname === '/grundlagen') return 'files';
+  if (pathname === '/grundstuecke') return 'parcels';
+  return null;
+}
 
 export function useSearchPath(): string {
   return searchPathFor(useOptionalUser()?.mode);

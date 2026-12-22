@@ -10,6 +10,7 @@ Docs: https://docs.geo.admin.ch and https://api3.geo.admin.ch/services/sdiservic
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 import httpx
@@ -64,6 +65,49 @@ def search_locations(c: httpx.Client, text: str, origins: str = "address,parcel"
         # The search server names LV95 easting "y" and northing "x" (Swiss surveying convention).
         out.append({"label": (a.get("label") or "").replace("<b>", "").replace("</b>", ""), "origin": a.get("origin"),
                     "e": float(a["y"]), "n": float(a["x"])})
+    return out
+
+
+PARCEL_LABEL_RE = re.compile(r"^(?P<place>.+?) (?P<canton>[A-Z]{2}) (?P<number>\S.*?) \((?P<egrid>CH[0-9A-Z ]+)\)$")
+SEARCH_MAX = 50  # the most SearchServer returns for one request
+
+
+def search_parcels(c: httpx.Client, text: str) -> list[dict]:
+    """Parcels for "877", "877 SZ" or "Ingenbohl 877", at most SEARCH_MAX: municipality, canton, number, egrid. The
+    search also returns numbers that only start alike (8771), so the caller compares ``number``. Liechtenstein parcels
+    have no E-GRID and are left out."""
+    out = []
+    for hit in search_locations(c, text, origins="parcel", limit=SEARCH_MAX):
+        # "Ingenbohl SZ 877 (CH 4140 2322 7702)"
+        if m := PARCEL_LABEL_RE.match(hit["label"]):
+            out.append({"municipality": m["place"], "canton": m["canton"], "number": m["number"],
+                        "egrid": m["egrid"].replace(" ", "")})
+    return out
+
+
+PLACE_LABEL_RE = re.compile(r"^(?:<i>(?P<kind>[^<]*)</i> )?<b>(?P<name>[^<]+)</b>"
+                            r"(?: \((?P<canton>[A-Z]{2})\))?(?: - (?P<of>.+))?$")
+SETTLEMENTS = {"", "Ort", "Ortsteil", "Quartier", "Quartierteil"}  # place names, not motorway exits, fields or buildings
+
+
+def search_places(c: httpx.Client, text: str) -> list[dict]:
+    """Municipalities and settlements whose name contains ``text``: name, canton, of (the municipality a settlement
+    belongs to, None for a municipality itself), kind, e, n (LV95)."""
+    data = _get_json(c, f"{API}/api/SearchServer", {"searchText": text, "type": "locations", "limit": SEARCH_MAX,
+                                                     "origins": "gg25,gazetteer", "sr": 2056})
+    out = []
+    for item in data.get("results", []) if isinstance(data, dict) else []:
+        a = item.get("attrs", {})
+        # "<b>Ingenbohl (SZ)</b>" is a municipality, "<i>Ort</i> <b>Brunnen</b> (SZ) - Ingenbohl" a settlement in one.
+        m = PLACE_LABEL_RE.match(" ".join((a.get("label") or "").split()))
+        if not m or a.get("y") is None or (m["kind"] or "") not in SETTLEMENTS:
+            continue
+        name, canton, municipality = m["name"].strip(), m["canton"], a.get("origin") == "gg25"
+        if municipality and (own := re.match(r"^(.+) \(([A-Z]{2})\)$", name)):
+            name, canton = own[1], own[2]
+        if canton:
+            out.append({"name": name, "canton": canton, "of": None if municipality else m["of"], "kind": m["kind"] or "",
+                        "e": float(a["y"]), "n": float(a["x"])})
     return out
 
 

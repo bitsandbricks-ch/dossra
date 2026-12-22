@@ -9,5 +9,45 @@
     "label": "Grundbuchauskunft Kanton SZ öffnen",
     "url": "https://www.notariat-schwyz.ch/Dienstleistungen/Grundstueckgeschaefte/Grundbuchauszuege",
     "note": "Auskunft und Auszüge beim Notariat, Grundbuch- und Konkursamt des Bezirks."
+  },
+  "UR": {
+    "label": "Grundbuchauszug Kanton UR bestellen",
+    "url": "https://www.ur.ch/online-schalter/5671/detail",
+    "note": "CHF 20.00, per Post. Für Eigentümer, Banken, Anwälte und Personen mit nachgewiesenem Interesse. Amt für das Grundbuch, Altdorf."
+  },
+  "LU": {
+    "label": "Eigentümerabfrage Kanton LU öffnen",
+    "url": "https://grundbuch.lu.ch/onlinedienste/eigentuemerabfrage",
+    "note": "Online-Abfrage des Kantons Luzern. Verbindliche Auszüge beim zuständigen Grundbuchamt."
+  },
+  "OW": {
+    "label": "Grundbuchamt Kanton OW öffnen",
+    "url": "https://www.ow.ch/fachbereiche/1834",
+    "note": "Auszüge und Auskünfte am Schalter, per Telefon oder E-Mail. Engelberg hat eine eigene Aussenstelle."
+  },
+  "NW": {
+    "label": "Grundbuchauszug Kanton NW bestellen",
+    "url": "https://www.nw.ch/online-schalter/1067/detail",
+    "note": "CHF 30.00 pro Grundstück, per Post. Wer für andere bestellt, braucht eine Vollmacht."
+  },
+  "ZH": {
+    "label": "Grundbuchauskunft Kanton ZH öffnen",
+    "url": "https://www.zh.ch/de/planen-bauen/geoinformation/kataster/grundbuch.html",
+    "note": "Eigentümerabfrage im GIS-Browser des Kantons, eine Parzelle pro Abfrage. Verbindliche Auszüge beim zuständigen Grundbuchamt."
+  },
+  "AG": {
+    "label": "Grundbuchauszug Kanton AG bestellen",
+    "url": "https://www.ag.ch/de/themen/planen-bauen/grundbuch-vermessung/grundbuch/bestellung-grundbuchdokumente",
+    "note": "Anfrage beim zuständigen Grundbuchamt. Die öffentlichen Angaben gibt es ohne Interessennachweis."
+  },
+  "GL": {
+    "label": "Grundbuchauszug Kanton GL bestellen",
+    "url": "https://www.gl.ch/verwaltung/volkswirtschaft-und-inneres/wirtschaft-und-arbeit/grundbuchamt/dienstleistungen.html/5437",
+    "note": "CHF 25.00 pro Auszug, über my.gl.ch, schriftlich oder per Telefon."
+  },
+  "GR": {
+    "label": "Eigentümerabfrage Kanton GR öffnen",
+    "url": "https://geo.gr.ch/geodienste/grundeigentuemer-abfragen",
+    "note": "Abfrage auf dem Geoportal des Kantons. Verbindliche Auszüge beim Grundbuchamt der Region."
   }
 }

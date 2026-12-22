@@ -15,7 +15,12 @@ export const TASK_NAME: Record<string, string> = {
   'norms.check_watches': 'Normen- und Gesetzesseiten prüfen',
   'norms.check_replacements': 'Ersetzte Normen melden',
   'grundlagen.check_deadlines': 'Fristen in Verträgen melden',
+  'grundlagen.load_text': 'Volltext in den Index laden',
   'housekeeping.prune': 'Alte Einträge aufräumen',
+  'daten.fetch': 'Daten aus Bund und Kantonen abrufen',
+  'daten.fetch_all': 'Daten aus Bund und Kantonen abrufen',
+  'daten.fetch_sites': 'Daten zu Projektstandorten abrufen',
+  'parcel.checks': 'Daten zu einem Grundstück abrufen',
 };
 
 export const taskName = (kind: string) => TASK_NAME[kind] ?? kind;
@@ -34,6 +39,7 @@ export const TASK_NEXT: Record<string, string> = {
   'sources.sync_all': 'Quelle abgleichen, für jede Quelle',
   'norms.check_replacements': 'Meldungen an die Projekte',
   'grundlagen.check_deadlines': 'Meldungen unter Grundlagen',
+  'grundlagen.load_text': 'Normenregister neu indexieren',
 };
 
 export type Tone = 'blue' | 'grey' | 'amber' | 'red' | 'green';

@@ -107,6 +107,17 @@ def zone_code(type_code: str | None, legend: str) -> str | None:
     return m.group(1).replace(" ", "") if m else None
 
 
+def _base_zone(items: list[dict]) -> dict | None:
+    """The land-use item that is the parcel's zone (Grundnutzung), not an overlay such as a hazard zone or a planning
+    perimeter. Services that name the sub-theme are taken at their word. Others (Schwyz) only give a type code that
+    starts with the federal land-use model's main use: 1 to 4 = base use (11 Wohnzonen, 21 Landwirtschaftszonen, ...),
+    5 and up = overlays, lines and points. On several base zones the largest counts."""
+    named = [i for i in items if "grundnutzung" in (i["sub_theme"] or i["theme"]).lower() and (i["area"] or 0) > 0]
+    numbered = [i for i in items if re.match(r"\d{2}", i["type_code"] or "")]
+    base = named or ([i for i in numbered if i["type_code"][0] in "1234"] if numbered else items)
+    return max(base, key=lambda i: i["area"] or 0, default=None)
+
+
 def summarize(data: dict) -> dict:
     """The parts of an extract that Dossra shows: real estate, themes (affected or not), zone, noise level."""
     ex = data.get("GetExtractByIdResponse", data).get("extract", data) if isinstance(data, dict) else {}
@@ -136,22 +147,21 @@ def summarize(data: dict) -> dict:
     zone = es = None
     zone_label = None
     reglement = []
+    land_use: list[dict] = []
     for code, t in themes.items():
         if code.startswith("ch.Nutzungsplanung"):
             for it in t["items"]:
-                # The base zoning (Grundnutzung) gives the zone; other land-use items (overlays) are listed only.
-                if zone is None and (it["area"] or 0) > 0 and "grundnutzung" in (it["sub_theme"] or code).lower():
-                    zone, zone_label = zone_code(it["type_code"], it["legend"]), it["legend"]
+                land_use.append({**it, "theme": code})
                 reglement += it["documents"]
-            if zone is None and t["items"]:
-                first = max(t["items"], key=lambda i: i["area"] or 0)
-                zone, zone_label = zone_code(first["type_code"], first["legend"]), first["legend"]
         if code.startswith("ch.Laermempfindlichkeitsstufen"):
             for it in t["items"]:
                 m = _ROMAN.search(it["legend"] or "") or _ROMAN.search(it["type_code"] or "")
                 if m:
                     es = m.group(1)
                     break
+    base = _base_zone(land_use)
+    if base:
+        zone, zone_label = zone_code(base["type_code"], base["legend"]), base["legend"]
     seen, docs = set(), []
     for d in reglement:
         if d["url"] not in seen:

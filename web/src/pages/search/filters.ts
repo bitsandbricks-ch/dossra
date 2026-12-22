@@ -7,12 +7,14 @@ export interface TypeFilter {
 
 export const TYPE_FILTERS: TypeFilter[] = [
   { key: 'pdf', label: 'PDF', ext: ['pdf'] },
-  { key: 'word', label: 'Word', ext: ['doc', 'docx', 'rtf', 'odt'] },
-  { key: 'excel', label: 'Excel', ext: ['xls', 'xlsx', 'csv', 'ods'] },
+  { key: 'word', label: 'Word', ext: ['doc', 'docx', 'docm', 'rtf', 'odt'] },
+  { key: 'excel', label: 'Excel', ext: ['xls', 'xlsx', 'xlsm', 'csv', 'ods'] },
   { key: 'powerpoint', label: 'PowerPoint', ext: ['ppt', 'pptx', 'odp'] },
-  { key: 'ifc', label: 'IFC-Modell', ext: ['ifc'] },
+  { key: 'ifc', label: 'IFC-Modell', ext: ['ifc', 'ifczip'] },
   { key: 'bild', label: 'Bilder', ext: ['jpg', 'jpeg', 'png', 'tif', 'tiff', 'heic'] },
   { key: 'text', label: 'Text', ext: ['txt', 'md'] },
+  { key: 'plan', label: 'DWG, DXF', ext: ['dwg', 'dxf'] },
+  { key: 'mail', label: 'E-Mail', ext: ['msg', 'eml'] },
 ];
 
 /** "pdf,word" (from the address) -> the known filter keys, in TYPE_FILTERS order. */
@@ -72,6 +74,10 @@ export function artOf(ext: string): string {
   return FILE_KINDS.find((k) => k.key !== 'dateien' && k.ext!.includes(e))?.key ?? 'dateien';
 }
 
+/** Whether a Dateityp can have files under the chosen Art (tab): no PDF among the 3D models. */
+export const typeFitsArt = (t: TypeFilter, art: string[] | null) =>
+  art === null || !FILE_KINDS.some((k) => art.includes(k.key)) || t.ext.some((e) => art.includes(artOf(e)));
+
 /** The norm rows for the chosen Art: hidden ("aus"), alone ("nur") or with the files (null). */
 export function artNorms(f: Filters): NormMode {
   // A file type asks for files: norm rows are register entries, not files of that type (Mike: they still showed).
@@ -92,12 +98,20 @@ export function fileExtensions(f: Filters): string[] {
   return both.length ? both : ['-']; // nothing fits both: ask for an ending no file has
 }
 
+/** A public data part with its own search, as an Art value (e.g. "ch.ausschreibungen", board "Idee 17"). */
+export const isDataKind = (key: string) => /^[a-z]{2}\.[a-z0-9_-]{1,60}$/.test(key);
+/** Data parts asked for by Art: [] = all that are on (no Art filter). */
+export const dataKinds = (f: Filters) => (f.art === null ? [] : f.art.filter(isDataKind));
+/** Whether to show result groups from public data at all. */
+export const wantsData = (f: Filters) => f.art === null || f.art.some(isDataKind);
+
 /** Show project cards among the results. */
 export const artProjects = (f: Filters) => f.typ.length === 0 && (f.art === null || f.art.includes('projekte'));
 
 /** Every filter on the search page, as read from the address. */
 export interface Filters {
-  projekt: string | null;
+  /** Project ids. */
+  projekt: string[];
   /** TYPE_FILTERS keys. */
   typ: string[];
   /** Source ids. */
@@ -105,7 +119,7 @@ export interface Filters {
   /** "2023" or "2022-2023". */
   jahr: string | null;
   normen: NormMode;
-  /** Art kinds ticked (ART_KINDS keys); null: all. */
+  /** Art kinds ticked (ART_KINDS keys and public data part keys); null: all. */
   art: string[] | null;
   /** "Nur in" a folder (Idee 7): its path below the source root, with one source in `quelle`. */
   ordner: string | null;
@@ -113,17 +127,19 @@ export interface Filters {
   unterordner: boolean;
 }
 
-/** The address (?projekt=&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus) -> filters. Unknown values are dropped. */
+/** The address (?projekt=<id>,<id>&typ=pdf,word&quelle=<id>,<id>&jahr=2023&normen=aus) -> filters. Unknown values are dropped. */
 export function readFilters(params: URLSearchParams): Filters {
   const jahr = params.get('jahr');
   const normen = params.get('normen');
   return {
-    projekt: params.get('projekt') || null,
+    projekt: (params.get('projekt') ?? '').split(',').filter(Boolean),
     typ: parseTypes(params.get('typ')),
     quelle: (params.get('quelle') ?? '').split(',').filter(Boolean),
     jahr: jahr && /^\d{4}(-\d{4})?$/.test(jahr) ? jahr : null,
     normen: normen === 'aus' || normen === 'nur' ? normen : null,
-    art: params.has('art') ? (params.get('art') ?? '').split(',').filter((k) => ART_KINDS.some((a) => a.key === k)) : null,
+    art: params.has('art')
+      ? (params.get('art') ?? '').split(',').filter((k) => ART_KINDS.some((a) => a.key === k) || isDataKind(k))
+      : null,
     ordner: params.get('ordner') || null,
     unterordner: params.get('unterordner') !== 'nein',
   };

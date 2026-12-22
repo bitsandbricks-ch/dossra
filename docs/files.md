@@ -1,6 +1,7 @@
 # File details page and viewer
 
-`/dateien/<id>?q=<words>&seite=<page>` shows one file: the in-app viewer in the middle, search inside the file on the
+`/dateien/<id>?q=<words>&wort=<words>&seite=<page>` (`q` = the office search you came from, `wort` = the search in this
+file, which starts with `q` and never changes it) shows one file: the in-app viewer in the middle, search inside the file on the
 left, and the file's details on the right. The search page links here with the search words and the page of the best
 hit (`fileHref()` in `web/src/pages/files/api.ts`), so the file opens at the hit with the words marked.
 Design: board "Dateiansicht mit Viewer" on the Dossra mock canvas.
@@ -11,7 +12,7 @@ Design: board "Dateiansicht mit Viewer" on the Dossra mock canvas.
 | --- | --- |
 | Header | back to the results, project and folder, file name, "Pfad kopieren" (the smb:// address, else the path), "Im Finder öffnen" (when the source has an `open_url`); see "Opening on the NAS" below |
 | Left | a search field for this file, "2 / 6 Stellen" with up and down, the pages with hits and a snippet each, and the table of contents of the PDF |
-| Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images in a viewer (fitted, click or + to zoom). Videos (mp4, m4v, mov, webm) in the browser's player. Images and videos have no search card: the viewer gets the room. IFC models in 3D (see below), with a switch to the text Dossra read. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
+| Middle | PDFs in pdf.js with a selectable text layer, zoom and page counter. All matches are tinted Planblau, the current one Waldgrün. Word, Excel and PowerPoint are shown as a PDF that LibreOffice made. Images in a viewer (fitted, click or + to zoom). Videos (mp4, m4v, mov, webm) in the browser's player. Images, videos and IFC models have no search card: the viewer gets the room (Mike). IFC models in 3D (see below), with no text view. DXF plans as a drawing (SVG) with zoom. Anything else (DWG, TIFF, text) as the text Dossra read, page by page |
 | Right | type and pages, size, the element clicked in the 3D view with its property sets, changed, read on, project phase, text layer (original or OCR), the full path, download, the project link |
 
 The search card only shows once Dossra has read text from the file (`searchable` in the details). Before that, or
@@ -29,11 +30,22 @@ nothing (a scan), the up and down buttons step through the pages from the server
 | `GET /api/files/{id}` | details, project, reading status, and `preview.kind` (`pdf`, `model`, `drawing`, `image`, `video`, `text`) |
 | `GET /api/files/{id}/search?q=` | `terms`, `matches`, and `pages` with `no`, `label`, `count`, `snippet` (escaped, match in `<b>`) |
 | `GET /api/files/{id}/preview` | the PDF, the converted PDF, the image, the DXF drawn as SVG, the IFC file itself (for the 3D view), or the video (range requests, so the player can jump), `inline`, with `Content-Security-Policy: sandbox` |
+| `GET /api/files/{id}/thumb` | the small picture on a result card (WebP): first page of a PDF, or the image; 404 when there is none |
 | `GET /api/files/{id}/download` | the original file as a download; written to the audit trail (`file.download`) |
 
 Rules that hold for every call: the NAS groups decide (admins do not bypass them), and a file someone may not see
 answers 404, never 403. Preview and download are read through the source with Dossra's read-only account. The
 project is only named when the person may see the project (member-only projects stay hidden).
+
+## Small pictures on result cards
+
+`GET /api/files/{id}/thumb` draws the first page of a PDF or a smaller copy of an image. It runs in its own process
+(`python -m dossra.thumbnail`, 20-second limit, two at a time), so a broken file cannot stop the server. The picture is
+cached in `DATA_DIR/previews/<id>-<mtime>-<size>.webp` until the file changes; an empty file there means it could not be
+drawn. Files over 100 MB get none.
+
+An Office file gets its picture once somebody has opened its preview. Until then, and for text files, the card shows the
+first lines of the text. 3D models, plans in DWG or DXF, and videos keep a drawn icon.
 
 ## Office preview
 
@@ -67,9 +79,9 @@ file changes) and serves it with HTTP range requests. mkv and avi only show thei
 ## IFC in 3D
 
 `IfcViewer.tsx` loads the IFC file in the browser with web-ifc (wasm, single thread) and draws it with three.js.
-Nothing is converted on the server. Rooms (IfcSpace) are drawn see-through. Searching in the file marks every element
-whose name, type, description or property values contain the words: hits are light Planblau, the current hit Waldgrün,
-everything else turns see-through, and up and down fly to the next hit ("1 / 2 Elemente"). Drag to rotate, right-drag
+Nothing is converted on the server. Rooms (IfcSpace) are drawn see-through. Opened from a search (`?q=`), it marks every
+element whose name, type, description or property values contain the words: hits are light Planblau, everything else
+turns see-through. The search side panel shows the same 3D view for IFC files instead of their text. Drag to rotate, right-drag
 to pan, scroll to zoom, click an element to see its property sets on the right. "Alles zeigen" frames the whole model.
 web-ifc and three.js are loaded only when an IFC file is opened (`ifctools.ts`).
 

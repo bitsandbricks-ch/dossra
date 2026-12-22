@@ -1,26 +1,36 @@
 /**
  * The search page. Everything that defines a search lives in the address (q, the filters art, typ, projekt,
- * quelle and jahr, then sort, ansicht, doc, seite), so a search can be bookmarked, shared and reloaded:
+ * quelle and jahr, then tab, sort, ansicht, doc, seite), so a search can be bookmarked, shared and reloaded:
  *
- *   /?q=holz UND brandschutz&art=dateien,normen&typ=pdf,word&projekt=<id>&jahr=2023&sort=neu&ansicht=liste&doc=<id>
+ *   /?q=holz UND brandschutz&art=dateien,normen&typ=pdf,word&projekt=<id>,<id>&jahr=2023&sort=neu&ansicht=liste&doc=<id>
  *
  * The search field, the Karten/Liste switch and the filter pills are in the shell (shell/SearchBar.tsx), on every
- * page. This page shows the results as cards (board "Karten") or as a list, with norms and projects among the files,
- * and the opened file on the right.
+ * page. This page shows tabs (Alle, KI-Antwort, Dateien …) and under them the results as cards (board "Karten") or as
+ * a list, with norms and projects among the files, and the opened file on the right. A question gets an answer from the AI above them (AnswerCard.tsx), if the office
+ * uses that: short on Alle, in full with follow-up questions on the tab KI-Antwort (tab=ki).
  */
 import { Menu } from '@mantine/core';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { isAdmin, useOptionalUser } from '../../auth';
 import { useFeatures } from '../../features';
-import { ApiError, overview, search, type Overview, type SearchHit, type SearchResult } from '../../api';
-import { formatDuration, formatNumber, queryTokens } from '../../format';
+import { ApiError, dataSearch, overview, search, type DataGroup, type Overview, type SearchHit, type SearchResult } from '../../api';
+import { formatNumber, queryTokens } from '../../format';
+import { useAnswer } from './ai';
+import { AnswerCard, AnswerPreview, type OpenSource } from './AnswerCard';
 import { DocumentViewer } from './DocumentViewer';
-import { artCounts, setArtCounts } from './counts';
-import { artNorms, artProjects, fileExtensions, readFilters } from './filters';
+import { artCounts } from './counts';
+import { DataGroups } from './DataGroups';
+import { artNorms, artProjects, dataKinds, extensionsFor, fileExtensions, readFilters, wantsData } from './filters';
+import { SavedAnswer, useSavedAnswers } from './SavedAnswers';
+import { goOn } from '../chat/api';
+import { setFound } from './found';
 import { SaveSearchDialog } from '../saved/SaveSearchDialog';
+import { rememberLastSearch } from './lastSearch';
 import { ResultCards } from './ResultCards';
 import { ResultsTable } from './ResultsTable';
+import { ResultTabs } from './ResultTabs';
+import { SourcePanel } from './SourcePanel';
 
 export const PAGE_SIZE = 20;
 /** The most results the address can ask for at once ("anzahl"); the server allows up to 1000. */
@@ -35,6 +45,7 @@ function shownFrom(params: URLSearchParams): number {
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const q = params.get('q') ?? '';
   const filters = readFilters(params);
   const { projekt, typ: types, quelle, jahr, ordner, unterordner } = filters;
@@ -45,7 +56,11 @@ export function SearchPage() {
   const sort = params.get('sort') === 'neu' ? 'neu' : null;
   // "Trotzdem zeigen": search without the exclusion rules (System › Ausschlüsse).
   const ausschluss = params.get('ausschluss') === 'aus' ? 'aus' : null;
-  const view = params.get('ansicht') === 'liste' ? 'liste' : 'karten';
+  const aiTab = params.get('tab') === 'ki';
+  const savedTab = params.get('tab') === 'antworten';
+  // The list has no project rows, so the tab Projekte always shows cards.
+  const onlyProjects = filters.art?.length === 1 && filters.art[0] === 'projekte';
+  const view = params.get('ansicht') === 'liste' && !onlyProjects ? 'liste' : 'karten';
   const docId = params.get('doc');
   const pageNo = params.get('seite') ? Number(params.get('seite')) : null;
   // "anzahl" keeps how many results were loaded, so going back to the list keeps your place.
@@ -80,25 +95,31 @@ export function SearchPage() {
     setParams(next);
   }
 
+  // Result groups from public data (board "Idee 17"). All of them, for the tabs and the tab Alle; a chosen part has its own, longer list.
+  const allGroups = useDataGroups(q, '*');
+  const partGroups = useDataGroups(q, dataKinds(filters).join(','));
+  const groups = !wantsData(filters) ? [] : filters.art === null ? allGroups : partGroups;
+
   const typesKey = extensions.join(',');
   const quelleKey = quelle.join(',');
+  const projektKey = projekt.join(',');
   useEffect(() => {
     if (!q.trim()) {
       setResult(null);
+      setFound(null);
       setFailure(null);
-      setArtCounts(null);
       return;
     }
     const ctrl = new AbortController();
     setLoading(true);
     setFailure(null);
     search({
-      q, typ: typesKey ? typesKey.split(',') : [], projekt, quelle: quelleKey ? quelleKey.split(',') : [],
+      q, typ: typesKey ? typesKey.split(',') : [], projekt: projektKey ? projektKey.split(',') : [], quelle: quelleKey ? quelleKey.split(',') : [],
       jahr, sort, ausschluss, ordner, unterordner, offset: 0, limit: shownRef.current,
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
-        setArtCounts(artCounts(r));
+        setFound(r.choices ?? null);
         setMore([]);
         setNextOffset(shownRef.current);
       })
@@ -109,8 +130,8 @@ export function SearchPage() {
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [q, typesKey, quelleKey, jahr, projekt, sort, ausschluss, ordner, unterordner]);
-  useEffect(() => () => setArtCounts(null), []); // leaving the page: the Art menu shows no counts
+  }, [q, typesKey, quelleKey, jahr, projektKey, sort, ausschluss, ordner, unterordner]);
+  useEffect(() => () => setFound(null), []); // other pages offer everything again
 
   function loadMore() {
     setLoadingMore(true);
@@ -132,53 +153,126 @@ export function SearchPage() {
       .finally(() => setLoadingMore(false));
   }
 
-  const select = (hit: SearchHit) => update({ doc: hit.id, seite: null });
+  // KI-Antwort: only once the results for exactly this text are there, so `ai` and `question` belong to it.
+  const settled = result !== null && result.query === q && !result.error;
+  const canAsk = settled && result.ai === true;
+  // Saved answers of the office. The other filters ask for certain files, so there are none then.
+  const wantSaved = settled && q.trim() !== '*' && types.length === 0 && quelle.length === 0 && jahr === null && ordner === null;
+  const saved = useSavedAnswers(wantSaved ? q.trim() : null, projekt);
+  // The tabs do not change what is asked, so switching between them never asks again. Dateityp and the other pills do.
+  const ai = useAnswer({ q: q.trim(), projekt, typ: extensionsFor(types), quelle, jahr, ordner, unterordner, normen: types.length > 0 ? 'aus' : null },
+    canAsk && result.question === true && q.trim().endsWith('?') && saved.ready && !saved.answered);
+  // Opening the tab KI-Antwort asks by itself, plain words too. While typing there, only once the text has rested.
+  const rested = useRested(q, 1500);
+  const askHere = aiTab && canAsk && rested && q.trim() !== '*' && ai.canAsk && !ai.empty;
+  useEffect(() => {
+    if (askHere) ai.ask();
+  }, [askHere]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showAiTab = canAsk && !ai.empty && q.trim() !== '*';
+  const onAll = !aiTab && !savedTab && filters.art === null && normen !== 'nur'; // the tab Alle
+  const [hideAnswer, setHideAnswer] = useState(false);
+  const [openSource, setOpenSource] = useState<OpenSource | null>(null);
+  useEffect(() => {
+    setHideAnswer(false);
+    setOpenSource(null);
+  }, [ai.answer, q]);
+  const fromSaved = openSource?.saved ? saved.items.find((x) => x.id === openSource.saved)?.answer : undefined;
+  const cited = openSource?.saved ? fromSaved : openSource === null || openSource.turn === 0 ? ai.answer : ai.turns[openSource.turn - 1]?.answer;
+  const sources = cited?.sources ?? [];
+  const source = (fromSaved ? savedTab || onAll : canAsk && (aiTab || (onAll && !hideAnswer))) && openSource !== null && openSource.n <= sources.length ? openSource : null;
+  // A question is searched by its words, so those are what to mark in a file.
+  const asked = result?.question_words ?? [];
+  const words = asked.length > 0 ? asked.map((w) => (w.includes(' ') ? `"${w}"` : w)).join(' ') : q;
+  // A file or folder opened from here leads back to this search, filters and view included.
+  useEffect(() => {
+    if (settled) rememberLastSearch(words, params);
+  }, [settled, words, params]);
+
+  const openPlace = (x: OpenSource) => {
+    setOpenSource(x);
+    if (docId) update({ doc: null, seite: null });
+  };
+  const openSaved = (id: string) => (n: number) => openPlace({ saved: id, turn: 0, n });
+  const savedOpen = (id: string) => (source?.saved === id ? source.n : null);
+  const savedChanged = () => {
+    setOpenSource(null); // its numbers may be others now
+    saved.reload();
+  };
+  const goOnInChat = (id: string) => goOn(id).then((chat) => navigate(`/chat/${chat}`),
+    (e) => setFailure(e instanceof ApiError ? e.message : 'Der Server ist nicht erreichbar.'));
+  const askAgain = (question: string) => (canAsk ? () => update({ q: question, tab: 'ki', art: null, normen: null, doc: null, seite: null }) : undefined);
+  const select = (hit: SearchHit) => {
+    setOpenSource(null);
+    update({ doc: hit.id, seite: null });
+  };
   const allHits = result ? [...result.hits, ...more] : [];
   const selectedHit = allHits.find((h) => h.id === docId) ?? null;
-  const { areas, labels } = useFeatures();
-  const projects = result && withProjects && areas.projects && !projekt ? result.projects ?? [] : [];
-  const projectCount = !areas.projects ? 0 : result?.projects?.length ?? new Set(allHits.map((h) => h.project?.id).filter(Boolean)).size;
-  const filtered = types.length > 0 || projekt !== null || quelle.length > 0 || jahr !== null || filters.art !== null || ordner !== null;
+  const { areas } = useFeatures();
+  const projects = result && withProjects && areas.projects && projekt.length === 0 ? result.projects ?? [] : [];
+  const filtered = types.length > 0 || projekt.length > 0 || quelle.length > 0 || jahr !== null || filters.art !== null || ordner !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
   const norms = result && normen !== 'aus' ? result.norms : [];
   const hits = normen !== 'nur' ? allHits : [];
   const canLoadMore = result !== null && normen !== 'nur' && nextOffset < result.documents;
 
-  const metaRow = (
-        <div className="search-meta">
-          {result && (
-            <span className="mono meta-counts" aria-live="polite">
-              <b>{formatNumber(result.documents)}</b> Treffer
-              {projectCount > 0 && <> · <b>{projectCount}</b> {projectCount === 1 ? labels.project : labels.projects}</>}
-              {result.norms.length > 0 && <> · <b>{result.norms.length}</b> {result.norms.length === 1 ? 'Norm' : 'Normen'}</>}
-              <span className="meta-took"> · {formatDuration(result.took_ms)}</span>
-            </span>
-          )}
-          {loading && <span className="mono">Sucht …</span>}
-          <span style={{ flex: 1 }} />
-          {q.trim() && (
-            <button type="button" className="link-button" onClick={() => setSaving(true)}>Suche speichern</button>
-          )}
-          {result && (
-            <Menu position="bottom-end" radius="md" shadow="md">
-              <Menu.Target>
-                <button type="button" className="sort-button">
-                  Sortieren: <b>{sort === 'neu' ? 'Neueste' : 'Relevanz'} ▾</b>
-                </button>
-              </Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item onClick={() => update({ sort: null })} rightSection={sort === null ? '✓' : null}>Relevanz</Menu.Item>
-                <Menu.Item onClick={() => update({ sort: 'neu' })} rightSection={sort === 'neu' ? '✓' : null}>Neueste zuerst</Menu.Item>
-              </Menu.Dropdown>
-            </Menu>
-          )}
-        </div>
+  // Next to the tabs: what applies to the whole list.
+  const listActions = (
+    <div className="result-actions">
+      <button type="button" className="link-button" onClick={() => setSaving(true)}>Suche speichern</button>
+      <Menu position="bottom-end" radius="md" shadow="md">
+        <Menu.Target>
+          <button type="button" className="sort-button">
+            Sortieren: <b>{sort === 'neu' ? 'Neueste' : 'Relevanz'} ▾</b>
+          </button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          <Menu.Item onClick={() => update({ sort: null })} rightSection={sort === null ? '✓' : null}>Relevanz</Menu.Item>
+          <Menu.Item onClick={() => update({ sort: 'neu' })} rightSection={sort === 'neu' ? '✓' : null}>Neueste zuerst</Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </div>
+  );
+  // Above the list: how many files, for which words, and the AI. The tabs count the kinds.
+  const hasMeta = (result?.documents ?? 0) > 0 || asked.length > 0 || (canAsk && onAll);
+  const metaRow = hasMeta && (
+    <div className="search-meta result-meta">
+      <span aria-live="polite">
+        {loading ? 'Sucht …' : result && result.documents > 0 && (
+          <><b>{formatNumber(result.documents)}</b> {result.documents === 1 ? 'Datei' : 'Dateien'}</>
+        )}
+        {asked.length > 0 && (
+          <span>
+            {' '}für {asked.length === 1 ? 'das Wort' : 'die Wörter'}{' '}
+            {asked.map((w, i) => (
+              <span key={w}>{i > 0 && (i === asked.length - 1 ? ' und ' : ', ')}<span className="op">{w}</span></span>
+            ))}{' '}
+            aus deiner Frage
+          </span>
+        )}
+      </span>
+      <span style={{ flex: 1 }} />
+      {canAsk && onAll && ai.loading && <span className="ask-state" role="status"><span className="spinner" />KI liest die passenden Stellen …</span>}
+      {canAsk && onAll && ai.nothing && <span className="ask-state" role="status">Die KI hat dazu nichts gefunden.</span>}
+      {canAsk && onAll && ai.error && (
+        <span className="ask-state" role="status">
+          Keine KI-Antwort: {ai.error}{' '}
+          <button type="button" className="link-button" onClick={ai.retry}>Nochmals versuchen</button>
+        </span>
+      )}
+      {canAsk && onAll && ai.canAsk && q.trim() !== '*' && (
+        <button type="button" className="outline-button ask-button" onClick={ai.ask}>Mit KI beantworten</button>
+      )}
+      {canAsk && onAll && ai.answer && hideAnswer && (
+        <button type="button" className="link-button" onClick={() => setHideAnswer(false)}>KI-Antwort zeigen</button>
+      )}
+    </div>
   );
 
   return (
     <>
       {loading && !result && <div className="search-meta"><span className="mono">Sucht …</span></div>}
-      <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt }} />
+      <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt.length === 1 ? projekt[0] : null }}
+        note={projekt.length > 1 ? 'Eine gespeicherte Suche kann nur ein Projekt enthalten. Diese wird ohne Projektfilter gespeichert.' : undefined} />
 
       {!q.trim() && <StartView onProject={(id) => update({ projekt: id })} onExample={(ex) => update({ q: ex })} />}
 
@@ -206,14 +300,60 @@ export function SearchPage() {
       {result && (
         <div className="search-body">
           <div className="results-col">
+          <div className="results-top">
+            <ResultTabs filters={filters} counts={artCounts(result)} data={allGroups} ai={showAiTab} onAi={aiTab}
+              saved={saved.items.length} onSaved={savedTab} onChange={update} />
+            {!aiTab && !savedTab && listActions}
+          </div>
+          {aiTab ? (
+            <div className="answer-col">
+              {canAsk && ai.answer ? (
+                <AnswerCard key={ai.answer.question} answer={ai.answer} turns={ai.turns} open={source} onAsk={ai.askMore} onOpen={openPlace} />
+              ) : (
+                <div className="card answer-empty" role="status">
+                  {!settled || ai.loading ? <span className="ask-state"><span className="spinner" />KI liest die passenden Stellen …</span>
+                    : !canAsk ? 'KI-Antworten sind ausgeschaltet.'
+                      : ai.error ? <span>Keine KI-Antwort: {ai.error} <button type="button" className="link-button" onClick={ai.retry}>Nochmals versuchen</button></span>
+                        : ai.empty ? 'Die KI hat dazu nichts gefunden.'
+                          : q.trim() === '*' ? 'Gib eine Frage oder Stichwörter ein.'
+                            : <span className="ask-state"><span className="spinner" />KI liest gleich die passenden Stellen …</span>}
+                  <button type="button" className="link-button" onClick={() => update({ tab: null })}>Alle Treffer ansehen</button>
+                </div>
+              )}
+            </div>
+          ) : savedTab ? (
+            <div className="answer-col cards">
+              {saved.items.map((x) => (
+                <SavedAnswer key={x.id} item={x} full open={savedOpen(x.id)} onOpen={openSaved(x.id)} onGoOn={() => goOnInChat(x.id)} onAgain={askAgain(x.question)} onChanged={savedChanged} />
+              ))}
+              {saved.items.length === 0 && (
+                <div className="card answer-empty" role="status">
+                  {wantSaved && !saved.ready ? 'Sucht …' : 'Dazu gibt es keine gespeicherte Antwort, deren Quellen du alle öffnen darfst.'}
+                  <button type="button" className="link-button" onClick={() => update({ tab: null })}>Alle Treffer ansehen</button>
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
+          {onAll && !ai.answer && saved.items.length > 0 && (
+            <SavedAnswer item={saved.items[0]} full={false} open={savedOpen(saved.items[0].id)} onOpen={openSaved(saved.items[0].id)}
+              onMore={() => update({ tab: 'antworten', doc: null, seite: null })} more={saved.items.length - 1}
+              onGoOn={() => goOnInChat(saved.items[0].id)} onAgain={askAgain(saved.items[0].question)} onChanged={savedChanged} />
+          )}
+          {canAsk && onAll && ai.answer && !hideAnswer && (
+            <AnswerPreview answer={ai.answer} talk={ai.turns.length} open={source} onOpen={openPlace}
+              onHide={() => setHideAnswer(true)} onMore={() => update({ tab: 'ki', doc: null, seite: null })} />
+          )}
           {metaRow}
+          {/* No file found but public data was: show only the data groups, not a "nicht gefunden" card above them. */}
+          {(hits.length > 0 || norms.length > 0 || projects.length > 0 || result.error !== null || groups.length === 0) && (
           <section className={view === 'liste' ? 'planliste-wrap' : 'cards-wrap'} aria-label="Treffer">
             {result.error ? (
               <div className="notice" role="alert">
                 <span className="label">Suchbegriff unklar</span>
                 <div>{result.error}</div>
               </div>
-            ) : hits.length === 0 && norms.length === 0 ? (
+            ) : hits.length === 0 && norms.length === 0 && projects.length === 0 ? (
               <div className="notice">
                 <span className="label">Nicht gefunden</span>
                 <div>Nichts gefunden. Prüfe die Schreibweise{filtered ? ' oder suche im ganzen Archiv' : ''}.</div>
@@ -230,16 +370,16 @@ export function SearchPage() {
               <>
                 {view === 'liste' ? (
                   <ResultsTable hits={hits} norms={norms} offset={0} selectedId={docId} onSelect={select}
-                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={q}
+                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={words}
                     onClosePreview={() => update({ doc: null, seite: null })}
                     onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
-                    onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
+                    onProject={(id) => update({ projekt: id, doc: null, seite: null, ...(onlyProjects ? { art: null } : {}) })} />
                 ) : (
                   <ResultCards hits={hits} norms={norms} projects={projects} selectedId={docId} onSelect={select}
-                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={q}
+                    onMoreNorms={() => update({ art: 'normen', normen: null })} query={words}
                     onClosePreview={() => update({ doc: null, seite: null })}
                     onLoadMore={canLoadMore && !loadingMore ? loadMore : undefined}
-                    onProject={(id) => update({ projekt: id, doc: null, seite: null })} />
+                    onProject={(id) => update({ projekt: id, doc: null, seite: null, ...(onlyProjects ? { art: null } : {}) })} />
                 )}
                 <div className="list-foot load-foot">
                   {canLoadMore && <LoadOnScroll onVisible={loadMore} busy={loadingMore} />}
@@ -259,15 +399,24 @@ export function SearchPage() {
               </>
             )}
           </section>
+          )}
           {normen !== 'nur' && (
             <HiddenNote hidden={result.hidden ?? 0} by={result.hidden_by ?? []} showing={ausschluss === 'aus'}
               onShow={() => update({ ausschluss: 'aus' })} onHide={() => update({ ausschluss: null })} />
           )}
+          <DataGroups groups={groups} onOnly={(key) => update({ art: key, normen: null })} />
+          </>
+          )}
           </div>
 
-          {docId && (
+          {source !== null && (
             <aside className="aside panel-dock">
-              <DocumentViewer id={docId} hit={selectedHit} query={q} page={pageNo}
+              <SourcePanel sources={sources} n={source.n} query={words} onOpen={(n) => setOpenSource({ ...source, n })} onClose={() => setOpenSource(null)} />
+            </aside>
+          )}
+          {docId && source === null && (
+            <aside className="aside panel-dock">
+              <DocumentViewer id={docId} hit={selectedHit} query={words} page={pageNo}
                 onPage={(no) => update({ seite: String(no) })} onClose={() => update({ doc: null, seite: null })} />
             </aside>
           )}
@@ -275,6 +424,32 @@ export function SearchPage() {
       )}
     </>
   );
+}
+
+/** True once `value` has not changed for `ms`; true at the start. */
+function useRested(value: string, ms: number): boolean {
+  const [last, setLast] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setLast(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return last === value;
+}
+
+/** Public data that fits the search: all parts ("*") or some (keys with commas), none for "". If it fails, the files still show. */
+function useDataGroups(q: string, parts: string): DataGroup[] {
+  const [groups, setGroups] = useState<DataGroup[]>([]);
+  useEffect(() => {
+    if (!q.trim() || !parts) {
+      setGroups([]);
+      return;
+    }
+    const ctrl = new AbortController();
+    dataSearch(q, parts === '*' ? [] : parts.split(','), ctrl.signal)
+      .then((r) => setGroups(r.groups), () => !ctrl.signal.aborted && setGroups([]));
+    return () => ctrl.abort();
+  }, [q, parts]);
+  return groups;
 }
 
 /**

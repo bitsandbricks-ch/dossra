@@ -1,0 +1,50 @@
+{
+ "results": [
+  {
+   "layerBodId": "ch.bav.kataster-belasteter-standorte-oev",
+   "layerName": "KbS öV",
+   "featureId": 7024589,
+   "id": 7024589,
+   "attributes": {
+    "katasternummer": "B50012",
+    "standorttyp_de": "Betriebsstandort (ohne Schiessanlagen oder Schiessplätze)",
+    "standorttyp_fr": "Aire d'exploitation (sans stands ou places de tir)",
+    "standorttyp_it": "Sito aziendale (senza stand e piazze di tiro)",
+    "statusaltlv_de": "Belastet, weder überwachungs- noch sanierungsbedürftig",
+    "statusaltlv_fr": "Pollué, ne nécessite ni surveillance ni assainissement",
+    "statusaltlv_it": "Inquinato, non deve essere né sorvegliato né risanato",
+    "untersuchungsstand_de": "Keine",
+    "untersuchungsstand_fr": "Aucune",
+    "untersuchungsstand_it": "Nessuna",
+    "url_de": "https://www.kbs.bav.admin.ch/kbs/kbs_bav_B50012.pdf",
+    "url_fr": "https://www.kbs.bav.admin.ch/kbs/kbs_bav_B50012.pdf",
+    "url_it": "https://www.kbs.bav.admin.ch/kbs/kbs_bav_B50012.pdf",
+    "bgdi_created": "20.12.2026",
+    "label": 7024589
+   }
+  },
+  {
+   "layerBodId": "ch.bav.kataster-belasteter-standorte-oev",
+   "layerName": "KbS öV",
+   "featureId": 7016430,
+   "id": 7016430,
+   "attributes": {
+    "katasternummer": "B50021",
+    "standorttyp_de": "Betriebsstandort (ohne Schiessanlagen oder Schiessplätze)",
+    "standorttyp_fr": "Aire d'exploitation (sans stands ou places de tir)",
+    "standorttyp_it": "Sito aziendale (senza stand e piazze di tiro)",
+    "statusaltlv_de": "Belastet, keine schädlichen oder lästigen Einwirkungen zu erwarten",
+    "statusaltlv_fr": "Pollué, pas d'atteinte nuisible ou incommodante à attendre",
+    "statusaltlv_it": "Inquinato, non sono prevedibili effetti dannosi o molesti",
+    "untersuchungsstand_de": "Keine",
+    "untersuchungsstand_fr": "Aucune",
+    "untersuchungsstand_it": "Nessuna",
+    "url_de": "https://www.kbs.bav.admin.ch/kbs/kbs_bav_B50021.pdf",
+    "url_fr": "https://www.kbs.bav.admin.ch/kbs/kbs_bav_B50021.pdf",
+    "url_it": "https://www.kbs.bav.admin.ch/kbs/kbs_bav_B50021.pdf",
+    "bgdi_created": "20.12.2026",
+    "label": 7016430
+   }
+  }
+ ]
+}

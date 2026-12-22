@@ -86,6 +86,13 @@ def hidden_folders(s: Session, p: Principal, source_id: uuid.UUID) -> list[str]:
     return [norm_prefix(x) for x in rows]
 
 
+def names_by_folder(s: Session, p: Principal) -> list[tuple[uuid.UUID, str, Project]]:
+    """(source, folder, project) of the projects this person may see, the deepest folder first."""
+    rows = s.execute(visible_query(p).join(ProjectFolder, ProjectFolder.project_id == Project.id)
+                     .add_columns(ProjectFolder.source_id, ProjectFolder.path_prefix)).all()
+    return sorted(((sid, norm_prefix(prefix), pr) for pr, sid, prefix in rows), key=lambda x: -len(x[1]))
+
+
 def visible_file_count(s: Session, p: Principal, source_id: uuid.UUID, prefix: str) -> int:
     sub = visible_docs(p, source_id, prefix).subquery()
     return s.scalar(select(func.count()).select_from(sub)) or 0

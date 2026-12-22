@@ -28,12 +28,14 @@ from . import projects as proj
 # The search page's file type filters and their endings. Keep in step with web/src/pages/search/filters.ts.
 TYPE_FILTERS = {
     "pdf": ["pdf"],
-    "word": ["doc", "docx", "rtf", "odt"],
-    "excel": ["xls", "xlsx", "csv", "ods"],
+    "word": ["doc", "docx", "docm", "rtf", "odt"],
+    "excel": ["xls", "xlsx", "xlsm", "csv", "ods"],
     "powerpoint": ["ppt", "pptx", "odp"],
-    "ifc": ["ifc"],
+    "ifc": ["ifc", "ifczip"],
     "bild": ["jpg", "jpeg", "png", "tif", "tiff", "heic"],
     "text": ["txt", "md"],
+    "plan": ["dwg", "dxf"],
+    "mail": ["msg", "eml"],
 }
 
 

@@ -67,7 +67,7 @@ export function areaText(labels: Labels): (SwitchText & { key: AreaKey })[] {
     { key: 'projects', label: labels.projects, help: `${labels.project}seiten, Suche pro ${labels.project}` },
     { key: 'norms', label: 'Normen und Gesetze', help: 'Normenregister, Änderungsmeldungen, Baurecht der Kantone' },
     { key: 'parcels', label: 'Grundstücke und Gebäude', help: 'Suche nach Adresse, Parzelle, E-GRID, EGID; keine Eigentümerdaten', pill: 'neu' },
-    { key: 'questions', label: 'Fragen (KI)', help: 'Antworten aus deinen Dateien mit Quellen', pill: 'später' },
+    { key: 'questions', label: 'Fragen (KI)', help: 'Antworten mit Quellen in der Suche. Anbieter unter System › KI-Antworten.', pill: 'neu' },
     { key: 'duplicates', label: 'Doppelte Dateien', help: 'Unter System' },
     { key: 'notes', label: 'Notizen und Markierungen', help: 'Team-Notizen an Dateien', pill: 'später' },
     { key: 'feed', label: `Neu in meinen ${dative(labels.projects)}`, help: 'Start-Feed und Benachrichtigungen', pill: 'später' },

@@ -1,7 +1,7 @@
 import { artCounts } from './counts';
 import { fileExtensions, readFilters } from './filters';
 import { relevance } from './ResultCards';
-import { mixRows } from './ResultsTable';
+import { mixRows, titleAfterCode } from './ResultsTable';
 
 test('relevance meter: words found and places', () => {
   expect(relevance({ words: 2, words_found: 2, places: 12 })).toEqual({ bars: 3, label: 'beide Begriffe · 12 Stellen' });
@@ -28,4 +28,9 @@ test('project cards go after the second file, at most two', () => {
   const project = (id: string) => ({ id, number: id, name: id, phase: null, hits: 1 });
   const { rows } = mixRows([], [hit('a'), hit('b'), hit('c')], [project('p1'), project('p2'), project('p3')]);
   expect(rows.map((r) => ('hit' in r ? r.hit.id : 'project' in r ? r.project.id : 'norm'))).toEqual(['a', 'b', 'p1', 'p2', 'c']);
+});
+
+test('the title next to a norm does not repeat its number', () => {
+  expect(titleAfterCode('Lignum-Dokumentation Brandschutz', 'Lignum-Dokumentation Brandschutz (Holzbau)')).toBe('Holzbau');
+  expect(titleAfterCode('SIA 265', 'Holzbau (Entwurf)')).toBe('Holzbau (Entwurf)');
 });

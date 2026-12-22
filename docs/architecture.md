@@ -12,6 +12,7 @@ functions, which use SQLAlchemy sessions directly.
 | `extract/` | text from PDF (with OCR), Word, Excel, PowerPoint, IFC, text and images, page by page ([extraction.md](extraction.md)) |
 | `search/` | the Tantivy index (`index.py`), the query language (`query.py`), search with snippets (`service.py`) |
 | `modules/` | the work: syncing and indexing (`indexing.py`), norms and alerts (`norms.py`), projects, seed loader, housekeeping, privat mode (`home.py`, `zuhause.py`, [privat.md](privat.md)) |
+| `geodata/` | public data from federal and canton sources as modules: catalogue, simap.ch fetcher, on/off and search ([data-modules.md](data-modules.md)) |
 | `api/` | HTTP routers, one file per area; `deps.py` has the session and sign-in dependencies |
 | `migrations/` | Alembic migrations for the tables in `core/models.py` ([migrations.md](migrations.md)) |
 | `app.py` | builds the FastAPI app; starts the embedded workers and scheduler |

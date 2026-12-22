@@ -6,8 +6,10 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider, useAuth } from '../../auth';
 import { ParcelSearchBar } from './ParcelSearchBar';
+import { ImportsCard } from './ImportsCard';
 import ParcelsRoutes from './routes';
-import { rangeLabel, swiss, type ParcelDetail, type ParcelRow } from './api';
+import { parcelTooltip } from './ParcelMap';
+import { rangeLabel, swiss, type MapParcel, type ParcelDetail, type ParcelRow } from './api';
 
 type Handler = (url: URL) => unknown;
 let routes: Record<string, Handler>;
@@ -49,10 +51,10 @@ beforeEach(() => {
     'GET /api/grundstuecke/a': () => detail(ROWS[0]),
     'GET /api/grundstuecke/b': () => detail(ROWS[1]),
   };
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://dossra.test');
     calls.push(url);
-    const handler = routes[`GET ${url.pathname}`];
+    const handler = routes[`${init?.method ?? 'GET'} ${url.pathname}`];
     if (!handler) return new Response(JSON.stringify({ detail: 'Nicht gefunden.' }), { status: 404 });
     return new Response(JSON.stringify(handler(url)), { status: 200 });
   }));
@@ -92,18 +94,72 @@ describe('Grundstücke', () => {
     expect(await screen.findByText('Oberägeri 1234 · Lindenstrasse 12')).toBeInTheDocument();
     expect(screen.getByText('EGID 190 123 456 · 1962 · 6 Whg.')).toBeInTheDocument();
     expect(screen.getByText('ES II · sonst keine Einschränkung')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Alle Daten' })).toHaveAttribute('href', '/projekte/p1/grundstueck');
+    expect(screen.getByRole('link', { name: 'Alle Daten' })).toHaveAttribute('href', '/grundstuecke/a');
+    expect(screen.getByRole('link', { name: /Denkmalschutz und Inventare/ })).toHaveAttribute('href', '/grundstuecke/a#inventare');
     expect(screen.getByRole('link', { name: 'Neues Projekt hier' }).getAttribute('href')).toContain('egrid=CH1');
     expect(screen.getByRole('link', { name: /Eigentümerauskunft Kanton ZG öffnen/ })).toHaveAttribute('href', 'https://www.zugmap.ch/');
     expect(screen.getByRole('link', { name: 'Grundbuchauszug 1234.pdf' })).toHaveAttribute('href', '/dateien/d1');
   });
 
-  it('selects another parcel; without a project "Alle Daten" is disabled', async () => {
+  it('selects another parcel; "Alle Daten" also works without a project', async () => {
     show('/grundstuecke');
-    await userEvent.click(await screen.findByText('Ingenbohl 3155'));
+    await userEvent.click(await screen.findByText('Gersauerstrasse 22'));
     expect(await screen.findByText('Ingenbohl 3155 · Gersauerstrasse 22')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Alle Daten' })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Alle Daten' })).toHaveAttribute('href', '/grundstuecke/b');
     expect(screen.getByTestId('where').textContent).toContain('sel=b');
+  });
+
+  it('opens the details page from the parcel name', async () => {
+    show('/grundstuecke');
+    expect(await screen.findByRole('link', { name: 'Ingenbohl 3155' })).toHaveAttribute('href', '/grundstuecke/b');
+  });
+
+  it('lists the parcels of a place and stores one when it is opened', async () => {
+    const free = { ...ROWS[1], id: null, zone: null };
+    routes['GET /api/grundstuecke'] = () => ({
+      total: 2, items: [ROWS[0], free], query: { kind: 'text', text: 'Brunnen' }, online: { found: false, note: null },
+      place: { name: 'Brunnen', canton: 'SZ', of: 'Ingenbohl', size_m: 800, others: ['Brunnen VS'], truncated: false },
+    });
+    routes['POST /api/grundstuecke/holen'] = () => detail(ROWS[1]);
+    show('/grundstuecke?q=Brunnen');
+    expect(await screen.findByText(/rund um das Zentrum von Brunnen \(Ingenbohl SZ\)/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Brunnen VS' })).toHaveAttribute('href', '/grundstuecke?q=Brunnen%20VS');
+    const searches = () => calls.filter((u) => u.pathname === '/api/grundstuecke').length;
+    expect(searches()).toBe(1);
+    await userEvent.click(screen.getByText('Gersauerstrasse 22'));
+    expect(await screen.findByText('Ingenbohl 3155 · Gersauerstrasse 22')).toBeInTheDocument();
+    expect(screen.getByTestId('where').textContent).toContain('sel=b');
+    // The list is searched again, so the stored parcel shows without reloading the page.
+    await waitFor(() => expect(searches()).toBe(2));
+  });
+
+  it('stores a parcel of a place and opens its page when its name is clicked', async () => {
+    const free = { ...ROWS[1], id: null, zone: null };
+    routes['GET /api/grundstuecke'] = () => ({
+      total: 2, items: [ROWS[0], free], query: { kind: 'text', text: 'Brunnen' }, online: { found: false, note: null },
+      place: { name: 'Brunnen', canton: 'SZ', of: 'Ingenbohl', size_m: 800, others: [], truncated: false },
+    });
+    routes['POST /api/grundstuecke/holen'] = () => detail(ROWS[1]);
+    show('/grundstuecke?q=Brunnen');
+    await userEvent.click(await screen.findByRole('button', { name: 'Ingenbohl 3155' }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/grundstuecke/b'));
+  });
+
+  it('offers parcels with the same number in other cantons', async () => {
+    const candidates = [
+      { egrid: 'CH298373769556', canton: 'AG', municipality: 'Birmenstorf', number: '877' },
+      { egrid: 'CH414023227702', canton: 'SZ', municipality: 'Ingenbohl', number: '877' },
+    ];
+    routes['GET /api/grundstuecke'] = () => ({
+      total: 0, items: [], query: { kind: 'text', text: '877' }, online: { found: false, note: null, candidates, more: true },
+    });
+    show('/grundstuecke?q=877');
+    const card = await screen.findByRole('region', { name: 'In den öffentlichen Registern' });
+    expect(within(card).getByText('Birmenstorf 877')).toBeInTheDocument();
+    expect(within(card).getByText(/Wähle oben einen Kanton/)).toBeInTheDocument();
+    expect(screen.queryByText(/Kein Grundstück gefunden/)).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('link', { name: 'Ingenbohl 877' }));
+    expect(screen.getByTestId('where').textContent).toBe('/grundstuecke?q=CH414023227702');
   });
 
   it('passes the search and filters to the server and the Excel link', async () => {
@@ -136,6 +192,52 @@ describe('Grundstücke', () => {
   });
 });
 
+describe('one parcel', () => {
+  it('shows all buildings and a section per module; missing data says so and links the source', async () => {
+    routes['GET /api/grundstuecke/a'] = () => ({
+      ...detail(ROWS[0]), e: 2687420, n: 1220315,
+      buildings: [
+        { egid: 190123456, address: 'Lindenstrasse 12', year: 1962, dwellings: 6, category: 'Wohngebäude', heating: 'Holz' },
+        { egid: 190123457, address: 'Lindenstrasse 12a', year: 1990, dwellings: null, category: 'Sonderbau', heating: null },
+      ],
+    });
+    const part = { name: 'Teil', source: 'BAK', error: null, items: [], total: 0, scope: null, note: null, fetched_at: '2026-12-21T10:00:00Z' };
+    routes['GET /api/grundstuecke/a/daten'] = () => ({
+      running: false,
+      sections: [
+        { key: 'baugesuche', parts: [{ ...part, key: 'ch.baugesuche', status: 'fehlt' }] },
+        { key: 'ausschreibungen', parts: [{ ...part, key: 'ch.ausschreibungen', status: 'da', scope: 'Kanton ZG', total: 43,
+          items: [{ title: 'Neubau Schulhaus', summary: 'Gemeinde Musterdorf', kind: 'Ausschreibung', url: 'https://www.simap.ch/x', published: '2026-12-14' }] }] },
+        { key: 'inventare', parts: [{ ...part, key: 'ch.inventare', status: 'da' }] },
+        { key: 'gefahren', parts: [
+          { ...part, key: 'ch.gefahren', name: 'Naturgefahren', status: 'fehler', error: 'geodienste.ch nicht erreichbar.' },
+          { ...part, key: 'ch.altlasten', name: 'Altlasten', status: 'aus' }] },
+      ],
+    });
+    show('/grundstuecke/a#gwr');
+    const gwr = await screen.findByRole('region', { name: 'Gebäuderegister (GWR)' });
+    expect(within(gwr).getByText('Holz')).toBeInTheDocument();
+    expect(within(gwr).getByText('190 123 457')).toBeInTheDocument();
+    const section = (name: string) => within(screen.getByRole('region', { name }));
+    expect(await section('Baugesuche und Bewilligungen').findByText(/noch nicht in Dossra/)).toBeInTheDocument();
+    expect(section('Ausschreibungen').getByRole('link', { name: 'Neubau Schulhaus ↗' })).toHaveAttribute('href', 'https://www.simap.ch/x');
+    expect(section('Ausschreibungen').getByText('Die neusten 1 von 43, Kanton ZG.')).toBeInTheDocument();
+    expect(section('Denkmalschutz und Inventare').getByText('Nicht gefunden.')).toBeInTheDocument();
+    expect(section('Gefahren, Lärm, Altlasten').getByText(/geodienste.ch nicht erreichbar/)).toBeInTheDocument();
+    expect(section('Gefahren, Lärm, Altlasten').getByRole('link', { name: 'Einschalten' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'ISOS ↗' }).getAttribute('href')).toContain('E=2687420&N=1220315');
+    expect(screen.getByRole('link', { name: 'ÖREB und Karten im Projekt' })).toHaveAttribute('href', '/projekte/p1/grundstueck');
+  });
+
+  it('searches from a parcel page back to the list', async () => {
+    show('/grundstuecke/b');
+    await screen.findByRole('heading', { name: /Ingenbohl 3155/ });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Grundstück suchen' }), 'Seestrasse{Enter}');
+    expect(await screen.findByText('2 Grundstücke')).toBeInTheDocument();
+    expect(screen.getByTestId('where').textContent).toBe('/grundstuecke?q=Seestrasse');
+  });
+});
+
 describe('formatting', () => {
   it('uses Swiss thousands separators and range labels', () => {
     expect(swiss(31204)).toBe("31'204");
@@ -146,6 +248,21 @@ describe('formatting', () => {
 });
 
 describe('map', () => {
+  it('loads all parcels in view once zoomed in, with their details', async () => {
+    const inView: MapParcel = {
+      id: null, egrid: 'CH7', number: '940', canton: 'SZ', label: 'Schwyz 940', address: 'Herrengasse 20', area_m2: 1628,
+      year: 1981, buildings: 1, dwellings: 5, zone: null, project: null, outline: [[[47.1, 8.6], [47.1, 8.61], [47.11, 8.6]]],
+    };
+    routes['GET /api/grundstuecke/karte'] = () => ({ items: [inView], truncated: false });
+    show('/grundstuecke?ansicht=karte');
+    await userEvent.click(await screen.findByRole('button', { name: /Näher zoomen/ }));
+    await waitFor(() => expect(calls.some((u) => u.pathname === '/api/grundstuecke/karte')).toBe(true));
+    const bbox = calls.find((u) => u.pathname === '/api/grundstuecke/karte')!.searchParams.get('bbox')!;
+    expect(bbox.split(',')).toHaveLength(4);
+    expect(parcelTooltip(inView)).toBe("Schwyz 940 · Herrengasse 20 · 1'628 m² · Baujahr 1981 · 5 Whg.");
+  });
+
+
   it('offers geo.admin.ch (default) and OpenStreetMap as background', async () => {
     show('/grundstuecke?ansicht=karte');
     const group = await screen.findByRole('group', { name: 'Hintergrundkarte' });
@@ -153,5 +270,31 @@ describe('map', () => {
     await userEvent.click(within(group).getByRole('button', { name: 'OpenStreetMap' }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toContain('karte=osm'));
     expect(within(group).getByRole('button', { name: 'OpenStreetMap' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('Importe vom Kanton', () => {
+  const empty = { refusal: null, formats: 'PDF', terms: null, terms_url: null, items: [] };
+
+  it('uploads a file and shows what it says about the parcel', async () => {
+    routes['GET /api/grundstuecke/b/importe'] = () => empty;
+    render(<ImportsCard parcelId="b" />);
+    const input = await screen.findByLabelText('Datei importieren');
+    // Wait for the first list: its answer must not land after the upload's and overwrite it.
+    await screen.findByText(/Noch nichts importiert/);
+    routes['POST /api/grundstuecke/b/importe'] = () => ({ ...empty, items: [{
+      id: 'i1', name: 'zonen.geojson', size: 10, source: 'Kanton SZ', uploaded_by: 'Lea Muster', created_at: '2026-12-21T10:00:00Z',
+      can_delete: true, egrid_found: true, facts: [], features: [{ layer: 'Zonenplan', values: { zone: 'W3' } }],
+    }] });
+    await userEvent.upload(input, new File(['{}'], 'zonen.geojson'));
+    expect(await screen.findByRole('link', { name: 'zonen.geojson' })).toHaveAttribute('href', '/api/grundstuecke/b/importe/i1');
+    expect(screen.getByText('W3')).toBeInTheDocument();
+  });
+
+  it('says why a canton is not ready', async () => {
+    routes['GET /api/grundstuecke/a/importe'] = () => ({ ...empty, refusal: 'Noch nicht geprüft.' });
+    render(<ImportsCard parcelId="a" />);
+    expect(await screen.findByText('Noch nicht geprüft.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Datei importieren')).toBeNull();
   });
 });

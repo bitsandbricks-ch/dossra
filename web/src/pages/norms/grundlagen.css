@@ -56,8 +56,13 @@
 .gl-tag.pack-technik { background: #f3f3f5; color: #3f3f46; }
 .gl-tag.pack-eu_recht { background: #eef1f8; color: #2b3f73; }
 .gl-tag.pack-eigene { background: #fdf6e7; color: #8a5700; }
+.gl-tag.pack-audit { background: #eef1f6; color: #1f3a5f; }
+.gl-tag.pack-it { background: #eef5f3; color: #24584c; }
 .gl-tag.pack-vertraege { background: #f6eef4; color: #6b2d5c; }
 .gl-tag.full { background: var(--d-chip); color: var(--d-chip-text); }
+.gl-tag.link { background: #e8edf4; color: var(--d-planblau); }
+.gl-licence { font-size: 12px; color: var(--d-faint); }
+.gl-error { color: var(--bnb-err, #b91c1c); font-size: 13px; }
 .gl-tag.reg { background: #f3f3f5; color: var(--d-faint); }
 
 /* Side panel. */
@@ -77,9 +82,38 @@
 .gl-file-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gl-where { font-size: 12px; color: var(--d-faint); white-space: nowrap; }
 .gl-empty { font-size: 13px; color: var(--d-muted); padding: 7px 0; border-top: 1px solid var(--d-line-soft); }
-.gl-actions { display: flex; gap: 8px; }
+.gl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .gl-actions .primary-button { flex: 1; height: 34px; font-size: 13px; }
 .gl-soft { height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--d-card-line); background: #fff; font: inherit;
   font-size: 13px; color: var(--d-muted); cursor: pointer; display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
 .gl-soft:hover { border-color: #c9c9cf; color: var(--d-ink); }
 .gl-fine { font-size: 12px; color: var(--d-faint); }
+
+/* Eigene Kopie: uploaded PDF or NAS file/folder (admins) */
+.gl-copy { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--d-card-line); display: grid; gap: 8px; }
+.gl-copy-row, .gl-picker-row { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.gl-copy-row .gl-file-name, .gl-picker-row .gl-file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-copy-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gl-copy-actions label { cursor: pointer; }
+.gl-copy-actions label.disabled { opacity: .5; pointer-events: none; }
+.gl-link { background: none; border: 0; padding: 0; color: var(--d-planblau); font-size: 13px; cursor: pointer; text-decoration: underline; }
+.gl-picker { display: grid; gap: 4px; }
+.gl-picker-input { height: 34px; border: 1px solid var(--d-card-line); border-radius: 10px; padding: 0 10px; font: inherit; font-size: 13px; }
+.gl-picker-row { background: none; border: 0; border-radius: 8px; padding: 6px; text-align: left; cursor: pointer; font: inherit; font-size: 13px; }
+.gl-picker-row:hover { background: #f3f3f5; }
+
+/* Detail page: sources as a two-column list */
+.gl-sources { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0; font-size: 14px; }
+.gl-sources dt { color: var(--d-faint); }
+.gl-sources dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* Details page: the full text inline */
+.gl-fulltext { gap: 12px; }
+.gl-tabs { display: inline-flex; border: 1px solid var(--d-card-line); border-radius: 999px; padding: 2px; }
+.gl-tabs button { border: 0; background: none; font: inherit; font-size: 13px; padding: 4px 14px; border-radius: 999px; cursor: pointer; color: var(--d-muted); }
+.gl-tabs button[aria-selected='true'] { background: var(--d-chip); color: var(--d-chip-text); }
+.gl-doc { position: relative; height: 75vh; min-height: 480px; display: flex; flex-direction: column; background: #f4f4f5; border-radius: 10px; overflow: hidden; }
+.gl-text { display: grid; gap: 12px; max-height: 75vh; overflow: auto; padding-right: 4px; }
+.gl-text-page { border-left: 3px solid var(--d-card-line); padding: 2px 0 2px 12px; }
+.gl-text-label { font-family: var(--d-mono, ui-monospace, monospace); font-size: 12px; color: var(--d-faint); margin-bottom: 4px; }
+.gl-text-body { white-space: pre-wrap; font-size: 14px; line-height: 1.55; }

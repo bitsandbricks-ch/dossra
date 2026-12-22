@@ -1,12 +1,16 @@
+import { mediaKind } from '../search/DocumentViewer';
 import { MantineProvider } from '@mantine/core';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { theme } from '../../theme';
 import { FilePage } from './FilePage';
+import { rememberLastSearch } from '../search/lastSearch';
 import { fileHref } from './api';
 import { markTerms } from './TextPages';
-import { detectOs, openAction, toUncPath } from './openOnNas';
+import { detectOs, finderHref, nasCopyText, openAction, toUncPath } from './openOnNas';
+import { nasPath } from '../search/useResultNav';
+import { backLink, cameFrom, resetLocations, trackLocation } from '../../shell/cameFrom';
 
 // pdf.js needs a real browser (canvas, workers); here the viewer is a stand-in that records what the page asks.
 const calls: string[] = [];
@@ -99,6 +103,7 @@ function renderAt(url: string) {
 
 beforeEach(() => {
   calls.length = 0;
+  resetLocations();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -110,6 +115,7 @@ afterEach(() => onPlatform(''));
 
 test('shows the title block, path, project and the PDF at the hit page', async () => {
   onPlatform('MacIntel');
+  trackLocation('/?q=holz'); // came from the search results
   mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
   renderAt('/dateien/f1?q=holz&seite=7');
   expect(await screen.findByRole('heading', { name: 'Brandschutzkonzept.pdf' })).toBeInTheDocument();
@@ -148,8 +154,44 @@ test('a new search word goes into the address', async () => {
   renderAt('/dateien/f1');
   const input = await screen.findByLabelText('Wort in der Datei');
   await userEvent.type(input, 'beton{Enter}');
-  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dateien/f1?q=beton'));
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dateien/f1?wort=beton'));
   expect(await screen.findByText('In dieser Datei nicht gefunden.')).toBeInTheDocument();
+});
+
+test('the search in the file stays in the file: folders and results keep the search you came with', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  renderAt('/dateien/f1?q=holz');
+  const input = await screen.findByLabelText('Wort in der Datei');
+  expect(input).toHaveValue('holz'); // starts with the words of the search
+  await userEvent.clear(input);
+  await userEvent.type(input, 'beton{Enter}');
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dateien/f1?q=holz&wort=beton'));
+  expect(screen.getByRole('link', { name: 'Im Ordner anzeigen' }).getAttribute('href')).toMatch(/&q=holz$/);
+  expect(screen.getByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=holz');
+  await userEvent.click(screen.getByRole('button', { name: 'Suche in der Datei löschen' }));
+  expect(input).toHaveValue('');
+  expect(screen.queryByRole('button', { name: /S\. 9/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=holz');
+});
+
+test('the way back leads to the search as it was: the text as typed, the filters and the view', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  const typed = new URLSearchParams({ q: 'Wo steht etwas zu Holz?', typ: 'pdf', ansicht: 'liste' });
+  rememberLastSearch('holz', typed);
+  renderAt('/dateien/f1?q=holz');
+  expect(await screen.findByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', `/?${typed}`);
+  cleanup();
+  renderAt('/dateien/f1?q=beton'); // another search: only its words are known
+  expect(await screen.findByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=beton');
+  sessionStorage.clear();
+});
+
+test('without a search before, a word searched in the file does not filter the folder', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  renderAt('/dateien/f1');
+  await userEvent.type(await screen.findByLabelText('Wort in der Datei'), 'holz{Enter}');
+  await screen.findByRole('button', { name: /S\. 9/ });
+  expect(screen.getByRole('link', { name: 'Im Ordner anzeigen' }).getAttribute('href')).not.toContain('holz');
 });
 
 test('a file the NAS hides says so and shows nothing else', async () => {
@@ -172,7 +214,7 @@ test('files without a preview show the text Dossra read, page by page', async ()
   expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
 });
 
-test('IFC models open in 3D; a clicked element shows its properties, and the text view is one click away', async () => {
+test('IFC models open in 3D, with no search in the file; a clicked element shows its properties', async () => {
   const user = userEvent.setup();
   mockFetch({
     '/api/files/m1': { ...DETAILS, id: 'm1', name: 'Bank_ARCH.ifc', ext: 'ifc', ocr: false, preview: { kind: 'model', source: 'original', ready: true } },
@@ -186,8 +228,8 @@ test('IFC models open in 3D; a clicked element shows its properties, and the tex
   expect(model).toHaveAttribute('data-terms', 'holz');
   expect(screen.getByText('IFC-Modell')).toBeInTheDocument();
 
-  await user.click(screen.getByText('treffer'));
-  expect(await screen.findByText(/1 \/ 2 Elemente/)).toBeInTheDocument();
+  expect(screen.queryByLabelText('Wort in der Datei')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Text' })).not.toBeInTheDocument();
 
   await user.click(screen.getByText('wand'));
   expect(await screen.findByText('Aussenwand 1')).toBeInTheDocument();
@@ -195,10 +237,6 @@ test('IFC models open in 3D; a clicked element shows its properties, and the tex
 
   await user.click(screen.getByText('Alles zeigen'));
   expect(calls).toContain('3d-fit');
-
-  await user.click(screen.getByRole('button', { name: 'Text' }));
-  expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
-  expect(screen.queryByTestId('model')).not.toBeInTheDocument();
 });
 
 test('DXF plans show as a drawing that can be zoomed', async () => {
@@ -241,6 +279,13 @@ test('the open button per system', () => {
   expect(openAction('windows', url, 'Projekte/a.pdf')).toMatchObject({ label: 'Pfad für Explorer kopieren', href: null, copy: '\\\\nas\\Projekte\\a.pdf' });
   expect(openAction('other', url, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: url });
   expect(openAction('mac', null, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: 'Projekte/a.pdf' });
+  // The same rule everywhere a path is copied or a Finder link is shown (search panel, list, context menu, projects).
+  expect(nasCopyText(url, 'x', 'windows')).toBe('\\\\nas\\Projekte\\a.pdf');
+  expect(nasCopyText(url, 'x', 'mac')).toBe(url);
+  expect(nasPath({ open_url: url, source: 'NAS', path: 'Projekte/a.pdf' }, 'windows')).toBe('\\\\nas\\Projekte\\a.pdf');
+  expect(nasPath({ open_url: null, source: 'NAS', path: 'Projekte/a.pdf' }, 'windows')).toBe('NAS/Projekte/a.pdf');
+  expect(finderHref(url, 'mac')).toBe(url);
+  expect(finderHref(url, 'windows')).toBeNull();
 });
 
 test('images and videos get a viewer, not the search in the file', async () => {
@@ -285,6 +330,34 @@ test('a PDF without read text shows why instead of a search that finds nothing',
   expect(screen.queryByRole('search')).not.toBeInTheDocument();
 });
 
+test('the back link names the page the person came from', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  trackLocation('/projekte/p1');
+  renderAt('/dateien/f1');
+  expect(await screen.findByRole('link', { name: '← Zurück zum Projekt' })).toHaveAttribute('href', '/projekte/p1');
+  cleanup();
+
+  resetLocations(); // opened from a bookmark or a pasted link
+  renderAt('/dateien/f1');
+  expect(await screen.findByRole('link', { name: '← Zur Suche' })).toHaveAttribute('href', '/');
+});
+
+test('backLink and cameFrom', () => {
+  expect(backLink(null)).toEqual({ to: '/', label: 'Zur Suche' });
+  expect(backLink('/')).toEqual({ to: '/', label: 'Zurück zur Suche' });
+  expect(backLink('/?q=holz&typ=pdf')).toEqual({ to: '/?q=holz&typ=pdf', label: 'Zurück zu den Treffern' });
+  expect(backLink('/gespeichert').label).toBe('Zurück zur Merkliste');
+  expect(backLink('/projekte').label).toBe('Zurück zu den Projekten');
+  expect(backLink('/normen/n1').label).toBe('Zurück zur Norm');
+  expect(backLink('/meldungen').label).toBe('Zurück zu den Meldungen');
+  expect(backLink('/admin/quellen/s1').label).toBe('Zurück zum System');
+  expect(backLink('/dateien/f0').label).toBe('Zurück zur vorherigen Datei');
+  trackLocation('/meldungen');
+  expect(cameFrom('/dateien/f1')).toBe('/meldungen'); // first render of the file page, before the shell tracks it
+  trackLocation('/dateien/f1');
+  expect(cameFrom('/dateien/f1')).toBe('/meldungen'); // later renders
+});
+
 test('markTerms and fileHref', () => {
   expect(markTerms('Holz und HOLZBAU', ['holz'])).toEqual([
     { text: 'Holz', hit: true }, { text: ' und ', hit: false }, { text: 'HOLZ', hit: true }, { text: 'BAU', hit: false },
@@ -292,4 +365,11 @@ test('markTerms and fileHref', () => {
   expect(markTerms('a.b', ['.b'])).toEqual([{ text: 'a', hit: false }, { text: '.b', hit: true }]);
   expect(fileHref('f1', 'holz bau', 3)).toBe('/dateien/f1?q=holz+bau&seite=3');
   expect(fileHref('f1')).toBe('/dateien/f1');
+});
+
+test('the search side panel shows images, videos and IFC models themselves, not their text', () => {
+  expect(mediaKind('JPG')).toBe('image');
+  expect(mediaKind('mov')).toBe('video');
+  expect(mediaKind('IFC')).toBe('model');
+  expect(mediaKind('pdf')).toBeNull();
 });
