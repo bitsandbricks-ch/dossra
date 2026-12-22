@@ -152,6 +152,7 @@ AMTSBLATT_MAX_PAGES = 10
 AMTSBLATT_CANTONS: dict[str, tuple[str, str, str]] = {
     "SZ": ("kabsz", "BA-SZ05", "amtsblatt.sz.ch"),
     "OW": ("kabow", "BA-OW05", "amtsblatt.ow.ch"),
+    "NW": ("kabnw", "BA-NW05", "amtsblatt.nw.ch"),
 }
 
 
