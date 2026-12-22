@@ -16,6 +16,7 @@ import { DuplicatesPage } from './DuplicatesPage';
 import { ExclusionsPage } from './ExclusionsPage';
 import { FeaturesPage } from './FeaturesPage';
 import { JobPage } from './JobPage';
+import { SourceContentPage } from './SourceContentPage';
 import { SourceDetailPage } from './SourceDetailPage';
 import { NewSourcePage, SourcesPage } from './SourcesPage';
 import { TasksPage } from './TasksPage';
@@ -29,7 +30,8 @@ export default function AdminRoutes() {
         <Route index element={<AdminHome />} />
         <Route path="quellen" element={<SourcesPage />} />
         <Route path="quellen/neu" element={<NewSourcePage />} />
-        <Route path="quellen/:id" element={<SourceDetailPage />} />
+        <Route path="quellen/:id" element={<SourceContentPage />} />
+        <Route path="quellen/:id/einstellungen" element={<SourceDetailPage />} />
         <Route path="funktionen" element={<FeaturesPage />} />
         <Route path="ausschluesse" element={<ExclusionsPage />} />
         <Route path="ki" element={features.areas.questions ? <AiPage /> : <AreaOffPage area="questions" />} />

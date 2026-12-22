@@ -122,7 +122,7 @@ describe('source detail', () => {
       'GET /api/admin/groups': [],
       'GET /api/admin/rules': [],
     });
-    show('/admin/quellen/s1');
+    show('/admin/quellen/s1/einstellungen');
     expect(await screen.findByText('Letzter Lauf fehlgeschlagen')).toBeInTheDocument();
     expect(screen.getByText('Trag das Passwort ein.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '3 neu, 1 geändert' })).toHaveAttribute('href', '/admin/aufgaben/j9');
@@ -138,7 +138,7 @@ describe('source detail', () => {
       'PATCH /api/admin/sources/s1': SOURCE,
     });
     const user = userEvent.setup();
-    show('/admin/quellen/s1');
+    show('/admin/quellen/s1/einstellungen');
     expect(await screen.findByText('_Office/Personal')).toBeInTheDocument();
     expect(screen.getByText('niemand')).toBeInTheDocument();
     const pw = screen.getByLabelText(/^Passwort des NAS-Kontos/);
@@ -153,6 +153,31 @@ describe('source detail', () => {
     expect(saved.secrets).toEqual({});
     expect(saved.ocr_enabled).toBe(false);
     expect(saved).not.toHaveProperty('provider_id');
+  });
+
+  it('shows what is in the index, folder by folder, with problems first on request', async () => {
+    const folder = { name: '2205', path: '2205', files: 3, problems: 1, modified: '2026-12-20T10:00:00Z' };
+    const content = {
+      source: { id: 's1', name: 'NAS Projekte' }, path: '',
+      totals: { files: 4, indexed: 2, waiting: 0, names: 1, problems: 1, folders: 1, hidden: 7 },
+      types: [{ ext: 'pdf', files: 3 }], levels: [{ path: '', folders: [folder] }],
+      files: [{ id: 'd1', name: 'Liesmich.txt', ext: 'txt', size: 120, modified: '2026-12-01T10:00:00Z', state: 'indexed', label: 'Im Index', detail: '1 Seite · Text gelesen', folder: '' }],
+      in_folder: 1, deep: false, offset: 0, more: false,
+    };
+    mockServer({
+      'GET /api/admin/sources/s1': SOURCE_DETAIL,
+      'GET /api/admin/providers': [SMB],
+      'GET /api/admin/sources/s1/content': content,
+    });
+    const user = userEvent.setup();
+    show('/admin/quellen/s1');
+    expect(await screen.findByText('Liesmich.txt')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Inhalt' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('1 mit Fehlern')).toBeInTheDocument();
+    expect(screen.getByText(/7 Dateien liegen in Ordnern, die du auf dem NAS nicht siehst/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Liesmich\.txt/ })).toHaveAttribute('href', '/dateien/d1');
+    await user.click(screen.getByRole('button', { name: /Probleme/ }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes('zustand=probleme'))).toBe(true));
   });
 });
 

@@ -132,6 +132,32 @@ export const getSource = (id: string) => get<SourceDetail>(`/api/admin/sources/$
 /** A copy with other settings (e.g. another share). Password, groups, OCR and exclusions come along. */
 export const duplicateSource = (id: string, body: { name: string; settings: Record<string, unknown>; copy_rules: boolean; sync?: boolean }) =>
   post<Source & { queued: boolean }>(`/api/admin/sources/${id}/duplicate`, body);
+export interface ContentFolder { name: string; path: string; files: number; problems: number; modified: string | null }
+export interface ContentFile {
+  id: string; name: string; ext: string; size: number; modified: string;
+  /** Subfolder below the open folder (only with a filter set), '' when directly in it. */
+  folder: string;
+  /** indexed: text in the index; names: only name and data; waiting; problem. */
+  state: 'indexed' | 'names' | 'waiting' | 'problem';
+  label: string;
+  detail: string;
+}
+export interface SourceContent {
+  source: { id: string; name: string };
+  path: string;
+  totals: { files: number; indexed: number; waiting: number; names: number; problems: number; folders: number; hidden: number };
+  types: { ext: string; files: number }[];
+  levels: { path: string; folders: ContentFolder[] }[];
+  files: ContentFile[];
+  in_folder: number;
+  /** True when a filter is set: files come from the subfolders too. */
+  deep: boolean;
+  offset: number;
+  more: boolean;
+}
+/** What Dossra holds of a source, folder by folder (board "Idee 5"). */
+export const sourceContent = (id: string, params: { pfad?: string; zustand?: string; typ?: string; geaendert?: string; name?: string; offset?: number }) =>
+  get<SourceContent>(`/api/admin/sources/${id}/content`, params);
 export const createSource = (s: SourceInput) => post<Source>('/api/admin/sources', s);
 export const updateSource = (id: string, s: Partial<SourceInput>) => patch<Source>(`/api/admin/sources/${id}`, s);
 export const deleteSource = (id: string) => del<void>(`/api/admin/sources/${id}`);
