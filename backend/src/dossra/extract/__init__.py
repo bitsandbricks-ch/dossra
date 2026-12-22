@@ -15,11 +15,13 @@ from __future__ import annotations
 
 import logging
 
+from .archive import extract_zip
 from .audio import AUDIO_EXT, extract_audio
 from .base import Extracted, ExtractError, Page, clean, limit
 from .dxf import extract_dxf
 from .ifc import extract_ifc
 from .image import extract_image, gps_position
+from .mail import extract_eml
 from .ocr import ocr_available
 from .office import extract_docx, extract_pptx, extract_xlsx
 from .pdf import MIN_CHARS_PER_PAGE, extract_pdf
@@ -38,8 +40,8 @@ IMAGE_EXT = {"jpg", "jpeg", "png", "tif", "tiff"}
 VIDEO_EXT = {"mp4", "m4v", "mov", "mkv", "avi"}
 # Read at both ends only (metadata), see FileSource.read_ends.
 READ_ENDS = VIDEO_EXT | AUDIO_EXT
-SUPPORTED = {"pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "ifc", "dxf"} | TEXT_EXT | IMAGE_EXT | READ_ENDS
-NAME_ONLY = {"pln", "pla", "dwg", "doc", "xls", "ppt", "skp", "3dm", "rvt", "msg", "eml", "zip", "heic", "ifczip"}
+SUPPORTED = {"pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "ifc", "dxf", "eml", "zip"} | TEXT_EXT | IMAGE_EXT | READ_ENDS
+NAME_ONLY = {"pln", "pla", "dwg", "doc", "xls", "ppt", "skp", "3dm", "rvt", "msg", "heic", "ifczip"}
 
 # macOS writes "._name" files (AppleDouble) next to every file it copies to a NAS. They hold Finder data, no text.
 _APPLEDOUBLE = b"\x00\x05\x16\x07"
@@ -95,6 +97,10 @@ def _dispatch(data: bytes, ext: str, *, ocr: bool, languages: str, max_chars: in
         return extract_ifc(data, max_chars)
     if ext == "dxf":
         return extract_dxf(data)
+    if ext == "eml":
+        return extract_eml(data)
+    if ext == "zip":
+        return extract_zip(data)
     if ext in TEXT_EXT:
         return extract_text(data[: max_chars * 4], ext)
     if ext in IMAGE_EXT:

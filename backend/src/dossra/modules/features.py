@@ -34,7 +34,7 @@ AREAS = ("projects", "norms", "parcels", "questions", "duplicates", "notes", "fe
 # File endings per content switch. OCR has none of its own: it decides whether scans (PDF pages without text, images)
 # are run through Tesseract.
 CONTENT_EXT: dict[str, frozenset[str]] = {
-    "text": frozenset({"pdf", "docx", "docm", "xlsx", "xlsm", "pptx"} | TEXT_EXT),
+    "text": frozenset({"pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "eml", "zip"} | TEXT_EXT),
     "photos": frozenset(IMAGE_EXT),
     "videos": frozenset(VIDEO_EXT),
     "plans": frozenset({"ifc", "dxf"}),

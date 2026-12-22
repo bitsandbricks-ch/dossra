@@ -1,11 +1,12 @@
 """Facts for the details panel (extract/meta.py): author, program, page format, plan title block, Office counts,
-photo facts, word count and language."""
+photo facts, word count and language; scans, IFC, DXF, videos, e-mail, ZIP and CSV."""
 
 import io
 
+import pytest
 from test_extract import make_docx, make_pdf, make_pptx, make_xlsx
 
-from dossra.extract import extract
+from dossra.extract import ExtractError, extract
 from dossra.extract.base import Page
 from dossra.extract.meta import iso_date, language, page_format, pdf_date, plan_info, text_facts
 
@@ -163,3 +164,73 @@ def test_video_facts_from_the_videoinfo_lines():
     assert video_facts(lines, {"format": {"duration": "62.4"}}) == {
         "duration": 62, "pixels": "1920 × 1080", "taken": "2025-09-20", "camera": "Apple iPhone 15 Pro",
         "gps": "46.993000, 8.605000"}
+
+
+# --- e-mail, ZIP, CSV -----------------------------------------------------------------------------------------------
+
+EML = """From: Anna Muster <anna@example.ch>
+To: Bauleitung <bauleitung@example.ch>, beat@example.ch
+Cc: Anna Muster <anna@example.ch>
+Subject: =?utf-8?q?Fenster_Lieferung_Gr=C3=BCnhof?=
+Date: Tue, 14 May 2024 10:15:00 +0200
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Die Fenster kommen am Freitag. Bitte Kran reservieren.
+--b1
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="Lieferschein 2417.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--b1--
+"""
+
+
+def test_eml_gives_sender_recipients_subject_date_attachments_and_text():
+    ex = extract(EML.encode(), "eml")
+    assert ex.meta == {"sender": "Anna Muster", "recipients": ["Bauleitung", "beat@example.ch", "Anna Muster"],
+                       "subject": "Fenster Lieferung Grünhof", "sent": "2024-05-14",
+                       "attachments": ["Lieferschein 2417.pdf"]}
+    text = ex.pages[0].text
+    assert "Betreff: Fenster Lieferung Grünhof" in text and "Kran reservieren" in text
+    assert "Anhänge: Lieferschein 2417.pdf" in text
+    assert ex.title == "Fenster Lieferung Grünhof"
+
+
+def test_html_only_eml_and_a_file_that_is_no_mail():
+    html = ("From: a@example.ch\nSubject: Termin\nContent-Type: text/html; charset=utf-8\n\n"
+            "<p>Sitzung <b>Mittwoch</b></p>")
+    assert "Sitzung Mittwoch" in extract(html.encode(), "eml").pages[0].text
+    with pytest.raises(ExtractError):
+        extract(b"just some words, not an e-mail at all", "eml")
+
+
+def test_zip_lists_names_and_counts_without_unpacking():
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("Plaene/Grundriss EG.pdf", b"x" * 1000)
+        z.writestr("Plaene/Schnitt A-A.pdf", b"y" * 500)
+        z.writestr("Fotos/2024/IMG_0001.jpg", b"z" * 200)
+        z.writestr("Liesmich.txt", b"hallo")
+        z.writestr("__MACOSX/Plaene/._Grundriss EG.pdf", b"junk")
+    ex = extract(buf.getvalue(), "zip")
+    assert ex.meta == {"files": 4, "folders": 3, "unpacked_bytes": 1705, "contents": ["Plaene (2)", "Fotos (1)"]}
+    assert "Plaene/Grundriss EG.pdf" in ex.pages[0].text and "__MACOSX" not in ex.pages[0].text
+    with pytest.raises(ExtractError):
+        extract(b"PK\x03\x04 broken", "zip")
+
+
+def test_csv_facts_delimiter_encoding_rows_and_columns():
+    data = "Raum;Fläche m²;Geschoss\nGruppenraum;64;EG\nBüro;18;OG\n".encode("cp1252")
+    m = extract(data, "csv").meta
+    assert m == {"rows": 2, "columns": 3, "delimiter": "Semikolon", "encoding": "Windows-1252",
+                 "column_names": ["Raum", "Fläche m²", "Geschoss"]}
+    assert extract(b"a,b\n1,2\n", "csv").meta["delimiter"] == "Komma"
+    assert extract(b"nur eine Spalte\nzwei\n", "csv").meta == {"rows": 2, "encoding": "UTF-8"}

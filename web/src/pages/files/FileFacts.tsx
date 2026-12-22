@@ -51,6 +51,16 @@ export function keyFigures(f: FileDetails, hits?: number): [string, string][] {
     return [m.layers ? [n(m.layers)!, 'Layer'] : null, m.units ? [m.units, 'Einheit'] : null, m.version ? [m.version, 'Version'] : size]
       .filter(Boolean) as [string, string][];
   }
+  if (m.sender || m.subject) {
+    return [m.attachments ? [n(m.attachments.length)!, m.attachments.length === 1 ? 'Anhang' : 'Anhänge'] : null,
+      m.recipients ? [n(m.recipients.length)!, 'Empfänger'] : null, m.sent ? [formatDate(m.sent), 'gesendet'] : size]
+      .filter(Boolean) as [string, string][];
+  }
+  if (m.files !== undefined) {
+    return [[n(m.files)!, m.files === 1 ? 'Datei' : 'Dateien'], m.folders ? [n(m.folders)!, 'Ordner'] : null,
+      m.unpacked_bytes !== undefined ? [formatBytes(m.unpacked_bytes), 'entpackt'] : size].filter(Boolean) as [string, string][];
+  }
+  if (m.columns) return [[n(m.rows ?? 0)!, 'Zeilen'], [n(m.columns)!, 'Spalten'], size];
   if (m.page_format && m.scale) return [[m.page_format.split(' ')[0], m.page_format.split(' ')[1] ?? ''], [m.scale, 'Massstab'], m.plan_index ? [m.plan_index, 'Index'] : size];
   if (m.sheets) return [[n(m.sheets.length)!, m.sheets.length === 1 ? 'Blatt' : 'Blätter'], m.rows ? [n(m.rows)!, 'Zeilen'] : size, third ?? size].filter(Boolean) as [string, string][];
   return [pages, size, third].filter(Boolean) as [string, string][];
