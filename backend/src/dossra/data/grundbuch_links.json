@@ -14,5 +14,10 @@
     "label": "Grundbuchauszug Kanton UR bestellen",
     "url": "https://www.ur.ch/online-schalter/5671/detail",
     "note": "CHF 20.00, per Post. Für Eigentümer, Banken, Anwälte und Personen mit nachgewiesenem Interesse. Amt für das Grundbuch, Altdorf."
+  },
+  "LU": {
+    "label": "Eigentümerabfrage Kanton LU öffnen",
+    "url": "https://grundbuch.lu.ch/onlinedienste/eigentuemerabfrage",
+    "note": "Online-Abfrage des Kantons Luzern. Verbindliche Auszüge beim zuständigen Grundbuchamt."
   }
 }
