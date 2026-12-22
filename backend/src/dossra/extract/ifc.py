@@ -6,6 +6,7 @@ Geometry is ignored. IFC-ZIP (.ifczip) and binary formats are not read.
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from .base import Extracted, ExtractError, Page, clean
 
@@ -21,6 +22,19 @@ ENTITIES = {
 _RECORD = re.compile(r"#\d+\s*=\s*([A-Z0-9_]+)\s*\((.*?)\)\s*;\s*$", re.DOTALL | re.MULTILINE)
 _STRING = re.compile(r"'((?:[^']|'')*)'")
 _GUID = re.compile(r"[0-9A-Za-z_$]{22}")
+_ENTITY = re.compile(r"^#\d+\s*=\s*([A-Z0-9_]+)\s*\(", re.MULTILINE)
+_SCHEMA = re.compile(r"FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'", re.IGNORECASE)
+_FILE_NAME = re.compile(r"FILE_NAME\s*\((.*?)\)\s*;", re.DOTALL | re.IGNORECASE)
+
+# Building elements counted for the details panel, with the German name shown there ("Wände 214").
+ELEMENTS = {
+    "IFCWALL": "Wände", "IFCWALLSTANDARDCASE": "Wände", "IFCSLAB": "Decken", "IFCROOF": "Dächer",
+    "IFCCOLUMN": "Stützen", "IFCBEAM": "Träger", "IFCDOOR": "Türen", "IFCWINDOW": "Fenster",
+    "IFCSTAIR": "Treppen", "IFCSTAIRFLIGHT": "Treppen", "IFCRAMP": "Rampen", "IFCRAILING": "Geländer",
+    "IFCCURTAINWALL": "Vorhangfassaden", "IFCCOVERING": "Beläge", "IFCPLATE": "Platten", "IFCMEMBER": "Profile",
+    "IFCFOOTING": "Fundamente", "IFCPILE": "Pfähle", "IFCBUILDINGELEMENTPROXY": "Sonstige Bauteile",
+    "IFCFURNISHINGELEMENT": "Möblierung", "IFCFURNITURE": "Möblierung",
+}
 
 
 def decode_ifc_string(s: str) -> str:
@@ -71,4 +85,39 @@ def extract_ifc(data: bytes, max_chars: int) -> Extracted:
         total += len(line)
         if total > max_chars:
             break
-    return Extracted(pages=[Page("Modell", "\n".join(lines))], title=project)
+    return Extracted(pages=[Page("Modell", "\n".join(lines))], title=project, meta=ifc_facts(text, lines))
+
+
+def ifc_facts(text: str, lines: list[str]) -> dict:
+    """Schema, program, project, building and counts of storeys, spaces and building elements."""
+    out: dict = {}
+    m = _SCHEMA.search(text[:20_000])
+    if m:
+        out["schema"] = m.group(1).upper()
+    m = _FILE_NAME.search(text[:20_000])
+    if m:
+        # FILE_NAME(name, time, (author), (organisation), preprocessor, originating system, authorisation)
+        values = [clean(decode_ifc_string(v)) for v in _STRING.findall(m.group(1))]
+        system = next((v for v in values[4:6][::-1] if v), "") if len(values) >= 5 else ""
+        if system:
+            out["program"] = system
+    first = {}
+    for line in lines:
+        label, _, rest = line.partition(": ")
+        first.setdefault(label, rest.split(" · ")[0])
+    for label, key in (("IfcProject", "project"), ("IfcBuilding", "building")):
+        if first.get(label):
+            out[key] = first[label]
+    counts = Counter(_ENTITY.findall(text))
+    if counts["IFCBUILDINGSTOREY"]:
+        out["storeys"] = counts["IFCBUILDINGSTOREY"]
+    if counts["IFCSPACE"]:
+        out["spaces"] = counts["IFCSPACE"]
+    by_name: Counter[str] = Counter()
+    for entity, name in ELEMENTS.items():
+        by_name[name] += counts[entity]
+    total = sum(by_name.values())
+    if total:
+        out["elements"] = total
+        out["element_types"] = [f"{name} {n}" for name, n in by_name.most_common() if n]
+    return out

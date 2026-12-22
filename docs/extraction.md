@@ -86,10 +86,15 @@ show. `extract/meta.py` lists every key; the main ones:
 | Excel | sheets, rows, formulas, external links |
 | PowerPoint | slides, slides with notes, slide titles |
 | Photos | camera, lens, exposure, taken, GPS, pixels (dropped when photo metadata is switched off) |
+| Scans | pages read with OCR, and "unsichere Seiten": OCR pages where less than half the text looks like words |
+| IFC | schema, program (from the file header), project, building, storeys, spaces, building elements by kind ("Wände 214") |
+| DXF | version, units, layers, named blocks, plan number, scale and index from the title block |
+| Videos | duration, pixels, taken, camera, GPS |
 | Everything with text | language (de, fr, it, en, by common words), word count |
 
 Facts are short and never replace the text. Raise `FACTS_VERSION` in `meta.py` when an extractor learns new ones,
-so the job `index.read_facts` reads older files again (see docs/files.md).
+so the job `index.read_facts` reads older files again (see docs/files.md). That job reads without OCR, so it
+keeps the OCR facts an earlier full read found.
 
 ## Errors and notes the office sees
 

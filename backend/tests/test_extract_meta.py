@@ -117,3 +117,49 @@ def test_camera_name_does_not_repeat_the_maker_and_placeholder_programs_are_drop
     w.add_metadata({"/Producer": "(unspecified)"})
     w.write(buf)
     assert "program" not in extract(buf.getvalue(), "pdf", ocr=False).meta
+
+
+# --- scans, IFC, DXF, videos ---------------------------------------------------------------------------------------
+
+def test_ocr_facts_name_the_ocr_pages_and_the_garbled_ones():
+    from dossra.extract.meta import looks_garbled, ocr_facts
+
+    good = "Protokoll der Bausitzung vom 12. März 2025, anwesend Bauherr, Architektin und Bauleitung."
+    bad = "~# ]|| ;; 4_ ^^ |' ., ~~ %% \\\\ }{ ¦¦ =/ <> ** ++"
+    assert not looks_garbled(good) and looks_garbled(bad)
+    pages = [Page("S. 1", good), Page("S. 2", bad), Page("S. 3", good)]
+    assert ocr_facts(pages, [2, 3]) == {"ocr_pages": ["S. 2", "S. 3"], "uncertain_pages": ["S. 2"]}
+    assert ocr_facts(pages, []) == {}
+
+
+def test_ifc_facts_schema_program_project_and_counts():
+    from test_extract import IFC
+
+    data = IFC.replace("FILE_NAME('test.ifc','2026-12-21T10:00:00',(''),(''),'','','');",
+                       "FILE_NAME('test.ifc','2026-12-21T10:00:00',(''),(''),'IFC export','Archicad 27','');")
+    data = data.replace("#7=", "#8=IFCBUILDING('5YvctVUKr0kugbFTf53O9L',$,'Kindergarten',$,$,$,$,$,.ELEMENT.,$,$,$);\n"
+                               "#9=IFCWALL('6YvctVUKr0kugbFTf53O9L',$,'Wand-002',$,$,$,$,$,$);\n"
+                               "#10=IFCDOOR('7YvctVUKr0kugbFTf53O9L',$,'T-01',$,$,$,$,$,$);\n#7=")
+    m = extract(data.encode(), "ifc").meta
+    assert m == {"schema": "IFC4", "program": "Archicad 27", "project": "2402 Doppelkindergarten Brunnen",
+                 "building": "Kindergarten", "storeys": 1, "spaces": 1, "elements": 3,
+                 "element_types": ["Wände 2", "Türen 1"]}
+
+
+def test_dxf_facts_version_units_layers_blocks_and_title_block():
+    from test_extract_dxf import _dxf
+
+    m = extract(_dxf(), "dxf").meta
+    assert m["version"] == "R2010" and m["layers"] == 1 and m["layer_names"] == ["A-RAUM-NAME"]
+    assert m["blocks"] == ["PLANKOPF"]
+    assert m["scale"] == "1:100"  # from the paper space layout
+
+
+def test_video_facts_from_the_videoinfo_lines():
+    from dossra.extract.video import video_facts
+
+    lines = ["Dauer: 1:02", "Auflösung: 1920 x 1080 (Full HD)", "Aufgenommen: 20.09.2025 10:15",
+             "Kamera: Apple iPhone 15 Pro", "GPS: 46.993000, 8.605000"]
+    assert video_facts(lines, {"format": {"duration": "62.4"}}) == {
+        "duration": 62, "pixels": "1920 × 1080", "taken": "2025-09-20", "camera": "Apple iPhone 15 Pro",
+        "gps": "46.993000, 8.605000"}

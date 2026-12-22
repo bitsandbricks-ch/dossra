@@ -72,6 +72,7 @@ def test_mixed_pdf_ocrs_only_the_scanned_page():
     assert ex.pages[0].text.startswith("Erste Seite mit echtem Text")
     assert "Baubewilligung" in ex.pages[1].text
     assert ex.pages[2].text.startswith("Dritte Seite")
+    assert ex.meta["ocr_pages"] == ["S. 2"]  # shown as "Texterkennung" on the file page
 
 
 def test_rotated_scan():

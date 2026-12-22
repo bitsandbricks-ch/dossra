@@ -583,7 +583,9 @@ def read_facts(ctx: JobContext) -> dict:
                 continue
             pages = [Page(p.label or "", p.text) for p in s.scalars(select(DocumentPage).where(
                 DocumentPage.document_id == r.id, DocumentPage.label != "Bildinfo"))]
-            d.meta = {**text_facts(pages), **facts, "v": FACTS_VERSION}
+            # OCR facts can only come from a full read: keep the ones an earlier read found.
+            kept = {k: v for k, v in (d.meta or {}).items() if k in ("ocr_pages", "uncertain_pages")}
+            d.meta = {**text_facts(pages), **kept, **facts, "v": FACTS_VERSION}
             done += 1
     more = len(rows) == FACTS_BATCH
     if more:
