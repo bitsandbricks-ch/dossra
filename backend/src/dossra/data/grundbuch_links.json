@@ -19,5 +19,10 @@
     "label": "Eigentümerabfrage Kanton LU öffnen",
     "url": "https://grundbuch.lu.ch/onlinedienste/eigentuemerabfrage",
     "note": "Online-Abfrage des Kantons Luzern. Verbindliche Auszüge beim zuständigen Grundbuchamt."
+  },
+  "OW": {
+    "label": "Grundbuchamt Kanton OW öffnen",
+    "url": "https://www.ow.ch/fachbereiche/1834",
+    "note": "Auszüge und Auskünfte am Schalter, per Telefon oder E-Mail. Engelberg hat eine eigene Aussenstelle."
   }
 }

@@ -88,7 +88,7 @@ SCHWEIZ = Module(
     subtitle="Grundpaket für alle Kantone",
     parts=(
         Part("ch.baugesuche", "Baugesuche und Bewilligungen",
-             "Baugesuche aus den Amtsblättern der gewählten Kantone, täglich (jetzt: Schwyz)",
+             "Baugesuche aus den Amtsblättern der gewählten Kantone, täglich (jetzt: Schwyz, Obwalden)",
              "Amtsblattportal (SECO)", FAIR_USE,
              "Das Amtsblattportal bietet eine Schnittstelle; Nutzung auch gewerblich erlaubt (AGB 07.06.2024, Ziff. 3). "
              "Quelle nennen und darauf hinweisen, dass es keine amtliche Veröffentlichung ist. Dossra speichert nur "
@@ -249,7 +249,14 @@ LUZERN = _canton(
     ),
 )
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN)
+GIS_DATEN_TERMS = ("https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/"
+                   "Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf")
+GIS_DATEN_FREE = ("Geodaten der GIS Daten AG: Quelle angeben. Die Bestimmungen verlangen für gewerbliche Nutzung eine "
+                  "Bewilligung der GIS Daten AG.")
+OBWALDEN = _canton("OW", "Obwalden", free=GIS_DATEN_FREE, terms_url=GIS_DATEN_TERMS,
+                   umwelt="Gewässerschutz, Gewässerraum, Waldabstand und Planungszonen")
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (
