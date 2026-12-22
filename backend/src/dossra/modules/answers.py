@@ -3,24 +3,30 @@ project page, and used as hints for new questions.
 
 Who sees one: the person who asked, and everyone else if its chat is `shared`. Either way only while they may see the
 chat's project and open all sources of the answer (``chats.opened``). Nobody is told who asked.
+
+Whoever sees an answer may correct it. The correction needs a place in a file or Grundlage like any other answer and
+counts at once, for everybody. The version before stays in the history and can be put back. Who did it is in the audit
+log, for admins.
 """
 
 from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from ..core import audit
 from ..core.auth import Principal
-from ..core.models import Chat, ChatAnswer, Project
+from ..core.models import AnswerVersion, Chat, ChatAnswer, Document, Project
 from ..search.index import SearchIndex
 from ..search.query import Term
-from ..search.question import search_words
-from ..search.service import _plain, word_keys
-from . import chats, projects
+from ..search.question import CODE, search_words
+from ..search.service import Searcher, _plain, word_keys
+from . import ai_answers, ai_settings, chats, projects
 from .ai_answers import Hint
 
 MAX_READ = 60  # newest matches whose sources are checked per request
@@ -32,6 +38,15 @@ class Saved:
     row: ChatAnswer
     chat: Chat
     answer: dict[str, Any]  # with its sources read again
+
+    @property
+    def trusted(self) -> bool:
+        """Not reported as doubtful, and its sources still say what was quoted."""
+        return self.row.doubted_at is None and not any(x["changed"] for x in self.answer["sources"])
+
+
+class CorrectionError(ValueError):
+    """What is wrong with a correction, in German."""
 
 
 def _same(question: str) -> str:
@@ -56,7 +71,8 @@ def _open(s: Session, p: Principal, index: SearchIndex, query) -> list[Saved]:
 def find(s: Session, p: Principal, index: SearchIndex, text: str = "", project_ids: list[uuid.UUID] | None = None,
          without: uuid.UUID | None = None) -> list[Saved]:
     """Saved answers with all the words of `text` (a question or words), those with the most words in their question
-    first, then the newest. Without `text` all of `project_ids`. The same question counts once, with its newest answer."""
+    first, then the newest. Without `text` all of `project_ids`. The same question counts once: with a correction, else
+    with its newest answer."""
     keys = word_keys([Term(w, phrase=" " in w) for w in search_words(text)])
     if not keys and (text.strip() or not project_ids):
         return []
@@ -66,9 +82,12 @@ def find(s: Session, p: Principal, index: SearchIndex, text: str = "", project_i
     if without:
         q = q.where(Chat.id != without)
     once: dict[tuple[str, uuid.UUID | None], Saved] = {}
-    for x in _open(s, p, index, q):
+    # Stable sort: within each group the newest stays first.
+    by_worth = sorted(_open(s, p, index, q), key=lambda x: (not (x.trusted and x.answer["corrected"]), not x.trusted))
+    for x in by_worth:
         once.setdefault((_same(x.row.question), x.chat.project_id), x)
-    return sorted(once.values(), key=lambda x: -sum(k in _plain(x.row.question) for k in keys))
+    newest = sorted(once.values(), key=lambda x: x.row.created_at, reverse=True)
+    return sorted(newest, key=lambda x: -sum(k in _plain(x.row.question) for k in keys))
 
 
 def get(s: Session, p: Principal, index: SearchIndex, answer_id: uuid.UUID) -> Saved | None:
@@ -76,9 +95,10 @@ def get(s: Session, p: Principal, index: SearchIndex, answer_id: uuid.UUID) -> S
 
 
 def hints(s: Session, p: Principal, index: SearchIndex, question: str, without: uuid.UUID | None = None) -> list[Hint]:
-    """Pages that answered the same thing before, for the AI to read first. A page that has changed is no hint."""
+    """Pages that answered the same thing before, for the AI to read first. A page that has changed is no hint,
+    nor is an answer somebody has reported as doubtful."""
     return [Hint(x.row.created_at.isoformat(), frozenset((y["id"], y["ref"]) for y in x.answer["sources"] if not y["changed"]))
-            for x in find(s, p, index, question, without=without)[:MAX_HINTS]]
+            for x in [y for y in find(s, p, index, question, without=without) if y.row.doubted_at is None][:MAX_HINTS]]
 
 
 def go_on(s: Session, p: Principal, saved: Saved) -> Chat:
@@ -92,3 +112,83 @@ def go_on(s: Session, p: Principal, saved: Saved) -> Chat:
                      created_at=saved.row.created_at, origin_id=saved.row.id))
     s.flush()
     return chat
+
+
+# --- correcting -----------------------------------------------------------------------------------------------------
+
+def to_correct(s: Session, p: Principal, index: SearchIndex, answer_id: uuid.UUID) -> Saved | None:
+    """The answer a correction goes to: for a copy in the person's own chat the original, as long as they may see it."""
+    own = chats.own_answer(s, p, answer_id)
+    if own is None or own.origin_id is None:
+        return get(s, p, index, answer_id)
+    if (original := get(s, p, index, own.origin_id)) is not None:
+        return original
+    opened, = chats.opened(s, p, index, [own])
+    return Saved(own, s.get_one(Chat, own.chat_id), opened) if opened else None
+
+
+def pages(s: Session, p: Principal, searcher: Searcher, text: str) -> list[dict[str, Any]]:
+    """Pages to choose from as the source of a correction, by the same rules as those the AI gets."""
+    words = search_words(text)
+    found, _ = ai_answers.find_passages(s, p, searcher, words, ai_settings.get(s)["reads"]) if words else ([], 0)
+    return [ai_answers.source(x, i, []) for i, x in enumerate(found, start=1)]
+
+
+def _put(s: Session, row: ChatAnswer, answer: dict[str, Any], created: datetime, labels: list[str]) -> None:
+    """Make this the answer that counts, also in the chats that started with a copy of it."""
+    chats.keep_version(s, row)
+    for x in [row, *s.scalars(select(ChatAnswer).where(ChatAnswer.origin_id == row.id))]:
+        x.answer, x.created_at, x.doubted_at = answer, created, None
+    if row.origin_id is None:
+        row.search_text = chats.searchable(row.question, answer, labels)
+
+
+def correct(s: Session, p: Principal, index: SearchIndex, saved: Saved, text: str, kind: str, source_id: str, ref: int,
+            quote: str) -> None:
+    """Replace the answer by `text`, proven by `quote` on that page. Raises CorrectionError."""
+    place = {"n": 1, "kind": kind, "id": source_id, "ref": ref, "sha256": None, "quotes": [quote]}
+    sources, = ai_answers.reopen(s, p, index, [(saved.answer["words"], [place])])
+    if sources is None:
+        raise CorrectionError("Diese Quelle kann nicht verwendet werden.")
+    source = sources[0]
+    if source["changed"]:
+        raise CorrectionError("Diese Stelle steht nicht wörtlich auf der Seite.")
+    # The same rule as for the AI (ai_answers._Checker.proven): every number needs a proof.
+    proof = [source["text"][a:b] for a, b in source["marks"]]
+    facts = [str(source[k]) for k in ("title", "subject", "edition", "date", "project", "page") if source[k]]
+    allowed = set().union(*(ai_answers.numbers(x) for x in [*proof, *facts, *CODE.findall(source["text"])]))
+    if missing := ai_answers.numbers(text) - allowed:
+        raise CorrectionError(f"Nicht in der Stelle: {', '.join(sorted(missing))}. Nimm die Stelle dazu, an der das steht.")
+    sha256 = s.scalar(select(Document.sha256).where(Document.id == uuid.UUID(source["id"]))) if kind == "file" else None
+    answer = {**saved.row.answer, "corrected": True, "found": True, "summary": [{"text": text, "cells": [], "sources": [1]}],
+              "sections": [], "not_found": [], "dropped": 0, "unread": [], "earlier": [], "more": False,
+              "sources": [ai_answers.stored_source(source, sha256)]}
+    _put(s, saved.row, answer, datetime.now(UTC), [source["label"]])
+    audit.record(s, p.id, "answer.correct", target=str(saved.row.id))
+    s.flush()
+
+
+def doubt(s: Session, p: Principal, saved: Saved, on: bool) -> None:
+    saved.row.doubted_at = datetime.now(UTC) if on else None
+    audit.record(s, p.id, "answer.doubt" if on else "answer.trust", target=str(saved.row.id))
+    s.flush()
+
+
+def history(s: Session, p: Principal, index: SearchIndex, saved: Saved) -> list[tuple[AnswerVersion, dict[str, Any]]]:
+    """The earlier versions whose sources this person may open, the newest first."""
+    rows = list(s.scalars(select(AnswerVersion).where(AnswerVersion.answer_id == saved.row.id)
+                          .order_by(AnswerVersion.created_at.desc())))
+    opened = chats.opened(s, p, index, [ChatAnswer(question=saved.row.question, answer=x.answer) for x in rows])
+    return [(x, a) for x, a in zip(rows, opened, strict=True) if a is not None]
+
+
+def restore(s: Session, p: Principal, index: SearchIndex, saved: Saved, version_id: uuid.UUID) -> bool:
+    """Put an earlier version back; the one that counted goes into the history. False when there is no such version."""
+    for version, answer in history(s, p, index, saved):
+        if version.id == version_id:
+            _put(s, saved.row, version.answer, version.created_at, [x["label"] for x in answer["sources"]])
+            s.delete(version)
+            audit.record(s, p.id, "answer.restore", target=str(saved.row.id))
+            s.flush()
+            return True
+    return False

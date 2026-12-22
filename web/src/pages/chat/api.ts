@@ -1,7 +1,7 @@
 /** Saved chats with the AI (/api/chats, docs/ai-answers.md "Chats"). Asking is askAi in pages/search/ai.ts. */
 import { del, get, patch, post } from '../../api';
 import { formatDate } from '../../format';
-import type { Answer } from '../search/ai';
+import type { Answer, AnswerSource } from '../search/ai';
 
 export interface Chat {
   id: string;
@@ -34,12 +34,31 @@ export interface OfficeAnswer extends SavedAnswer {
   project: Chat['project'];
   /** Set on the person's own answers. */
   chat_id: string | null;
+  /** Reported as "fraglich". */
+  doubted: boolean;
+}
+
+/** One version of a saved answer; `id` is null for the one that counts. Nobody is told who corrected. */
+export interface AnswerVersion {
+  id: string | null;
+  created: string;
+  corrected: boolean;
+  text: string;
+  sources: string[];
 }
 
 /** Answers that fit the words, in these projects; without words all of the projects. */
 export const findAnswers = (q: string, projekt: string[], signal?: AbortSignal) => get<OfficeAnswer[]>('/api/answers', { q: q || undefined, projekt }, signal);
 /** The own chat with this answer, or a new one that starts with it. */
 export const goOn = (id: string) => post<{ chat_id: string }>(`/api/answers/${id}/chat`).then((r) => r.chat_id);
+
+/** Pages that can be the source of a correction. */
+export const findPages = (q: string, signal?: AbortSignal) => get<AnswerSource[]>('/api/answers/seiten', { q }, signal);
+export const correctAnswer = (id: string, body: { text: string; quote: string } & Pick<AnswerSource, 'kind' | 'id' | 'ref'>) =>
+  post<void>(`/api/answers/${id}/korrektur`, body);
+export const doubtAnswer = (id: string, doubted: boolean) => post<void>(`/api/answers/${id}/fraglich`, { doubted });
+export const answerHistory = (id: string) => get<AnswerVersion[]>(`/api/answers/${id}/verlauf`);
+export const restoreAnswer = (id: string, version: string) => post<void>(`/api/answers/${id}/verlauf/${version}`);
 
 export const listChats = (projekt?: string) => get<Chat[]>('/api/chats', { projekt });
 export const getChat = (id: string, signal?: AbortSignal) => get<ChatDetail>(`/api/chats/${id}`, undefined, signal);

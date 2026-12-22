@@ -86,6 +86,8 @@ export interface Answer {
   more: boolean;
   /** When the saved answers were given that led to its pages. */
   earlier?: string[];
+  /** Written by a person in the office, in place of the AI's answer. */
+  corrected?: boolean;
   /** The chat it was saved in (pages/chat); null when it was not saved. */
   chat_id?: string | null;
   answer_id?: string | null;

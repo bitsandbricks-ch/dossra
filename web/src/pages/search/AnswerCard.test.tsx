@@ -213,7 +213,7 @@ describe('KI-Antwort', () => {
 });
 
 describe('saved answers', () => {
-  const SAVED: OfficeAnswer = { id: 'a1', question: QUESTION, created: '2026-12-16T09:00:00Z', answer: ANSWER, chat_id: null,
+  const SAVED: OfficeAnswer = { id: 'a1', question: QUESTION, created: '2026-12-16T09:00:00Z', answer: ANSWER, chat_id: null, doubted: false,
     project: { id: 'p1', number: '2503', name: 'MFH Obstgarten' } };
 
   it('shows an answered question instead of asking the AI again', async () => {
@@ -230,6 +230,54 @@ describe('saved answers', () => {
     expect(screen.getAllByRole('region', { name: /^Schon beantwortet/ })).toHaveLength(2);
     expect(screen.getAllByRole('table')).toHaveLength(2);
     expect(asks(calls)).toHaveLength(0);
+  });
+
+  it('corrects an answer with a page that says so, and shows its history', async () => {
+    let item: OfficeAnswer = SAVED;
+    const page = { ...FILE, n: 1, label: 'Detailplan, 14.11.2026 · S. 1', text: 'Abbrand\nneu 0.8 mm', marks: [] };
+    const calls = mockFetch({
+      '/api/search': result(), '/api/answers': (() => [item]) as never, '/api/answers/seiten': [page],
+      '/api/answers/a1/korrektur': (() => {
+        item = { ...SAVED, created: '2026-12-22T09:00:00Z', answer: { ...ANSWER, corrected: true, sections: [], summary: [{ text: 'Es sind 0.8 mm.', cells: [], sources: [1] }], sources: [page] } };
+        return null;
+      }) as never,
+      '/api/answers/a1/verlauf': [{ id: null, created: '2026-12-22T09:00:00Z', corrected: true, text: 'Es sind 0.8 mm.', sources: [page.label] },
+        { id: 'v1', created: '2026-12-16T09:00:00Z', corrected: false, text: 'Es sind **0.7 mm**.', sources: [NORM.label] }],
+      '/api/answers/a1/verlauf/v1': null,
+    });
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Korrigieren' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Antwort korrigieren' }));
+    expect(dialog.getByText(/steht auf dieser Seite/)).toBeInTheDocument(); // the quote of the answer
+    await userEvent.click(dialog.getByRole('button', { name: 'Andere Seite wählen' }));
+    await userEvent.click(await dialog.findByRole('button', { name: /Detailplan/ }));
+    const right = dialog.getByRole('textbox', { name: 'Richtig ist' });
+    await userEvent.clear(right);
+    await userEvent.type(right, 'Es sind 0.8 mm.');
+    expect(dialog.getByRole('button', { name: 'Antwort ersetzen' })).toBeDisabled(); // no place yet
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Stelle, wörtlich' }), 'Abbrand neu 0.8 mm');
+    expect(dialog.getByText(/steht auf dieser Seite/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole('button', { name: 'Antwort ersetzen' }));
+    expect(await screen.findByText('Korrigiert am 22.12.2026')).toBeInTheDocument();
+    const sent = calls.find((c) => c.url.pathname.endsWith('/korrektur'))!;
+    expect(bodyOf(sent)).toEqual({ text: 'Es sind 0.8 mm.', quote: 'Abbrand neu 0.8 mm', kind: 'file', id: FILE.id, ref: FILE.ref });
+    await userEvent.click(screen.getByRole('button', { name: 'Verlauf' }));
+    const history = within(screen.getByRole('region', { name: 'Verlauf' }));
+    expect(await history.findByText('Gilt jetzt')).toBeInTheDocument();
+    expect(history.getByText(/KI-Antwort: Es sind 0.7 mm\./)).toBeInTheDocument();
+    await userEvent.click(history.getByRole('button', { name: 'Wiederherstellen' }));
+    await waitFor(() => expect(calls.some((c) => c.url.pathname.endsWith('/verlauf/v1') && c.init?.method === 'POST')).toBe(true));
+  });
+
+  it('reports an answer as doubtful, which the AI then answers again', async () => {
+    const calls = mockFetch({ '/api/search': result(), '/api/ai/answer': ANSWER, '/api/answers': [{ ...SAVED, doubted: true }], '/api/answers/a1/fraglich': null });
+    show();
+    await waitFor(() => expect(asks(calls)).toHaveLength(1));
+    await userEvent.click(await screen.findByRole('button', { name: /^Antworten/ }));
+    expect(await screen.findByText('Als fraglich gemeldet')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Korrigieren' }));
+    await userEvent.click(await screen.findByRole('button', { name: /zurücknehmen/ }));
+    await waitFor(() => expect(bodyOf(calls.find((c) => c.url.pathname.endsWith('/fraglich'))!)).toEqual({ doubted: false }));
   });
 
   it('asks again when a source has changed since', async () => {

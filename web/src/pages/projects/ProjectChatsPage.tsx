@@ -8,10 +8,12 @@ import { formatDate } from '../../format';
 import { NotFoundPage } from '../NotFoundPage';
 import { findAnswers, listChats, questions, when, type Chat, type OfficeAnswer } from '../chat/api';
 import { failed } from '../search/ai';
-import { isChanged } from '../search/SavedAnswers';
+import { stateOf } from '../search/SavedAnswers';
 import { getProject, type ProjectDetail } from './api';
 import { ProjectTabs } from './ProjectTabs';
 import './grundstueck.css';
+
+const stateNote = (x: OfficeAnswer) => stateOf(x).text.replace(/^Quellen? /, '').replace(/^./, (c) => c.toLowerCase());
 
 export function ProjectChatsPage() {
   const { id = '' } = useParams();
@@ -55,7 +57,7 @@ export function ProjectChatsPage() {
           <Link key={x.id} className="pj-chat" to={`/?${new URLSearchParams({ q: x.question, projekt: p.id, tab: 'antworten' })}`}>
             <span>
               <b>{x.question}</b>
-              <small>{x.answer.sources.length} {x.answer.sources.length === 1 ? 'Quelle' : 'Quellen'} · {isChanged(x) ? 'seither geändert' : 'unverändert'}</small>
+              <small>{x.answer.sources.length} {x.answer.sources.length === 1 ? 'Quelle' : 'Quellen'} · {stateNote(x)}</small>
             </span>
             <time>{formatDate(x.created)}</time>
           </Link>
