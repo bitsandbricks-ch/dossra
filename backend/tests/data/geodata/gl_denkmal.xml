@@ -1,0 +1,44 @@
+<wfs:FeatureCollection xmlns:gml="http://www.opengis.net/gml" xmlns:qgs="http://www.qgis.org/gml" xmlns:wfs="http://www.opengis.net/wfs" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengis.net/wfs http://schemas.opengis.net/wfs/1.1.0/wfs.xsd http://www.qgis.org/gml https://wfs.geo.gl.ch/ows/mainmap?SERVICE=WFS&amp;VERSION=1.1.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=ch.gl.society.denkmalschutzobjekte_punkte,ch.gl.society.denkmalschutzobjekte_flaechen,ch.gl.society.archaeologischezonen&amp;OUTPUTFORMAT=text/xml; subtype%3Dgml/3.1.1">
+
+<gml:featureMember>
+ <qgs:ch.gl.society.denkmalschutzobjekte_flaechen gml:id="ch.gl.society.denkmalschutzobjekte_flaechen.896">
+  
+  
+  <qgs:t_basket>4</qgs:t_basket>
+  <qgs:t_ili_tid>f46303a7-2baf-4262-9ff9-01d7de035400</qgs:t_ili_tid>
+  <qgs:bezeichnung>Kath. Kirche St. Fridolin</qgs:bezeichnung>
+  <qgs:kategorie_denkmalschutz>Einzelobjekt</qgs:kategorie_denkmalschutz>
+  <qgs:grundstuecksnummer>1732</qgs:grundstuecksnummer>
+  <qgs:gebaeudenummer>1927</qgs:gebaeudenummer>
+  <qgs:egid>191951090</qgs:egid>
+  <qgs:strasse_hausnummer>Ägidius-Tschudi-Strasse 1</qgs:strasse_hausnummer>
+  <qgs:ort>Glarus</qgs:ort>
+  <qgs:schutz_bund>19.1.2018</qgs:schutz_bund>
+ </qgs:ch.gl.society.denkmalschutzobjekte_flaechen>
+</gml:featureMember>
+<gml:featureMember>
+ <qgs:ch.gl.society.denkmalschutzobjekte_flaechen gml:id="ch.gl.society.denkmalschutzobjekte_flaechen.410">
+  
+  
+  <qgs:t_basket>4</qgs:t_basket>
+  <qgs:t_ili_tid>69b402b6-0af7-4bd6-87da-573f0fa43de7</qgs:t_ili_tid>
+  <qgs:bezeichnung>Schützen- und Gesellschaftshaus</qgs:bezeichnung>
+  <qgs:kategorie_denkmalschutz>Einzelobjekt</qgs:kategorie_denkmalschutz>
+  <qgs:grundstuecksnummer>1256</qgs:grundstuecksnummer>
+  <qgs:gebaeudenummer>431</qgs:gebaeudenummer>
+  <qgs:egid>293068</qgs:egid>
+  <qgs:strasse_hausnummer>Schützenhausstrasse 55</qgs:strasse_hausnummer>
+  <qgs:ort>Glarus</qgs:ort>
+  <qgs:inventar>12.03.2019</qgs:inventar>
+ </qgs:ch.gl.society.denkmalschutzobjekte_flaechen>
+</gml:featureMember>
+<gml:featureMember>
+ <qgs:ch.gl.society.archaeologischezonen gml:id="ch.gl.society.archaeologischezonen.51">
+  
+  
+  <qgs:t_basket>3</qgs:t_basket>
+  <qgs:id>1632001</qgs:id>
+  <qgs:aname>(tbf)</qgs:aname>
+ </qgs:ch.gl.society.archaeologischezonen>
+</gml:featureMember>
+</wfs:FeatureCollection>

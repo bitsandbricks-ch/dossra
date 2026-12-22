@@ -285,7 +285,21 @@ AARGAU = _canton(
     ),
 )
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH, AARGAU)
+GL_TERMS = "https://geodienste.ch/pdfs/GL/planerischer_gewaesserschutz/portrayal/ktgl-ogd-geo-20260622.pdf"
+GL_FREE = "Offene Geodaten des Kantons Glarus: frei, auch gewerblich, Quellenangabe Pflicht."
+GLARUS = _canton(
+    "GL", "Glarus", free=GL_FREE, terms_url=GL_TERMS, umwelt="Gewässerschutz, Gewässerraum und Waldabstand",
+    umwelt_terms="Die Planungszonen sind in Glarus noch im Aufbau.",
+    extra=(
+        Part("gl.denkmal", "Denkmal und Archäologie",
+             "Denkmalschutzobjekte und archäologische Zonen an der Projektadresse", "Geoportal Kanton Glarus",
+             MAP_SERVICE, GL_FREE, GL_TERMS, mode="site", own_search=True),
+        _gazette("GL", "Das Amtsblatt Glarus ist nicht auf dem Amtsblattportal. Automatische Abfrage erst nach "
+                       "Rückfrage bei der Staatskanzlei Glarus.", "https://www.gl.ch/"),
+    ),
+)
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN, NIDWALDEN, ZUERICH, AARGAU, GLARUS)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (
