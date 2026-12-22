@@ -332,3 +332,32 @@ export interface Overview {
 }
 
 export const overview = () => get<Overview>('/api/overview');
+
+// ── Start page (/api/start, board "Start") ─────────────────────────────────
+
+export interface StartData {
+  /** First name of the signed-in person ("Lea"). */
+  name: string;
+  /** Files this person may search, and projects they may see. */
+  files: number;
+  projects_total: number;
+  opened: { id: string; name: string; title: string | null; ext: string; folder: string; project: { id: string; number: string } | null; opened: string }[];
+  saved: {
+    id: string; name: string; query: string; types: string[]; scope: 'privat' | 'gruppe' | 'projekt' | 'buero'; group_name: string | null;
+    project: { id: string; number: string; name: string } | null; mine: boolean;
+    /** Files new or changed since the person last opened the search; null before the first time. */
+    new: number | null;
+  }[];
+  news: {
+    alerts: { id: string; title: string; kind: string; created: string }[];
+    /** Files new or changed in the last 7 days, and how many of them in the person's own projects. */
+    new_files: number;
+    new_in_mine: number;
+    scans_without_text: number;
+    scan_folders: string[];
+    first_scan: string | null;
+  };
+  projects: { id: string; number: string; name: string; phase: string | null; new: number }[];
+}
+
+export const startPage = () => get<StartData>('/api/start');

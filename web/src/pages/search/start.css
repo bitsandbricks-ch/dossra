@@ -1,0 +1,34 @@
+/* Start page (board "Start", Idee 3). Cards and rows come from pages/home/home.css (soft-look-spec.md). */
+.start-page { display: flex; flex-direction: column; gap: 18px; }
+.start-hello { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.start-hello h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.start-hello span { font-size: 14px; color: var(--d-muted); }
+.start-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "searched opened side" "projects projects tips"; gap: 18px; align-items: start; }
+.start-searched { grid-area: searched; }
+.start-opened { grid-area: opened; }
+.start-side { grid-area: side; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.start-projects { grid-area: projects; }
+.start-tips { grid-area: tips; }
+@media (max-width: 1100px) {
+  .start-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "searched opened" "side side" "projects projects" "tips tips"; }
+}
+@media (max-width: 760px) {
+  .start-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "searched" "opened" "side" "projects" "tips"; }
+}
+.start-grid .home-row { padding: 12px 0; }
+.start-grid .home-row .op { color: var(--d-planblau); font-family: var(--bnb-font-mono); font-size: 13px; }
+.start-grid .home-link { color: var(--d-planblau); }
+.start-new { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--d-planblau); color: #fff; white-space: nowrap; }
+.start-count { font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #fdf6e7; color: #8a5700; display: inline-flex; align-items: center; justify-content: center; }
+.start-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 760px) { .start-tiles { grid-template-columns: minmax(0, 1fr); } }
+.start-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--d-card-line); border-radius: 10px; color: inherit; text-decoration: none; min-width: 0; }
+.start-tile:hover { border-color: var(--d-planblau); }
+.start-tile .pnr { font-family: var(--bnb-font-mono); font-size: 15px; color: var(--d-muted); }
+.start-tile b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.start-tile .phase { font-size: 12px; color: var(--d-faint); }
+.start-tile .new { font-size: 13px; color: var(--d-planblau); }
+.start-tile .none { font-size: 13px; color: var(--d-faint); }
+.start-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.start-chip { font-family: var(--bnb-font-mono); font-size: 12px; padding: 6px 10px; border-radius: 8px; border: 0; background: #f3f3f5; color: #3f3f46; cursor: pointer; }
+.start-chip:hover { background: #e9eef6; color: var(--d-planblau); }
