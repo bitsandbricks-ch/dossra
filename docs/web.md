@@ -71,6 +71,13 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 - **Recent searches** (spec board "Leer"). Clicking into the empty field on any page with the bar lists the last five searches;
   picking one runs it. A search is remembered on Enter, on a suggestion, or when typing pauses on the search page.
   Typing "hol" and then "holz" keeps one entry, not two. Kept in the browser's localStorage only (10 entries).
+- **Start page** (spec board "Start", Idee 3; `pages/search/StartView.tsx`, server `modules/start.py`, `GET /api/start`).
+  The search page with nothing typed greets the person and shows six cards: Zuletzt gesucht (from this browser, with
+  when and how many files), Zuletzt geöffnet (the server notes each open file page in `file_visit`), Gemerkte Suchen
+  with "N neu" (files new or changed since the person last opened that search; `saved_search_seen`, set by
+  `POST /api/saved-searches/<id>/seen`), Meldungen (open alerts, new files this week, scans without any text), Meine
+  Projekte (projects the person is a member of, else the newest active ones, with new files this week) and Suchtipps.
+  Every count uses the person's NAS groups and leaves out member-only projects they are not in.
 - **Load more, no page numbers.** Scrolling to the end, or "Weitere Treffer laden", appends the next 20 results. `anzahl=40` records how many
   are shown (replacing the history entry, so Back still leaves the search). Opening a file keeps it; a new search or
   filter drops it. On return the page asks `/api/search` for `limit=anzahl` at once (at most 1000).

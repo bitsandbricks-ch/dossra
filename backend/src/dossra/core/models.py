@@ -251,6 +251,28 @@ class ProjectMember(Base):
     __table_args__ = (CheckConstraint("role IN ('leitung', 'mitarbeit', 'lesen')", name="ck_member_role"),)
 
 
+class FileVisit(Base):
+    """When someone last opened a file's page: the Start page card "Zuletzt geöffnet". Only the person sees their own."""
+
+    __tablename__ = "file_visit"
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("document.id", ondelete="CASCADE"),
+                                                   primary_key=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SavedSearchSeen(Base):
+    """When someone last opened a saved search: files new or changed since then count as "neu" on the Start page."""
+
+    __tablename__ = "saved_search_seen"
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    saved_search_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True),
+                                                       ForeignKey("saved_search.id", ondelete="CASCADE"), primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 # --- norms ----------------------------------------------------------------------------------------------------------
 
 NORM_STATUSES = ("gültig", "wird ersetzt", "ersetzt", "zurückgezogen", "Entwurf")

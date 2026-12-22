@@ -49,3 +49,5 @@ export const createSaved = (body: SavedSearchInput) => post<SavedSearch>(BASE, b
 export const updateSaved = (id: string, body: Partial<SavedSearchInput>) =>
   patch<SavedSearch>(`${BASE}/${encodeURIComponent(id)}`, body);
 export const deleteSaved = (id: string) => del<void>(`${BASE}/${encodeURIComponent(id)}`);
+/** Opened: the Start page counts this search's new files from now on. */
+export const markSeen = (id: string) => post<void>(`${BASE}/${encodeURIComponent(id)}/seen`).catch(() => undefined);
