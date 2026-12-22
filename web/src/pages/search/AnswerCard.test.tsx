@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import type { SearchResult } from '../../api';
 import { mockFetch, renderAt } from '../../test/render';
-import { contextOf, forgetAnswers, markedParts, type Answer, type AnswerSource } from './ai';
+import { forgetAnswers, markedParts, type Answer, type AnswerSource } from './ai';
+import type { OfficeAnswer } from '../chat/api';
 import { SearchBar } from '../../shell/SearchBar';
 import { SearchPage } from './SearchPage';
 
@@ -22,7 +23,7 @@ const FILE: AnswerSource = {
   date: '15.03.2025', project: '2503 MFH Obstgarten', document_id: 'd1', page_no: 1, text: 'TEST 901 Kapitel 5', marks: [[0, 8]],
 };
 const ANSWER: Answer = {
-  question: QUESTION, words: ['Abbrand', 'TEST 901'], found: true, dropped: 0, more: false, provider: 'Infomaniak', place: 'Schweiz',
+  question: QUESTION, words: ['Abbrand', 'TEST 901'], found: true, dropped: 0, more: false, chat_id: 'c1', provider: 'Infomaniak', place: 'Schweiz',
   summary: [{ text: 'Es sind **0.7 mm** pro Minute.', cells: [], sources: [1] }],
   sections: [
     { title: 'Projekte', kind: 'list', columns: [], items: [{ text: '**MFH Obstgarten** stützt sich darauf.', cells: [], sources: [2] }] },
@@ -128,8 +129,7 @@ describe('KI-Antwort', () => {
     expect(field).toHaveValue('');
     const body = bodyOf(asks(calls)[1]);
     expect(body.q).toBe('Und Stützen?');
-    expect(body.verlauf).toEqual([{ frage: QUESTION, antwort: expect.stringContaining('Es sind 0.7 mm pro Minute.') }]);
-    expect(body.belege).toEqual([{ id: 'n1', ref: 5 }, { id: 'd1', ref: 1 }]);
+    expect(body.chat).toBe('c1');
     await userEvent.click(screen.getByRole('button', { name: `Quelle 1: ${FILE.label}` }));
     expect(screen.getByRole('region', { name: 'Quelle 1' })).toHaveTextContent('MFH Obstgarten');
 
@@ -212,14 +212,38 @@ describe('KI-Antwort', () => {
   });
 });
 
+describe('saved answers', () => {
+  const SAVED: OfficeAnswer = { id: 'a1', question: QUESTION, created: '2026-12-16T09:00:00Z', answer: ANSWER, chat_id: null,
+    project: { id: 'p1', number: '2503', name: 'MFH Obstgarten' } };
+
+  it('shows an answered question instead of asking the AI again', async () => {
+    const calls = mockFetch({ '/api/search': result(), '/api/ai/answer': ANSWER, '/api/answers': [SAVED, { ...SAVED, id: 'a2', question: 'Abbrand?' }] });
+    show();
+    const card = within(await screen.findByRole('region', { name: `Schon beantwortet: ${QUESTION}` }));
+    expect(card.getByText('Quellen unverändert')).toBeInTheDocument();
+    expect(card.getByText('16.12.2026 · 2503 MFH Obstgarten')).toBeInTheDocument();
+    expect(card.queryByRole('table')).toBeNull(); // the short answer only
+    expect(asks(calls)).toHaveLength(0);
+    await userEvent.click(card.getByRole('button', { name: /^Quelle 1/ }));
+    expect(screen.getByRole('region', { name: 'Quelle 1' })).toHaveTextContent('0.7 mm pro Minute');
+    await userEvent.click(card.getByRole('button', { name: '1 weitere Antwort' }));
+    expect(screen.getAllByRole('region', { name: /^Schon beantwortet/ })).toHaveLength(2);
+    expect(screen.getAllByRole('table')).toHaveLength(2);
+    expect(asks(calls)).toHaveLength(0);
+  });
+
+  it('asks again when a source has changed since', async () => {
+    const changed = { ...SAVED, answer: { ...ANSWER, sources: [{ ...NORM, changed: true, marks: [] }, FILE] } };
+    const calls = mockFetch({ '/api/search': result(), '/api/ai/answer': { ...ANSWER, earlier: ['2026-12-16T09:00:00Z'] }, '/api/answers': [changed] });
+    show();
+    expect(await screen.findByText(/Ausgehend von 1 früheren Antwort vom 16.12.2026/)).toBeInTheDocument();
+    expect(asks(calls)).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: /^Schon beantwortet/ })).toBeNull();
+  });
+});
+
 it('cuts text at the marks, counting an emoji as one character', () => {
   expect(markedParts('🏠 Holz und Beton', [[2, 6], [4, 6], [11, 16]])).toEqual([
     { text: '🏠 ', hit: false }, { text: 'Holz', hit: true }, { text: ' und ', hit: false }, { text: 'Beton', hit: true },
   ]);
-});
-
-it('sends at most the last 5 answers and each cited page once', () => {
-  const x = contextOf(Array.from({ length: 7 }, (_, i) => ({ ...ANSWER, question: `F${i}` })));
-  expect(x.verlauf?.map((t) => t.frage)).toEqual(['F2', 'F3', 'F4', 'F5', 'F6']);
-  expect(x.belege).toHaveLength(2);
 });

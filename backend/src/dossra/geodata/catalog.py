@@ -74,24 +74,26 @@ class Module:
 
 GEOADMIN_TERMS = "https://www.geo.admin.ch/en/general-terms-of-use-fsdi"
 GEODIENSTE_TERMS = "https://www.geodienste.ch/terms-of-use"
+AMTSBLATT_TERMS = "https://www.amtsblattportal.ch/static/agb_de.pdf"
 SWISSTOPO_TERMS = "https://www.swisstopo.admin.ch/ogd-conditions"
 SZ_GEODATA_TERMS = "https://www.sz.ch/public/upload/assets/8203/Nutzungsbestimmungen_Geobasisdaten_Kanton.pdf"
 SZ_OPEN_DATA = ("https://geodienste.ch/pdfs/SZ/planerischer_gewaesserschutz/portrayal/"
                 "Open%20Data%20Lizenz%20AFU.pdf")
 SZ_SERVICES = ("https://www.sz.ch/verwaltung/umweltdepartement/amt-fuer-geoinformation/geoportal-webgis/"
                "daten-und-dienste.html/8756-8758-8802-9447-9448-9462-10699")
-SZ_GAZETTE = "https://www.sz.ch/kanton/amtsblatt.html/8756-8757-10020"
 
 SCHWEIZ = Module(
     key="ch",
     name="Schweiz",
     subtitle="Grundpaket für alle Kantone",
     parts=(
-        Part("ch.baugesuche", "Baugesuche und Bewilligungen", "aus den Amtsblättern der gewählten Kantone, täglich",
-             "Amtsblätter", ON_REQUEST,
-             "Die kantonalen Amtsblätter (Schwyz: amtsblatt.sz.ch seit 2026) haben keine Schnittstelle und keine "
-             "Regeln für automatische Abfragen. Zugang bei der Staatskanzlei anfragen, bevor wir abfragen.",
-             SZ_GAZETTE, mode="pending", own_search=True),
+        Part("ch.baugesuche", "Baugesuche und Bewilligungen",
+             "Baugesuche aus den Amtsblättern der gewählten Kantone, täglich (jetzt: Schwyz, Obwalden)",
+             "Amtsblattportal (SECO)", FAIR_USE,
+             "Das Amtsblattportal bietet eine Schnittstelle; Nutzung auch gewerblich erlaubt (AGB 07.06.2024, Ziff. 3). "
+             "Quelle nennen und darauf hinweisen, dass es keine amtliche Veröffentlichung ist. Dossra speichert nur "
+             "Titel, Gemeinde, Datum und Link, keine Namen von Bauherrschaften oder Eigentümern.",
+             AMTSBLATT_TERMS, mode="feed", own_search=True),
         Part("ch.ausschreibungen", "Ausschreibungen", "öffentliche Aufträge, Filter nach BKP und Region",
              "simap.ch", FAIR_USE,
              "Offene Schnittstelle ohne Anmeldung, ohne festes Limit. Bedingungen: Inhalte unverändert und getrennt "
@@ -176,16 +178,85 @@ SCHWYZ = Module(
              "Geoportal SZ", MAP_SERVICE,
              "Kartendienste des Kantons, gebührenfrei, Quelle angeben.", SZ_GEODATA_TERMS, mode="site",
              own_search=True),
-        Part("sz.amtsblatt", "Amtsblatt", "Baugesuche, Planauflagen", "Amtsblatt SZ", ON_REQUEST,
-             "amtsblatt.sz.ch bietet E-Mail-Abos und PDF, aber keine Schnittstelle. Automatische Abfrage erst nach "
-             "Rückfrage bei der Staatskanzlei Schwyz.", SZ_GAZETTE, mode="pending", own_search=True),
+        Part("sz.amtsblatt", "Amtsblatt", "Planauflagen und weitere Rubriken; Baugesuche siehe Schweiz",
+             "Amtsblatt SZ", FAIR_USE,
+             "amtsblatt.sz.ch läuft seit 2026 auf dem Amtsblattportal, mit Schnittstelle (AGB 07.06.2024). Baugesuche "
+             "kommen über «Baugesuche und Bewilligungen»; weitere Rubriken folgen bei Bedarf.", AMTSBLATT_TERMS,
+             mode="later"),
         Part("sz.foerderung", "Förderung", "Gebäudeprogramm, Energieberatung", "Energiefachstelle SZ", FAIR_USE,
              "Öffentliche Webseiten; nur als Link und Änderungsmeldung, kein Abzug von Inhalten.",
              "https://www.sz.ch", mode="later", default_on=False),
     ),
 )
 
-MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ)
+
+def _canton(code: str, name: str, *, free: str, terms_url: str, umwelt: str, umwelt_terms: str = "",
+            extra: tuple[Part, ...] = ()) -> Module:
+    """A canton with the parts every canton has: parcels, own exports and Umwelt; ``extra`` holds the rest (heritage,
+    gazette). ``free``: one sentence on what the canton's terms allow. ``umwelt``: the topics it offers."""
+    kt = code.lower()
+    return Module(
+        key=kt, name=f"Kanton {name}", subtitle=code, canton=code,
+        parts=(
+            Part(f"{kt}.grundstuecke", "Grundstücke", "Parzellen suchen, Link zur Grundbuchauskunft",
+                 f"geo.admin.ch, Kanton {name}", MAP_SERVICE,
+                 f"{free} Auskunft über Eigentümer nur beim Grundbuch; Dossra speichert keine Eigentümer.", terms_url,
+                 mode="link", own_search=True, link_label="In Grundstücke suchen",
+                 link_url="/grundstuecke?q={q}"),
+            Part(f"{kt}.importe", "Eigene Auszüge vom Kanton", "Exporte des Kantons beim Grundstück hochladen",
+                 f"Kanton {name}, eigene Dateien", DOWNLOAD,
+                 f"{free} Für bestellte Daten gelten zusätzlich die Bedingungen der Lieferung. Keine Eigentümerdaten.",
+                 terms_url, mode="later"),
+            Part(f"{kt}.umwelt", "Umwelt", f"{umwelt} an der Projektadresse", f"Kanton {name} (geodienste.ch)",
+                 FAIR_USE, " ".join(x for x in (free, "Über geodienste.ch höchstens 10 Abfragen pro Minute.",
+                                                umwelt_terms) if x),
+                 GEODIENSTE_TERMS, mode="site", own_search=True),
+            *extra,
+        ),
+    )
+
+
+def _gazette(code: str, terms: str, url: str) -> Part:
+    return Part(f"{code.lower()}.amtsblatt", "Amtsblatt", "Baugesuche, Planauflagen", f"Amtsblatt {code}", ON_REQUEST,
+                terms, url, mode="pending", own_search=True)
+
+
+UR_TERMS = "https://documents.lisag.ch/PDF/Nutzungsbestimmungen/Nutzungsbestimmungen_GIS_Uri.pdf"
+UR_FREE = "Offene Verwaltungsdaten des GIS Uri: frei, auch gewerblich, Quelle «Lisag AG»."
+URI = _canton(
+    "UR", "Uri", free=UR_FREE, terms_url=UR_TERMS, umwelt="Gewässerschutz, Waldabstand und Planungszonen",
+    umwelt_terms="Der Gewässerraum ist in Uri noch im Aufbau.",
+    extra=(
+        Part("ur.denkmal", "Denkmal und Archäologie",
+             "Kantonales Schutzinventar und archäologische Funderwartungsgebiete an der Projektadresse",
+             "GIS Uri (Lisag AG)", MAP_SERVICE, UR_FREE, UR_TERMS, mode="site", own_search=True),
+        _gazette("UR", "Das Amtsblatt Uri erscheint als PDF und ist nicht auf dem Amtsblattportal. Automatische "
+                       "Abfrage erst nach Rückfrage bei der Standeskanzlei Uri.", "https://www.ur.ch/amtsblatt"),
+    ),
+)
+
+LU_TERMS = "https://geoportal.lu.ch/geodaten/nutzungsbedingungen"
+LU_FREE = "Offene Geodaten des Kantons Luzern: frei, auch gewerblich, Quelle «© rawi Kanton Luzern»."
+LUZERN = _canton(
+    "LU", "Luzern", free=LU_FREE, terms_url=LU_TERMS, umwelt="Gewässerschutz und Planungszonen",
+    umwelt_terms="Gewässerraum und Waldabstandslinien bietet Luzern dort noch nicht an.",
+    extra=(
+        Part("lu.denkmal", "Denkmal und Archäologie",
+             "Denkmalverzeichnis, Bauinventar und archäologische Fundstellen an der Projektadresse",
+             "Geoportal Kanton Luzern", MAP_SERVICE, LU_FREE, LU_TERMS, mode="site", own_search=True),
+        _gazette("LU", "Das Luzerner Kantonsblatt ist nicht auf dem Amtsblattportal. Automatische Abfrage erst nach "
+                       "Rückfrage bei der Staatskanzlei Luzern.", "https://www.lu.ch/"),
+    ),
+)
+
+GIS_DATEN_TERMS = ("https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/"
+                   "Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf")
+GIS_DATEN_FREE = ("Geodaten der GIS Daten AG: Quelle angeben. Die Bestimmungen verlangen für gewerbliche Nutzung eine "
+                  "Bewilligung der GIS Daten AG.")
+OBWALDEN = _canton("OW", "Obwalden", free=GIS_DATEN_FREE, terms_url=GIS_DATEN_TERMS,
+                   umwelt="Gewässerschutz, Gewässerraum, Waldabstand und Planungszonen")
+
+MODULES: tuple[Module, ...] = (SCHWEIZ, SCHWYZ, URI, LUZERN, OBWALDEN)
 
 # All cantons, for the "Weitere Kantone" list. Neighbours of the pilot canton first, as on the mock.
 CANTONS: tuple[tuple[str, str], ...] = (

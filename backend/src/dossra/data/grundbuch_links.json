@@ -9,5 +9,20 @@
     "label": "Grundbuchauskunft Kanton SZ öffnen",
     "url": "https://www.notariat-schwyz.ch/Dienstleistungen/Grundstueckgeschaefte/Grundbuchauszuege",
     "note": "Auskunft und Auszüge beim Notariat, Grundbuch- und Konkursamt des Bezirks."
+  },
+  "UR": {
+    "label": "Grundbuchauszug Kanton UR bestellen",
+    "url": "https://www.ur.ch/online-schalter/5671/detail",
+    "note": "CHF 20.00, per Post. Für Eigentümer, Banken, Anwälte und Personen mit nachgewiesenem Interesse. Amt für das Grundbuch, Altdorf."
+  },
+  "LU": {
+    "label": "Eigentümerabfrage Kanton LU öffnen",
+    "url": "https://grundbuch.lu.ch/onlinedienste/eigentuemerabfrage",
+    "note": "Online-Abfrage des Kantons Luzern. Verbindliche Auszüge beim zuständigen Grundbuchamt."
+  },
+  "OW": {
+    "label": "Grundbuchamt Kanton OW öffnen",
+    "url": "https://www.ow.ch/fachbereiche/1834",
+    "note": "Auszüge und Auskünfte am Schalter, per Telefon oder E-Mail. Engelberg hat eine eigene Aussenstelle."
   }
 }

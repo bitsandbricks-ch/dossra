@@ -41,7 +41,8 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
 
 
 @router.get("/search")
-def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
+def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None = Query(None),
+           typ: list[str] | None = Query(None),
            quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
            ordner: str | None = Query(None, max_length=2000), unterordner: bool = True,
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
@@ -55,11 +56,13 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
     text = as_query(asked) if asked else q
     numbers = None
     scope = None
-    if projekt is not None:
-        pr = proj.get_visible(s, p, projekt)
-        if pr is None:
+    if projekt:
+        chosen = [proj.get_visible(s, p, x) for x in projekt]
+        if None in chosen:
             raise HTTPException(404, "Projekt nicht gefunden.")
-        numbers, scope = [pr.number.lower()], {"id": str(pr.id), "number": pr.number, "name": pr.name}
+        numbers = [x.number.lower() for x in chosen]
+        if len(chosen) == 1:
+            scope = {"id": str(chosen[0].id), "number": chosen[0].number, "name": chosen[0].name}
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t),
                         lambda f, v: site.resolve_field(s, p, f, v))
     rules = exclusions.rules(s) if ausschluss == "an" else []
@@ -68,7 +71,8 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         return searcher.search(text, groups=list(p.nas_groups), project_numbers=numbers,
                                hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
                                year=jahr, offset=off, limit=lim, newest_first=sort == "neu",
-                               exclude=rules, folder=ordner, subfolders=unterordner)
+                               exclude=rules, folder=ordner, subfolders=unterordner,
+                               with_choices=off == 0 and lim < MAX_DOCS)
 
     def in_db(hit_ids: list[str]) -> dict[uuid.UUID, Document]:
         ids = [uuid.UUID(i) for i in hit_ids]
@@ -122,7 +126,20 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
     return {"query": q, "documents": r.total_documents, "pages": r.total_pages, "took_ms": r.took_ms, "error": r.error,
             "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit, "ext_counts": r.ext_counts,
             "projects": _project_cards(projects, r.project_counts), "hidden": r.hidden, "hidden_by": r.hidden_by,
+            "choices": _choices(sources, projects, r.choices) if r.choices else None,
             "question": question, "question_words": asked, "ai": ai_settings.available(s)}
+
+
+def _choices(sources: dict, projects: dict, found: dict[str, dict[str, int | None]]) -> dict:
+    """What the filter menus offer for this search: file endings, sources and visible projects with matching files.
+    `hits` is the number of files, or None when there are too many to count."""
+    return {
+        "ext": found["ext"],
+        "sources": [{"id": str(i), "name": n, "hits": found["source"][str(i)]}
+                    for i, n in sorted(sources.items(), key=lambda x: x[1].lower()) if str(i) in found["source"]],
+        "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status, "hits": found["project"][n]}
+                     for n, x in sorted(projects.items(), key=lambda i: i[1].number, reverse=True) if n in found["project"]],
+    }
 
 
 def _project_cards(projects: dict, counts: dict[str, int]) -> list[dict]:

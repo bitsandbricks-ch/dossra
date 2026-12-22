@@ -51,14 +51,48 @@ thinking included, so the balanced models cost roughly 3 to 5 US cents per quest
 
 ## Follow-up questions
 
-The browser sends the last 5 questions with their answers (`verlauf`) and the pages they cited (`belege`). The server
-keeps nothing. For each question it
+A follow-up question names the chat it belongs to (`chat`). The server takes the last 5 questions with their answers and
+the pages they cited from there (`chats.talk_before`). For each question it
 
 - searches again with the new words, and with the words of the earlier questions, so "Und bei Stützen?" keeps its topic,
 - finds the cited pages again **with today's rights and filters**. Naming a page never opens it,
 - sends the talk along only to explain what is meant. An earlier answer is no source, so every sentence needs a quote again.
 
-The talk stays in the browser tab for half an hour, also when you open a source and come back. A reload clears it.
+The search page shows the talk again for half an hour, also when you open a source and come back. After that it is in
+Chat ("Im Chat öffnen").
+
+## Chats
+
+Every answer that found something is saved as a chat of the person who asked, also one asked on the search page.
+"Chat" in the rail lists them by project (`web/src/pages/chat/`, `api/chats.py`, `modules/chats.py`, tables `chat` and
+`chat_answer`). Nobody else sees a person's chats, admins neither. Single answers can be found by others, see below.
+
+- A chat with a project searches only there. Changing the project counts for the next question.
+- An answer holds the AI's text and, per source, the place and the quote, not the page. Opening a chat reads the pages
+  again with today's rights (`ai_answers.reopen`). If the person may not open **all** sources any more, the answer is
+  hidden. It is not deleted: when the NAS or a right comes back, so does the answer.
+- When a quote is no longer on its page, the answer says that the source has changed. "Neu beantworten" asks again and
+  replaces the answer.
+- Chats and single answers can be deleted; that is final. Deleting a person deletes their chats.
+- An answer that found nothing is saved only inside a chat. While someone types a question on the search page, the
+  halves do not become chats of their own (`chats._still_typing`).
+- With AI answers off, "Chat" is not in the rail; `/chat` still opens the saved ones to read.
+
+## Saved answers in search
+
+So nobody asks what somebody else has asked before (`modules/answers.py`, `api/answers.py`, `SavedAnswers.tsx`):
+
+- Search shows a saved answer with all the words as "Schon beantwortet", and all of them on the tab Antworten. A
+  question that is answered already, with unchanged sources, is not sent to the AI by itself again.
+- The project page has a tab Chats with the person's own chats and the office's answers about the project.
+- An answer is found only by people who may see the chat's project **and** open all its sources, checked each time. The
+  API never says who asked. The switch "Antworten im Büro auffindbar" on a chat turns it off for that chat.
+- Answers that found nothing are not findable. The same question counts once, with its newest answer.
+- "Im Chat weiterfragen" on somebody's answer starts an own chat with a copy (`origin_id`). Deleting the original
+  deletes the copies.
+- For a new question the AI reads the pages first that such answers cite (`answers.hints`). It gets the pages, never the
+  answers, so an error is not passed on. The answer then says "Ausgehend von 1 früheren Antwort".
+- With a Dateityp, Quelle, year or folder chosen, search shows files only and no saved answers.
 
 ## What leaves the office
 
@@ -71,7 +105,7 @@ The audit log records who asked, the provider and how many pieces were sent, not
 | Text | Rule |
 |---|---|
 | Office files | switch, on. Only with the asker's NAS groups (checked in the index and again in the database), without member-only projects they are not in, and without files hidden by System > Ausschlüsse |
-| Laws (packs Recht CH, EU-Recht) | switch, on |
+| Laws (packs Recht CH, Recht EU) | switch, on |
 | VKF rules | switch, off: free to read, but no reuse licence |
 | Paid standards (SIA, SN, EN, ISO, DIN, VSS) | **never**, and no switch, until the SIA agrees in writing |
 | Other public texts (Lignum, MuKEn) | never: nobody has checked their terms |

@@ -7,14 +7,24 @@ talks to simap.ch: the reader is fed recorded answers through httpx.MockTranspor
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import date
+from pathlib import Path
 
 import httpx
 import pytest
 
 from dossra.geodata import catalog
-from dossra.geodata.fetchers import SIMAP_API, FetchError, fetch_simap, simap_entry
+from dossra.geodata.fetchers import (
+    AMTSBLATT_API,
+    SIMAP_API,
+    FetchError,
+    amtsblatt_entry,
+    fetch_amtsblatt,
+    fetch_simap,
+    simap_entry,
+)
 from dossra.geodata.service import web_query
 
 TEST_DB = os.environ.get("DOSSRA_TEST_DATABASE_URL")
@@ -110,6 +120,41 @@ def test_fetch_simap_without_canton_or_on_error_says_why():
         fetch_simap(["SZ"], client=client)
 
 
+# --- Amtsblattportal: building applications ----------------------------------------------------------------------------
+
+AMTSBLATT = Path(__file__).parent / "data" / "geodata" / "amtsblatt_sz_baugesuche.json"
+
+
+def test_amtsblatt_entry_keeps_meta_only():
+    item = json.loads(AMTSBLATT.read_text())["content"][0]
+    e = amtsblatt_entry(item, "amtsblatt.sz.ch")
+    assert e.title == "Baugesuch - Muota, Asetstrasse - Eschwäldli, Schwyz" and e.kind == "Baugesuch"
+    assert e.published == date(2026, 12, 17) and e.canton == "SZ" and e.place == "6430 Schwyz"
+    assert e.summary == "Gemeinde Schwyz - Abteilung Hochbau · BA-SZ05-0000001971"
+    assert e.url == "https://amtsblatt.sz.ch/#!/search/publications/detail/fbb65c8c-49eb-4bec-9c40-1f68a464a0f7"
+    assert e.data["expires"] == "2027-01-17"
+
+
+def test_fetch_amtsblatt_asks_only_for_building_applications_of_known_cantons():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url)
+        assert str(request.url).startswith(AMTSBLATT_API)
+        return httpx.Response(200, content=AMTSBLATT.read_bytes())
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        out = fetch_amtsblatt(["SZ", "UR"], today=date(2026, 12, 21), client=client)
+    assert len(out) == 3 and len(calls) == 1  # UR is not on the portal: not asked
+    params = calls[0].params
+    assert params["tenant"] == "kabsz" and params["subRubrics"] == "BA-SZ05"
+    assert params["publicationStates"] == "PUBLISHED" and params["publicationDate.start"] == "2026-10-22"
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert fetch_amtsblatt(["SZ"], today=date(2027, 1, 18), client=client) == []  # expired: dropped
+    with pytest.raises(FetchError, match="Amtsblattportal"):
+        fetch_amtsblatt(["UR"])
+
+
 # --- search language ---------------------------------------------------------------------------------------------------
 
 
@@ -194,14 +239,15 @@ def test_overview_lists_modules_parts_access_and_other_cantons(env):
     r = admin.get("/api/admin/daten")
     assert r.status_code == 200
     body = r.json()
-    assert [m["key"] for m in body["modules"]] == ["ch", "sz"]
+    assert [m["key"] for m in body["modules"]] == [m.key for m in catalog.MODULES]
     parts = {p["key"]: p for m in body["modules"] for p in m["parts"]}
     assert parts["ch.ausschreibungen"]["access"]["label"] == "Fair use"
     assert parts["ch.ausschreibungen"]["status"] == "Noch nicht abgefragt"
     assert parts["ch.klima"]["enabled"] is False and parts["ch.gwr"]["enabled"] is True
-    assert parts["ch.baugesuche"]["access"]["key"] == "anfrage"
+    assert parts["ch.baugesuche"]["access"]["key"] == "fair_use" and parts["ch.baugesuche"]["can_fetch"] is True
     codes = [c["code"] for c in body["cantons"]]
-    assert codes[:3] == ["UR", "LU", "OW"] and "SZ" not in codes and len(codes) == 25
+    built = {m.canton for m in catalog.MODULES if m.canton}
+    assert codes == [code for code, _ in catalog.CANTONS if code not in built]
     assert {a["key"] for a in body["access"]} == {"download", "kartendienst", "fair_use", "anfrage"}
     assert env("member").get("/api/admin/daten").status_code == 403
 
@@ -230,9 +276,11 @@ def test_module_off_turns_its_parts_off_but_keeps_their_switches(env):
     assert ch["enabled"] is False
     assert all(not p["enabled"] for p in ch["parts"])
     assert next(p for p in ch["parts"] if p["key"] == "ch.gwr")["switched_on"] is True
-    assert env("member").get("/api/daten/arten").json() == [
+    kinds = env("member").get("/api/daten/arten").json()
+    assert [k for k in kinds if k["key"].startswith("sz.")] == [
         {"key": "sz.zonen", "name": "Zonen und Bauvorschriften"}, {"key": "sz.grundstuecke", "name": "Grundstücke"},
         {"key": "sz.umwelt", "name": "Umwelt"}, {"key": "sz.denkmal", "name": "Denkmal und Archäologie"}]
+    assert not any(k["key"].startswith("ch.") for k in kinds)
     from dossra.core.db import session_scope
     from dossra.geodata import is_enabled
 
@@ -250,7 +298,7 @@ def test_search_groups_for_stored_and_linked_parts(env):
     assert "Keine amtliche Publikation" in tenders["note"]
     assert groups["ch.gwr"]["link"]["url"] == "/grundstuecke?q=Schulhaus"
     assert "ch.inventare" not in groups  # site part: no hits stored, no group
-    assert "ch.baugesuche" not in groups  # waiting for access: no group
+    assert "ch.baugesuche" not in groups  # nothing fetched yet: no group
 
     only = member.get("/api/daten/suche", params={"q": "Turnhalle ODER Schulhaus", "art": "ch.ausschreibungen"}).json()
     assert [g["key"] for g in only["groups"]] == ["ch.ausschreibungen"] and only["groups"][0]["total"] == 2
@@ -284,7 +332,7 @@ def test_fetch_job_respects_outbound_switch_and_stores(env, monkeypatch):
     monkeypatch.setitem(fetchers.FETCHERS, "ch.ausschreibungen", fake)
     monkeypatch.setitem(service.FETCHERS, "ch.ausschreibungen", fake)
     assert service.fetch_part(ctx) == {"fetched": 1, "stored": 1}
-    assert seen["cantons"] == ["SZ"]
+    assert seen["cantons"] == [m.canton for m in catalog.MODULES if m.canton]
     part = env("admin").get("/api/admin/daten").json()["modules"][0]["parts"][1]
     assert part["items"] == 1 and part["last_ok"] is True and part["status"] == "1 abgerufen, 1 gespeichert"
 
@@ -292,9 +340,11 @@ def test_fetch_job_respects_outbound_switch_and_stores(env, monkeypatch):
 @needs_db
 def test_search_options_offer_the_art_filter(env):
     kinds = env("member").get("/api/search/options").json()["kinds"]
-    assert [k["key"] for k in kinds] == ["ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "ch.altlasten",
-                                         "ch.nutzungsplanung", "ch.laerm", "sz.zonen", "sz.grundstuecke",
-                                         "sz.umwelt", "sz.denkmal"]
+    keys = [k["key"] for k in kinds]
+    assert keys[:8] == ["ch.baugesuche", "ch.ausschreibungen", "ch.gwr", "ch.inventare", "ch.gefahren", "ch.altlasten",
+                        "ch.nutzungsplanung", "ch.laerm"]
+    assert keys[8:12] == ["sz.zonen", "sz.grundstuecke", "sz.umwelt", "sz.denkmal"]
+    assert keys[12:15] == ["ur.grundstuecke", "ur.umwelt", "ur.denkmal"]
 
 
 @needs_db

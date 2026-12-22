@@ -161,6 +161,32 @@ def parse_gml(body: bytes) -> list[tuple[str, dict]]:
     return out
 
 
+def wfs_features(c: httpx.Client, url: str, types: str, place: Place, radius: float, source: str,
+                 params: dict | None = None) -> list[tuple[str, dict]]:
+    """A canton's own WFS: (type, attributes) of the features in the square around the place. ``types`` is one name
+    or several with commas (not every server takes several). Geometry is left out."""
+    e, n = place.e, place.n
+    query = {"SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature", "TYPENAMES": types, "COUNT": 50,
+             "BBOX": f"{e - radius:.1f},{n - radius:.1f},{e + radius:.1f},{n + radius:.1f},"
+                     "urn:ogc:def:crs:EPSG::2056", **(params or {})}
+    try:
+        r = c.get(url, params=query)
+        r.raise_for_status()
+        root = ET.fromstring(r.content)
+    except (httpx.HTTPError, ET.ParseError) as exc:
+        raise FetchError(f"{source} nicht erreichbar ({type(exc).__name__}).") from exc
+    if _local(root.tag) != "FeatureCollection":  # an ExceptionReport, sent with status 200
+        raise FetchError(f"{source}: Abfrage abgelehnt.")
+    names = {t.split(":")[-1] for t in types.split(",")}
+    return [(_local(x.tag), {_local(a.tag): (a.text or "").strip() for a in x if len(a) == 0})
+            for x in root.iter() if _local(x.tag) in names]
+
+
+def _local(tag: str) -> str:
+    """"{http://…}name" -> "name"""
+    return tag.rsplit("}", 1)[-1]
+
+
 def _entry(place: Place, key: str, title: str, *, kind: str, summary: str | None = None, url: str | None = None,
            data: dict | None = None) -> Entry:
     return Entry(external_id=f"{place.project_id}:{key}"[:200], title=title, summary=summary, kind=kind,
@@ -363,6 +389,9 @@ FOREST_LINES = "npl_waldabstandslinien_v1_2_0"
 PLANNING_ZONES = "planungszonen_v1_1_0"
 UMWELT_TOPICS: dict[str, tuple[str, ...]] = {
     "SZ": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
+    "UR": (WATER_ZONES, FOREST_LINES, PLANNING_ZONES),
+    "LU": (WATER_ZONES, PLANNING_ZONES),
+    "OW": (WATER_ZONES, WATER_SPACE, FOREST_LINES, PLANNING_ZONES),
 }
 _UMWELT_KIND = {WATER_ZONES: "Gewässerschutz", WATER_SPACE: "Gewässerraum", FOREST_LINES: "Waldabstand",
                 PLANNING_ZONES: "Planungszone"}
@@ -417,28 +446,100 @@ def check_denkmal_sz(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]
     """The canton's inventory of protected buildings (KSI) and archaeological sites within 30 m of the address."""
     if (place.canton or "").upper() != "SZ":
         return []
-    e, n, r = place.e, place.n, INVENTORY_RADIUS
-    params = {"ogcserver": "source for image/png", "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature",
-              "TYPENAMES": f"ms:{SZ_INVENTORY},ms:{SZ_ARCHAEOLOGY}", "COUNT": 50,
-              "BBOX": f"{e - r:.1f},{n - r:.1f},{e + r:.1f},{n + r:.1f},urn:ogc:def:crs:EPSG::2056"}
-    try:
-        answer = c.get(SZ_WFS, params=params)
-        answer.raise_for_status()
-        root = ET.fromstring(answer.content)
-    except (httpx.HTTPError, ET.ParseError) as exc:
-        raise FetchError(f"Geoportal Schwyz nicht erreichbar ({type(exc).__name__}).") from exc
     out: list[Entry] = []
-    ms = "{http://mapserver.gis.umn.edu/mapserver}"
-    for x in root.iter(ms + SZ_INVENTORY):
-        sheet = SZ_SHEET.search(x.findtext(ms + "ksi_link") or "")
-        if sheet:
+    for layer, a in wfs_features(c, SZ_WFS, f"ms:{SZ_INVENTORY},ms:{SZ_ARCHAEOLOGY}", place, INVENTORY_RADIUS,
+                                 "Geoportal Schwyz", {"ogcserver": "source for image/png"}):
+        sheet = SZ_SHEET.search(a.get("ksi_link", ""))
+        if layer == SZ_INVENTORY and sheet:
             number = sheet.group(1)
             out.append(_entry(place, f"ksi:{number}", f"Kantonales Schutzinventar Nr. {number}",
                               kind="Denkmal (Kanton)", summary="Inventar geschützter Bauten, Kanton Schwyz",
                               url=sheet.group(0), data={"nummer": number}))
-    if root.find(f".//{ms}{SZ_ARCHAEOLOGY}") is not None:
-        out.append(_entry(place, "archaeologie", "Archäologische Fundstelle", kind="Archäologie (Kanton)",
-                          summary="Gebiet mit archäologischen Fundstellen, Kanton Schwyz", url="https://map.geo.sz.ch/"))
+        elif layer == SZ_ARCHAEOLOGY and not any(x.title == "Archäologische Fundstelle" for x in out):
+            out.append(_entry(place, "archaeologie", "Archäologische Fundstelle", kind="Archäologie (Kanton)",
+                              summary="Gebiet mit archäologischen Fundstellen, Kanton Schwyz",
+                              url="https://map.geo.sz.ch/"))
+    return out
+
+
+# GIS Uri (WFS, one type per request). Open government data, also commercial; source "Lisag AG" (terms of June 2024).
+UR_WFS = "https://geo.ur.ch/wfs"
+UR_INVENTORY = "raumplanung:ur063_kantonales_inventar_kultur_denkmal_"  # + punkte, linien, flaechen
+UR_ARCHAEOLOGY = "weitere:archaeologische_funderwartungsgebiete"
+
+
+def check_denkmal_ur(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """The canton's inventory of culture and monuments, and areas where archaeological finds are expected."""
+    if (place.canton or "").upper() != "UR":
+        return []
+    out: dict[str, Entry] = {}
+    for shape in ("punkte", "linien", "flaechen"):
+        for _layer, a in wfs_features(c, UR_WFS, UR_INVENTORY + shape, place, INVENTORY_RADIUS, "GIS Uri"):
+            number = a.get("objektnummer") or "?"
+            meaning = a.get("bedeutung")
+            status = a.get("inventar_status", "")
+            out[number] = _entry(place, f"inventar:{number}", a.get("name") or f"Schutzinventar Uri Nr. {number}",
+                                 kind="Denkmal (Kanton)",
+                                 summary=" · ".join(x for x in (f"Schutzinventar Uri Nr. {number}",
+                                                                meaning and f"Bedeutung {meaning.lower()}",
+                                                                LEGAL_STATUS.get(status, status)) if x),
+                                 url=a.get("datenblatt") or "https://geo.ur.ch/", data={"nummer": number})
+    for _layer, a in wfs_features(c, UR_WFS, UR_ARCHAEOLOGY, place, INVENTORY_RADIUS, "GIS Uri"):
+        number = a.get("inventarnr") or a.get("name") or "?"
+        out[f"arch:{number}"] = _entry(place, f"archaeologie:{number}",
+                                       f"Archäologisches Funderwartungsgebiet: {a.get('name') or number}",
+                                       kind="Archäologie (Kanton)", summary="Kanton Uri", url="https://geo.ur.ch/")
+    return list(out.values())
+
+
+# Geoportal Luzern (ArcGIS REST). Open data, also commercial, source "© rawi Kanton Luzern".
+LU_REST = "https://public.geo.lu.ch/ogd/rest/services/managed/{service}/MapServer/identify"
+LU_INVENTORY = "BILUKDVX_COL_V4_MP"  # Denkmalverzeichnis: layers 6, 8, 16, 17; Bauinventar: 10 to 13 (13 = groups)
+LU_ARCHAEOLOGY = "ARCHFSTL_DS_V1_MP"
+
+
+def _identify_lu(c: httpx.Client, service: str, layers: str, place: Place) -> list[tuple[str, dict]]:
+    """(layer name, attributes) within ``INVENTORY_RADIUS``: the map is 101 m wide at 1 m per pixel."""
+    e, n = place.e, place.n
+    params = {"geometry": f"{e:.1f},{n:.1f}", "geometryType": "esriGeometryPoint", "sr": 2056,
+              "tolerance": int(INVENTORY_RADIUS), "mapExtent": f"{e - 50:.1f},{n - 50:.1f},{e + 50:.1f},{n + 50:.1f}",
+              "imageDisplay": "101,101,96", "returnGeometry": "false", "layers": f"all:{layers}", "f": "json"}
+    try:
+        r = c.get(LU_REST.format(service=service), params=params)
+        r.raise_for_status()
+        return [(x["layerName"], {k: v for k, v in x["attributes"].items() if v != "Null"})
+                for x in r.json()["results"]]
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        raise FetchError(f"Geoportal Luzern nicht erreichbar ({type(exc).__name__}).") from exc
+
+
+def check_denkmal_lu(c: httpx.Client, place: Place, pause: Pause) -> list[Entry]:
+    """The canton's list of protected monuments and its building inventory (one hit per object, also when it is in
+    both), and archaeological sites."""
+    if (place.canton or "").upper() != "LU":
+        return []
+    protected: set[str] = set()
+    objects: dict[str, dict] = {}
+    for layer, a in _identify_lu(c, LU_INVENTORY, "6,8,10,11,12,13,16,17", place):
+        key = (a.get("DA-Bank Objekt-ID") or f"{layer}:{a.get('OBJECTID')}").strip("{}")
+        if layer.startswith("Kantonales Denkmalverzeichnis"):
+            protected.add(key)
+        objects[key] = {**objects.get(key, {}), **a, **({"gruppe": True} if "Baugruppen" in layer else {})}
+    out: list[Entry] = []
+    for key, a in objects.items():
+        name = a.get("Objektname") or a.get("Baugruppenname")
+        group = "Baugruppe" if a.get("gruppe") else None
+        out.append(_entry(place, f"denkmal:{key}", name or group or "Objekt im Bauinventar", kind="Denkmal (Kanton)",
+                          summary=" · ".join(x for x in (
+                              "im Denkmalverzeichnis" if key in protected else None,
+                              f"Bauinventar: {a['Bewertung']}" if a.get("Bewertung") else group,
+                              (a.get("Baugattung") or "").split(" ([")[0], "Kanton Luzern") if x),
+                          url="https://geoportal.lu.ch/", data={"objekt_id": key, "geschuetzt": key in protected}))
+    for _layer, a in _identify_lu(c, LU_ARCHAEOLOGY, "0", place):
+        number = a.get("ID-Fundstellen") or "?"
+        out.append(_entry(place, f"archaeologie:{number}", f"Archäologische Fundstelle Nr. {number}",
+                          kind="Archäologie (Kanton)", summary="Fundstelleninventar, Kanton Luzern",
+                          url="https://geoportal.lu.ch/", data={"nummer": number}))
     return out
 
 
@@ -449,6 +550,8 @@ CHECKS: dict[str, Check] = {
     "ch.nutzungsplanung": check_nutzungsplanung,
     "ch.laerm": check_bahnlaerm,
     "sz.denkmal": check_denkmal_sz,
+    "ur.denkmal": check_denkmal_ur,
+    "lu.denkmal": check_denkmal_lu,
     **{f"{kt.lower()}.umwelt": partial(check_umwelt, canton=kt) for kt in UMWELT_TOPICS},
 }
 
@@ -465,6 +568,8 @@ NOTES: dict[str, str] = {
     "ch.laerm": f"{_ADDRESS} Quelle: Lärmbelastungskataster Eisenbahn, BAV, über geo.admin.ch. Strassenlärm nur auf der "
                 "Karte.",
     "sz.denkmal": f"{_ADDRESS} Quelle: Geoportal Kanton Schwyz.",
+    "ur.denkmal": f"{_ADDRESS} Quelle: Lisag AG, GIS Uri.",
+    "lu.denkmal": f"{_ADDRESS} Quelle: © rawi Kanton Luzern.",
     **{f"{kt.lower()}.umwelt": f"{_ADDRESS} Quelle: Kanton {kt}, geodienste.ch. Massgebend ist der ÖREB-Auszug."
        for kt in UMWELT_TOPICS},
 }

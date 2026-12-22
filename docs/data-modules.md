@@ -7,8 +7,11 @@ Page: **System › Funktionen › Daten aus Bund und Kantonen** (`/admin/funktio
 
 | Module | Parts (default on unless noted) |
 | --- | --- |
-| **Schweiz** (base module) | Baugesuche und Bewilligungen, Ausschreibungen (simap.ch), Gebäuderegister (GWR); per project: Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO), Naturgefahren und Baugrund (Gefahrenkarten, Baugrundklassen), Belastete Standorte (Kantone, öV, Militär, Flugplätze), Zonen und Überlagerungen (Nutzungsplanung), Bahnlärm; Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
-| **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, eigene Auszüge vom Kanton (upload per parcel, [grundstuecke.md](grundstuecke.md)), Amtsblatt, Förderung (off); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand, Planungszonen), Denkmal und Archäologie |
+| **Schweiz** (base module) | Baugesuche und Bewilligungen (Amtsblattportal, jetzt SZ), Ausschreibungen (simap.ch), Gebäuderegister (GWR); per project: Ortsbilder und Inventare (ISOS, KGS, IVS, BLN, UNESCO), Naturgefahren und Baugrund (Gefahrenkarten, Baugrundklassen), Belastete Standorte (Kantone, öV, Militär, Flugplätze), Zonen und Überlagerungen (Nutzungsplanung), Bahnlärm; Karten und 3D, Sonne/Radon/Erdbeben, Gemeindezahlen (off), Klima (off) |
+| **Kanton Schwyz** (pilot) | Zonen und Bauvorschriften, Grundstücke, eigene Auszüge vom Kanton (upload per parcel, [grundstuecke.md](grundstuecke.md)), Amtsblatt (Planauflagen, later), Förderung (off); per project: Umwelt (Gewässerschutz, Gewässerraum, Waldabstand, Planungszonen), Denkmal und Archäologie |
+| **Kanton Uri** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed, PDF only); per project: Umwelt (Gewässerschutz, Waldabstand, Planungszonen), Denkmal und Archäologie |
+| **Kanton Luzern** | Grundstücke, eigene Auszüge vom Kanton, Amtsblatt (request needed); per project: Umwelt (Gewässerschutz, Planungszonen), Denkmal und Archäologie |
+| **Kanton Obwalden** | Grundstücke, eigene Auszüge vom Kanton; per project: Umwelt (all four topics) |
 
 Other cantons are listed as "folgt" until someone builds their module.
 
@@ -17,7 +20,7 @@ Other cantons are listed as "folgt" until someone builds their module.
 - A part is used only when **it and its module** are on. Switching a module off keeps the parts' own switches.
 - **Off = not queried, nothing stored.** Switching a part off deletes its stored entries (`data_item`).
 - Parts marked **eigene Suche** get a value in the search filter "Art" and their own result group in search.
-  - `feed` parts (now: simap.ch tenders) are fetched by the job `daten.fetch` and stored; search reads only the
+  - `feed` parts (now: simap.ch tenders, building applications from the Amtsblattportal) are fetched by the job `daten.fetch` and stored; search reads only the
     stored entries, so a search sends nothing out of the office.
   - `site` parts (now: Ortsbilder und Inventare, Naturgefahren und Baugrund, Belastete Standorte, Zonen und Überlagerungen, Bahnlärm) look up what lies at each **project's address** and store one entry
     per hit, see [Site parts](#site-parts-what-lies-at-the-project-address) below.
@@ -42,6 +45,11 @@ Other cantons are listed as "folgt" until someone builds their module.
 
 simap.ch is asked for publications of the last 60 days whose order address is in a canton that is switched on
 (`orderAddressCantons`), at most 15 pages of 20. Nothing else is sent.
+
+The Amtsblattportal is asked daily for building applications of the last 60 days, in the cantons that are switched on
+and listed in `AMTSBLATT_CANTONS` (for example Schwyz: tenant `kabsz`, sub-rubric `BA-SZ05`). Only the list is read (title, office, date, number), never the publication text with the names
+of applicants and owners. Expired publications drop out with the next run. To add a canton, add its tenant and
+sub-rubric to `AMTSBLATT_CANTONS` in `geodata/fetchers.py`.
 
 ## Site parts: what lies at the project address
 
@@ -89,7 +97,7 @@ Every part shows its access type and, when clicked, what the terms say and a lin
 | Nur Kartendienst | Kanton Schwyz WMS/WFS, AV map service | free of charge, cite the source ("Amtliche Vermessung Schweiz"); owners only through the canton's own lookup |
 | Fair use | geo.admin.ch services, simap.ch | free, no registration; no bulk scraping. simap: show unchanged, apart from own texts, with "keine amtliche Publikation" |
 | Fair use | geodienste.ch (cantonal hazard maps, contaminated sites, zoning plans) | see the table below: free per canton, cite the canton; max 10 WMS/WFS requests a minute |
-| Anfrage nötig | Amtsblatt SZ (amtsblatt.sz.ch) | no interface and no rules for automated access: ask the Staatskanzlei first |
+| Anfrage nötig | (none at the moment) | Amtsblatt SZ was listed here until 21.12.2026; it runs on the Amtsblattportal, whose API and AGB allow automated use |
 
 ### Building data sources (checked 21.12.2026)
 
@@ -122,9 +130,10 @@ canton offers at <https://geodienste.ch/info/services.json> (fields `publication
 | Canton | Building applications | Geodata terms | Umwelt topics on geodienste.ch |
 | --- | --- | --- | --- |
 | SZ | Amtsblattportal `kabsz`, `BA-SZ05` | [Open data licence](https://geodienste.ch/pdfs/SZ/planerischer_gewaesserschutz/portrayal/Open%20Data%20Lizenz%20AFU.pdf): also commercial, cite the source | all four |
-| UR | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht"; hazard maps: commercial use only with permission. [Full terms](https://www.lisag.ch/nutzungsbestimmungen-gis-uri) still to be read | no Gewässerraum yet |
+| UR | not on the portal, gazette is PDF only | [GIS Uri terms, June 2024](https://documents.lisag.ch/PDF/Nutzungsbestimmungen/Nutzungsbestimmungen_GIS_Uri.pdf): open government data, also commercial, "Quelle: Lisag AG". geodienste.ch still restricts the **hazard maps** of UR to non-commercial use, so they are not queried | no Gewässerraum yet |
 | LU | not on the portal | [Terms](https://geoportal.lu.ch/geodaten/nutzungsbedingungen): open data also commercial, cite "© <Jahr>, rawi Kanton Luzern"; restricted data needs a permit | no Gewässerraum, no Waldabstandslinien |
-| OW, NW | `kabow` `BA-OW05`, `kabnw` `BA-NW05` | [GIS Daten AG](https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf): commercial use needs written permission, no continuous automated extraction. **Not queried** until they agree | (all four) |
+| OW | `kabow`, `BA-OW05` | [GIS Daten AG](https://www.gis-daten.ch/downloads/public/Richtlinien_Weisungen/Nutzungsbestimmungen_Geodaten_und_Geodienste.pdf): commercial use needs written permission, no continuous automated extraction. Mike decided on 22.12.2026 to use the data; we ask per project or parcel only, never in bulk | all four |
+| NW | `kabnw`, `BA-NW05` | as OW | all four |
 | ZH | `kabzh`, `BP-ZH01` | "Freie Nutzung"; [full terms](https://geo.zh.ch/terms-of-use) still to be read | all four |
 | AG | not on the portal | "Freie Nutzung. Quellenangabe ist Pflicht"; full terms still to be read | no Waldabstandslinien |
 | GL | not on the portal | [OGD terms](https://geodienste.ch/pdfs/GL/planerischer_gewaesserschutz/portrayal/ktgl-ogd-geo-20260622.pdf): also commercial, cite the source | no Planungszonen |
@@ -135,6 +144,17 @@ The Schwyz heritage check reads the canton's WFS (`https://map.geo.sz.ch/mapserv
 `ch.sz.a133a.kantonales_schutzinventar` and `ch.sz.a152a.archaeologische_fundstellen.flaeche`). `wfs.geo.sz.ch` only
 redirects to the list of layers. The inventory gives a number and a PDF sheet, no name of the building.
 
+The Uri heritage check reads the canton's WFS (`https://geo.ur.ch/wfs`): the inventory UR063 as points, lines and
+areas, plus `weitere:archaeologische_funderwartungsgebiete`. The server takes one type per request. `wfs_features()`
+in `geodata/sites.py` is the shared reader for such services.
+
+The Luzern heritage check asks the canton's open ArcGIS server (`https://public.geo.lu.ch/ogd/rest/services/managed`):
+`BILUKDVX_COL_V4_MP` (Denkmalverzeichnis and Bauinventar) and `ARCHFSTL_DS_V1_MP` (archaeology). The number in the
+service name is its version: when the canton publishes a new one, change `LU_INVENTORY` in `geodata/sites.py`.
+
+A new canton starts with `_canton(...)` in `catalog.py`: it adds the parts every canton has (parcels, own exports,
+Umwelt), and `extra` takes the rest.
+
 ## Adding a part or a canton
 
 1. Read the source's terms. Write down in one or two sentences what they allow and where you read it.
@@ -144,7 +164,7 @@ redirects to the list of layers. The inventory gives a number and a PDF sheet, n
 3. For `mode="feed"`: write `fetch_<name>(cantons) -> list[Entry]` in `geodata/fetchers.py`, register it in
    `FETCHERS`, and add a note to `NOTES` if the terms ask for one. Send only what the source needs.
    For `mode="site"`: write `check_<name>(client, place, pause) -> list[Entry]` in `geodata/sites.py` (use
-   `identify()` for geo.admin.ch layers, `feature_info()` for geodienste.ch), build entries with `_entry()`, and
+   `identify()` for geo.admin.ch layers, `feature_info()` for geodienste.ch, `wfs_features()` for a canton's own WFS), build entries with `_entry()`, and
    register it in `CHECKS` and `NOTES`. Store no names of people.
 4. Tests in `backend/tests/test_geodata.py` (feeds) and `test_geodata_sites.py` (site parts): feed a recorded
    answer (`backend/tests/data/geodata/`) through `httpx.MockTransport`; never call the real source in tests.
