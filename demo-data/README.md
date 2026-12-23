@@ -82,6 +82,8 @@ deep folder path. File dates (mtime) are set to the document date.
 - `Normen/TEST-Normen/` has three invented norms, `TEST 901` (2026, plus the replaced 2019 edition
   for change alerts), `TEST 902` and `TEST 903`. Each section is on its own page, so citations
   with document, page and edition can be tested.
+- A small set of fake norms with scans for OCR, a withdrawn norm and a register CSV is committed in
+  [backend/tests/fixtures/fake_norms](../backend/tests/fixtures/fake_norms/README.md). It is not part of this share.
 - `norm-register.csv` lists real SIA and VKF norms as **register rows only** (number, edition,
   title, no text). Editions are marked `ungeprüft` and must be checked against the SIA register
   before the pilot.

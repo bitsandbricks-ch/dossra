@@ -51,6 +51,8 @@ use `PATCH /api/watches/{id}` (rename, new URL, link to a norm, pause), `POST /a
 
 ## Tests
 
+- Fake norms (PDFs, scans, register CSV) for tests and the lab: `backend/tests/fixtures/fake_norms/README.md`,
+  checked by `backend/tests/test_fake_norms.py`.
 - Grundlagen: see [grundlagen.md](grundlagen.md).
 - Web: `cd web && npm test`. The pages run against a fake server (`pages/norms/testing.tsx`).
 - API: `backend/tests/test_norms_api.py` runs against a real, throwaway Postgres database and is skipped without one:
