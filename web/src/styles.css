@@ -472,6 +472,14 @@ img.panel-media { background: transparent; }
 }
 
 /* Saved answers in search (SavedAnswers.tsx) */
+/* One chat or saved answer per row: project, file and norm pages (AnswerLinks.tsx) */
+.talk-row { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 14px; margin: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--d-line-soft); background: none; color: var(--d-ink); font: inherit; font-size: 14.5px; text-align: left; text-decoration: none; cursor: pointer; }
+.talk-row:hover b { color: var(--d-planblau); }
+.talk-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.talk-row b { font-weight: 500; }
+.talk-row small { display: block; color: var(--d-muted); font-size: 13px; }
+.talk-row time { flex: none; color: var(--d-muted); font-size: 13.5px; }
+.talk-note { margin: 0; color: var(--d-muted); font-size: 13.5px; }
 .answer-earlier, .saved-state { align-self: flex-start; padding: 3px 11px; border: 1px solid var(--d-waldgruen-line); border-radius: 999px; background: var(--d-waldgruen-tint); color: var(--d-waldgruen); font-size: 13px; line-height: 1.4; }
 .saved-state.changed { border-color: var(--d-card-line); background: #fafafb; color: var(--d-ink); }
 .saved-when { color: var(--d-muted); font-size: 13px; }

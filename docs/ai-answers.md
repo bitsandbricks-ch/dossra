@@ -85,6 +85,9 @@ So nobody asks what somebody else has asked before (`modules/answers.py`, `api/a
 - Search shows a saved answer with all the words as "Schon beantwortet", and all of them on the tab Antworten. A
   question that is answered already, with unchanged sources, is not sent to the AI by itself again.
 - The project page has a tab Chats with the person's own chats and the office's answers about the project.
+- The page of a file and of a Grundlage lists the answers that cite it (`answers.citing`, `/api/answers?datei=` or
+  `?norm=`, `chat/AnswerLinks.tsx`); without any, nothing is shown. A file also counts when the same content is cited
+  under another path, or when a cited page of a Grundlage was read from it.
 - An answer is found only by people who may see the chat's project **and** open all its sources, checked each time. The
   API never says who asked. The switch "Antworten im Büro auffindbar" on a chat turns it off for that chat.
 - Answers that found nothing are not findable. The same question counts once: with a

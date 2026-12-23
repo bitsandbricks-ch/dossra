@@ -134,6 +134,22 @@ test('shows the title block, path, project and the PDF at the hit page', async (
   expect(screen.getByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=holz');
 });
 
+test('lists the saved answers that cite the file, and nothing without any', async () => {
+  const answer = { id: 'a1', question: 'Welche Geländerhöhe gilt?', created: '2026-12-16T09:00:00Z', project: { id: 'p1', number: '2401', name: 'Wohnhaus Muster' }, chat_id: null, doubted: false, answer: { corrected: false, sources: [{ changed: false }, { changed: false }] } };
+  mockFetch({ '/api/files/f1': DETAILS, '/api/answers': Array.from({ length: 7 }, (_, i) => ({ ...answer, id: `a${i}`, question: `Frage ${i}?` })) });
+  const { unmount } = renderAt('/dateien/f1');
+  const box = within(await screen.findByRole('region', { name: 'KI-Antworten mit dieser Datei' }));
+  expect(box.getAllByRole('link')).toHaveLength(5);
+  expect(box.getByRole('link', { name: /Frage 0\?.*2 Quellen · unverändert/ })).toHaveAttribute('href', '/?q=Frage+0%3F&projekt=p1&tab=antworten');
+  await userEvent.click(box.getByRole('button', { name: 'Alle 7 Antworten anzeigen' }));
+  expect(box.getAllByRole('link')).toHaveLength(7);
+  unmount();
+  mockFetch({ '/api/files/f1': DETAILS, '/api/answers': [] });
+  renderAt('/dateien/f1');
+  await screen.findByRole('heading', { name: 'Brandschutzkonzept.pdf' });
+  expect(screen.queryByText('KI-Antworten mit dieser Datei')).not.toBeInTheDocument();
+});
+
 test('lists pages with hits, marks words without HTML, and jumps to a page', async () => {
   mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
   renderAt('/dateien/f1?q=holz');

@@ -126,6 +126,9 @@
 .ref-project { padding: 1px 8px; border: 1px solid #d5e2d8; border-radius: 4px; background: #f1f5ef; color: var(--d-waldgruen); text-decoration: none; }
 .ref-project:hover { border-color: var(--d-waldgruen); color: var(--d-waldgruen); }
 .ref-plain { padding: 1px 8px; border: 1px solid var(--f-line); border-radius: 4px; background: #f3f3f5; color: var(--d-muted); }
+.info-answers .talk-row { font-size: 13px; padding: 9px 0; align-items: baseline; }
+.info-answers .talk-row:first-of-type { border-top: 0; }
+.info-answers .talk-row small, .info-answers .talk-row time { font-size: 12px; }
 .info-card { display: flex; flex-direction: column; gap: 8px; }
 .element { display: flex; flex-direction: column; gap: 10px; }
 .element-name { font-size: 15px; font-weight: 600; }

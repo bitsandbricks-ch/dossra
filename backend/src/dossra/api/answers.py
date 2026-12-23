@@ -42,13 +42,17 @@ def _saved(s: Session, p: Principal, answer_id: uuid.UUID) -> answers.Saved:
 
 
 @router.get("")
-def list_answers(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None = Query(None), s: Session = DB,
+def list_answers(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None = Query(None),
+                 datei: uuid.UUID | None = None, norm: uuid.UUID | None = None, s: Session = DB,
                  p: Principal = Depends(principal)) -> list[dict]:
-    """Saved answers that fit a search, or with only `projekt` all of those projects. `chat_id` is set on the
-    person's own answers only."""
+    """Saved answers that fit a search, or with only `projekt` all of those projects, or those that cite a file (`datei`)
+    or an entry of the Grundlagen (`norm`). `chat_id` is set on the person's own answers only."""
     if any(proj.get_visible(s, p, x) is None for x in projekt or []):
         raise HTTPException(404, "Projekt nicht gefunden.")
-    found = answers.find(s, p, get_index(), q, projekt)
+    if datei or norm:
+        found = answers.citing(s, p, get_index(), "file" if datei else "norm", datei or norm)
+    else:
+        found = answers.find(s, p, get_index(), q, projekt)
     names = {x.id: x for x in s.scalars(select(Project).where(Project.id.in_({f.chat.project_id for f in found})))}
     return [{"id": str(f.row.id), "question": f.row.question, "created": f.row.created_at.isoformat(), "answer": f.answer,
              "doubted": f.row.doubted_at is not None,

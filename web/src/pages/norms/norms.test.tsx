@@ -254,6 +254,17 @@ describe('NormDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Neue Ausgabe' })).not.toBeInTheDocument();
   });
 
+  it('lists the saved AI answers that cite the entry', async () => {
+    const calls = fakeServer({
+      'GET /api/norms/n1': detail, 'GET /api/alerts': [], 'GET /api/watches': [],
+      'GET /api/answers': [{ id: 'a1', question: 'Welche Geländerhöhe gilt?', created: '2026-12-16T09:00:00Z', project: null, chat_id: null, doubted: false, answer: { corrected: false, sources: [{ changed: false }, { changed: false }] } }],
+    });
+    renderAt('/normen/n1', '/normen/:id', <NormDetailPage />);
+    const box = within(await screen.findByRole('region', { name: 'KI-Antworten mit dieser Grundlage' }));
+    expect(box.getByRole('link', { name: /Welche Geländerhöhe gilt\?/ })).toHaveAttribute('href', '/?q=Welche+Gel%C3%A4nderh%C3%B6he+gilt%3F&tab=antworten');
+    expect(calls.map((c) => c.url)).toContain('/api/answers?norm=n1');
+  });
+
   it('shows the full text and its sources, the citing files and the licence', async () => {
     fakeServer({
       'GET /api/norms/n1': { ...detail, status: 'gültig', replaced_by_id: null },

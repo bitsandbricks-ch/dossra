@@ -4,16 +4,13 @@
  */
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { formatDate } from '../../format';
 import { NotFoundPage } from '../NotFoundPage';
+import { AnswerLinks } from '../chat/AnswerLinks';
 import { findAnswers, listChats, questions, when, type Chat, type OfficeAnswer } from '../chat/api';
 import { failed } from '../search/ai';
-import { stateOf } from '../search/SavedAnswers';
 import { getProject, type ProjectDetail } from './api';
 import { ProjectTabs } from './ProjectTabs';
 import './grundstueck.css';
-
-const stateNote = (x: OfficeAnswer) => stateOf(x).text.replace(/^Quellen? /, '').replace(/^./, (c) => c.toLowerCase());
 
 export function ProjectChatsPage() {
   const { id = '' } = useParams();
@@ -45,24 +42,16 @@ export function ProjectChatsPage() {
           <Link className="open-button" to={`/chat?projekt=${p.id}`}>Neuer Chat zu {p.number}</Link>
         </div>
         {chats?.map((c) => (
-          <Link key={c.id} className="pj-chat" to={`/chat/${c.id}`}>
+          <Link key={c.id} className="talk-row" to={`/chat/${c.id}`}>
             <span><b>{c.title}</b><small>{questions(c.questions)}</small></span><time>{when(c.updated)}</time>
           </Link>
         ))}
-        {chats?.length === 0 && <p className="pj-chat-note">Noch kein Chat zu diesem Projekt.</p>}
+        {chats?.length === 0 && <p className="talk-note">Noch kein Chat zu diesem Projekt.</p>}
       </section>
       <section className="card pj-card" aria-label="Antworten zum Projekt">
         <div className="pj-card-head"><span className="label">Antworten zum Projekt</span></div>
-        {answers?.map((x) => (
-          <Link key={x.id} className="pj-chat" to={`/?${new URLSearchParams({ q: x.question, projekt: p.id, tab: 'antworten' })}`}>
-            <span>
-              <b>{x.question}</b>
-              <small>{x.answer.sources.length} {x.answer.sources.length === 1 ? 'Quelle' : 'Quellen'} · {stateNote(x)}</small>
-            </span>
-            <time>{formatDate(x.created)}</time>
-          </Link>
-        ))}
-        <p className="pj-chat-note">
+        {answers && <AnswerLinks answers={answers} all />}
+        <p className="talk-note">
           {answers?.length === 0 && 'Noch keine. '}Antworten aus dem Büro, ohne Namen. Du siehst nur die, deren Quellen du alle öffnen darfst.
         </p>
       </section>

@@ -26,6 +26,7 @@ import { FileFacts } from './FileFacts';
 import { HitExcerpt } from './HitExcerpt';
 import { PathCrumbs } from './PathCrumbs';
 import { TextPages } from './TextPages';
+import { AnswerLinks, useAnswersCiting } from '../chat/AnswerLinks';
 import { lastSearch } from '../search/lastSearch';
 import { useSearchPath } from '../../shell/nav';
 import './files.css';
@@ -63,6 +64,7 @@ export function FilePage() {
   // With hits: "treffer" shows only the part of the page around the current hit (no scroll bar, Mike); "ganz" the
   // whole document in the viewer. Without a search there is only the whole document.
   const [view, setView] = useState<'treffer' | 'ganz'>('treffer');
+  const answers = useAnswersCiting('datei', id);
   const viewer = useRef<PdfViewerHandle>(null);
   const model = useRef<IfcViewerHandle>(null);
 
@@ -393,6 +395,12 @@ export function FilePage() {
                 {file.source && <span className="ref-plain">{file.source.name}</span>}
               </div>
             </div>
+          )}
+          {answers.length > 0 && (
+            <section className="info-answers" aria-label="KI-Antworten mit dieser Datei">
+              <div className="file-label">KI-Antworten mit dieser Datei</div>
+              <AnswerLinks key={id} answers={answers} />
+            </section>
           )}
           <div className="info-note">
             Recherchehilfe, keine Prüfung.
