@@ -2,14 +2,33 @@
  * The side panel for a selected result (board "Karten", 5): title and facts, the text of one page on a white sheet
  * with the search words marked, the pages with matches, open / Finder / copy path, and an info grid. The text is what Dossra read from the file (with OCR
  * for scans), so it can differ from the original layout: the "open" button shows the real file.
+ * The sheet is an excerpt as in the mock: no scroll bar of its own, it starts at the first match and fades out where the
+ * page goes on. The whole page is one click away ("Datei öffnen").
  */
 import { Loader } from '@mantine/core';
 import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import { ApiError, documentInfo, documentPage, type DocumentInfo, type DocumentPageText, type SearchHit } from '../../api';
-import { formatBytes, formatDate, markWords, queryWords } from '../../format';
-import { fileHref } from '../files/api';
-import { Parts } from './Parts';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { ApiError, documentInfo, type DocumentInfo, type SearchHit } from '../../api';
+import { formatBytes, formatDate, queryWords } from '../../format';
+import { fileDetails, fileHref, previewUrl, type FileDetails } from '../files/api';
+import { folderHref, folderOf } from '../files/folders';
+import { FileFacts } from '../files/FileFacts';
+import { HitExcerpt } from '../files/HitExcerpt';
+import { PathCrumbs } from '../files/PathCrumbs';
+import { finderHref, nasCopyText } from '../files/openOnNas';
+
+// The 3D viewer (web-ifc + three.js) is large: loaded only when an IFC file is previewed.
+const IfcViewer = lazy(() => import('../files/IfcViewer').then((m) => ({ default: m.IfcViewer })));
+
+/** Endings the browser shows itself (as on the file page, backend modules/files.py IMAGE_EXTS and VIDEO_MIME). */
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
+const VIDEO_EXT = ['mp4', 'm4v', 'mov', 'webm'];
+
+/** "image", "video" or "model" (IFC in 3D) when the side panel shows the file itself instead of its text. */
+export function mediaKind(ext: string): 'image' | 'video' | 'model' | null {
+  const e = ext.toLowerCase();
+  return IMAGE_EXT.includes(e) ? 'image' : VIDEO_EXT.includes(e) ? 'video' : e === 'ifc' ? 'model' : null;
+}
 
 /** The page number to show first: the best match's page, else the first page. */
 export function startPage(info: DocumentInfo, hit: SearchHit | null): number | null {
@@ -30,12 +49,14 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
   onClose: () => void;
 }) {
   const [info, setInfo] = useState<DocumentInfo | null>(null);
-  const [text, setText] = useState<DocumentPageText | null>(null);
+  const [details, setDetails] = useState<FileDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     setInfo(null);
+    setDetails(null);
+    fileDetails(id).then((d) => alive && setDetails(d), () => undefined);
     setError(null);
     documentInfo(id).then(
       (d) => alive && setInfo(d),
@@ -46,31 +67,20 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
     };
   }, [id]);
 
-  const current = info ? (page ?? startPage(info, hit)) : null;
-
-  useEffect(() => {
-    if (current === null) return;
-    let alive = true;
-    setText(null);
-    documentPage(id, current).then(
-      (t) => alive && setText(t),
-      () => alive && setText({ no: current, label: null, text: '' }),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [id, current]);
+  const media = info ? mediaKind(info.ext) : null;
+  const sourceId = info?.source?.id ?? hit?.source_id ?? null;
+  // Images and videos show themselves, not their text (EXIF, OCR): no page to load.
+  const current = info && !media ? (page ?? startPage(info, hit)) : null;
 
   const hitLabels = [...new Set([hit?.page, ...(hit?.pages ?? [])].filter(Boolean) as string[])];
   const words = queryWords(query);
   const [said, setSaid] = useState('');
   const labelOf = (p: { no: number; label: string | null }) => p.label ?? String(p.no);
   // The page pills: pages with matches; without any (a file found by name), all pages up to a dozen.
-  const pills = info
+  const pills = info && !media
     ? (hitLabels.length ? info.pages.filter((p) => hitLabels.includes(labelOf(p))) : info.pages.slice(0, 12))
     : [];
   const at = pills.findIndex((p) => p.no === current);
-  const project = hit?.project ?? null;
 
   return (
     <section className="panel fade" aria-label="Vorschau">
@@ -80,7 +90,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
           {info && (
             <div className="panel-meta">
               {info.ext.toUpperCase()}
-              {info.pages.length > 0 && ` · ${info.pages.length} ${info.pages.length === 1 ? 'Seite' : 'Seiten'}`}
+              {!media && info.pages.length > 0 && ` · ${info.pages.length} ${info.pages.length === 1 ? 'Seite' : 'Seiten'}`}
               {` · geändert ${formatDate(info.modified)} · ${formatBytes(info.size)}`}
             </div>
           )}
@@ -100,17 +110,24 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
               <b>{info.status === 'error' ? 'Nicht lesbar:' : 'Noch nicht gelesen.'}</b> {info.note ?? ''}
             </div>
           )}
-          {info.pages.length > 0 && (
+          {media && (
+            <div className="panel-stage media">
+              {media === 'image' ? (
+                <img src={previewUrl(info.id)} alt={info.title || info.name} className="panel-media" />
+              ) : media === 'model' ? (
+                <Suspense fallback={<Loader size="xs" color="dark" aria-label="Lädt" />}>
+                  <div className="panel-model"><IfcViewer url={previewUrl(info.id)} initialTerms={words} /></div>
+                </Suspense>
+              ) : (
+                // Office videos have no subtitles, so no <track>.
+                <video src={previewUrl(info.id)} controls preload="metadata" playsInline aria-label={info.title || info.name}
+                  className="panel-media" />
+              )}
+            </div>
+          )}
+          {!media && info.pages.length > 0 && (
             <div className="panel-stage">
-              <div className="panel-page" aria-live="polite">
-                {text === null ? (
-                  <Loader size="xs" color="dark" aria-label="Lädt" />
-                ) : text.text ? (
-                  <Parts parts={markWords(text.text, words)} />
-                ) : (
-                  <span style={{ color: 'var(--d-faint)' }}>Auf dieser Seite wurde kein Text gefunden.</span>
-                )}
-              </div>
+              {current !== null && <HitExcerpt docId={id} pageNo={current} words={words} />}
             </div>
           )}
           {pills.length > 0 && (
@@ -128,48 +145,27 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
               </div>
             </div>
           )}
-          {info.ocr && <div className="panel-note">Text per Texterkennung (OCR) gelesen; er kann vom Original abweichen.</div>}
+          {info.ocr && <div className="panel-note">Text aus der Texterkennung, kann abweichen.</div>}
           <div className="panel-actions">
             <Link className="primary-button" style={{ flex: 1 }} to={fileHref(info.id, query, current)}>Datei öffnen</Link>
-            {info.open_url && <a className="outline-button" href={info.open_url}>Im Finder</a>}
+            {sourceId && (
+              <Link className="outline-button" to={folderHref(sourceId, folderOf(info.path), { datei: info.id, q: query })}>
+                Im Ordner anzeigen
+              </Link>
+            )}
+            {finderHref(info.open_url) && <a className="outline-button" href={finderHref(info.open_url)!}>Im Finder</a>}
             <button type="button" className="quiet-button"
-              onClick={() => void navigator.clipboard?.writeText(info.open_url ?? info.path).then(() => setSaid('Pfad kopiert'), () => setSaid('Kopieren nicht möglich'))}>
+              onClick={() => void navigator.clipboard?.writeText(nasCopyText(info.open_url, info.path)).then(() => setSaid('Pfad kopiert'), () => setSaid('Kopieren nicht möglich'))}>
               Pfad kopieren
             </button>
           </div>
           <span className="bnb-sr-only" role="status">{said}</span>
-          <div className="panel-grid">
-            <div>
-              <div className="label">Projekt</div>
-              {project ? <><span className="pnr">{project.number}</span> {project.name}</> : '–'}
-            </div>
-            <div>
-              <div className="label">Phase</div>
-              {project?.phase ?? '–'}
-            </div>
-            <div>
-              <div className="label">Quelle</div>
-              {hit?.source ?? '–'}
-            </div>
-            <div>
-              <div className="label">Gelesen</div>
-              {readAs(info)}
-            </div>
+          {details ? <FileFacts file={details} hits={hit?.places ?? undefined} columns={2} /> : null}
+          <div className="path" style={{ marginTop: 0 }}>
+            <PathCrumbs sourceId={sourceId} sourceName={info.source?.name ?? hit?.source} path={info.path} fileId={info.id} q={query} />
           </div>
-          <div className="path" style={{ marginTop: 0 }}>{info.path}</div>
         </div>
       )}
     </section>
   );
-}
-
-/** Photos and videos are indexed by their metadata (EXIF, IPTC, GPS, duration ...), not by their text. */
-const MEDIA_EXT = new Set(['jpg', 'jpeg', 'png', 'tif', 'tiff', 'heic', 'mp4', 'm4v', 'mov', 'mkv', 'avi']);
-
-/** The "Gelesen" fact: what Dossra read from the file. Exported for the tests. */
-export function readAs(info: Pick<DocumentInfo, 'status' | 'ocr' | 'ext'>): string {
-  if (info.status === 'error') return 'nicht lesbar';
-  if (info.status !== 'indexed') return 'noch nicht';
-  if (MEDIA_EXT.has(info.ext.toLowerCase())) return info.ocr ? 'Metadaten und OCR' : 'Metadaten';
-  return info.ocr ? 'mit OCR' : 'Text';
 }

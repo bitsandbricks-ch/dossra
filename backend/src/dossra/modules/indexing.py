@@ -10,6 +10,8 @@
 - ``index.rebuild`` rebuilds the whole index from the database (after an upgrade or a lost volume).
 - ``index.hash_missing`` computes the SHA-256 content hash of files that don't have one yet (files indexed before
   hashes existed). New and changed files get theirs in ``index.process_pending``. See docs/duplicates.md.
+- ``index.read_facts`` reads the facts for the details panel (author, page format, camera, see extract/meta.py) of
+  files indexed before they existed or before ``FACTS_VERSION`` was raised: no OCR, the search index stays as it is.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import Integer, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from ..core import joblog, jobs
@@ -40,15 +42,18 @@ from ..core.models import (
     Document,
     DocumentPage,
     Norm,
+    NormPage,
     Project,
     ProjectFolder,
     Source,
 )
-from ..extract import IMAGE_EXT, SUPPORTED, TEXT_EXT, VIDEO_EXT, VIDEO_READ_BYTES, ExtractError, extract
+from ..extract import IMAGE_EXT, READ_ENDS, SUPPORTED, TEXT_EXT, VIDEO_READ_BYTES, ExtractError, Page, extract
 from ..extract.filetype import SNIFF_BYTES, resolve
+from ..extract.meta import FACTS_VERSION, PHOTO_FACTS, text_facts
 from ..providers.runtime import instance
 from ..providers.sdk import NotFound, ProviderError
 from ..search.index import IndexDoc, get_index
+from . import features
 from .licence import indexing_allowed
 
 log = logging.getLogger("dossra.indexing")
@@ -60,6 +65,7 @@ ERROR_RETRY = timedelta(days=1)
 HASH_BATCH = 200
 SYNC_LINES = 100  # per kind (new, changed, deleted): files named one by one in the sync job's log
 DOC_PROCESSING = "processing"
+SWITCHED_OFF = "Inhalt ausgeschaltet (System › Funktionen): nur Name und Ordner durchsuchbar"
 
 
 # --- helpers ------------------------------------------------------------------------------------------------------
@@ -85,7 +91,8 @@ def _index_docs(doc: Document, pages: list[DocumentPage], meta: SourceMeta) -> l
     folder = doc.rel_path.rsplit("/", 1)[0] if "/" in doc.rel_path else ""
     base = {"kind": "file", "doc_id": str(doc.id), "title": doc.title or doc.name.rsplit(".", 1)[0].replace("_", " "),
             "name": doc.name, "path": folder, "groups": doc.groups, "mtime": doc.mtime, "ext": doc.ext,
-            "source": str(doc.source_id), "projects": meta.projects(doc.rel_path)}
+            "source": str(doc.source_id), "projects": meta.projects(doc.rel_path),
+            "rel_path": doc.rel_path}
     if not pages:
         return [IndexDoc(key=f"{doc.id}:0", content="", **base)]
     return [IndexDoc(key=f"{doc.id}:{p.page_no}", content=p.text, page=p.page_no, page_label=p.label, **base)
@@ -218,6 +225,7 @@ def sync_source(ctx: JobContext) -> dict:
         src.last_sync_at = datetime.now(UTC)
         src.last_status = (f"{len(files)} Dateien, {new} neu, {changed} geändert, {removed} gelöscht, "
                            f"{unchanged} unverändert")
+        _refresh_norm_texts(s, changed=listed["Geändert"] + listed["Neu"], touched=regrouped > 0 or bool(gone))
         joblog.step("Neue Dateien zum Indexieren einplanen")
         jobs.enqueue(s, kind="index.process_pending", idempotency_key=f"pending:after:{ctx.job_id}",
                      dedupe_key=jobs.ALL)
@@ -225,6 +233,25 @@ def sync_source(ctx: JobContext) -> dict:
         get_index().delete_document(str(doc_id))
     return {"files": len(files), "new": new, "changed": changed, "unchanged": unchanged, "removed": removed,
             "regrouped": regrouped}
+
+
+def _refresh_norm_texts(s: Session, changed: list[str], touched: bool) -> None:
+    """Grundlagen entries whose full text comes from a NAS file or folder follow it: new NAS groups or a deleted file
+    reach the index at once (norms.reindex); a changed file is read again once its new text is in."""
+    linked = s.execute(select(Norm.id, Norm.file_path).where(Norm.text_indexed.is_(True), Norm.file_path.is_not(None),
+                                                             Norm.upload_name.is_(None))).all()
+    if not linked:
+        return
+    hit = False
+    for nid, path in linked:
+        path = path.strip("/")
+        if any(c == path or c.startswith(path + "/") for c in changed):
+            hit = True
+            s.get(Norm, nid).text_status = "wartet"
+            jobs.enqueue(s, kind="grundlagen.load_text", payload={"norm_id": str(nid)}, dedupe_key=str(nid),
+                         run_after=datetime.now(UTC) + timedelta(minutes=10))
+    if touched or hit:
+        jobs.enqueue(s, kind="norms.reindex", dedupe_key=jobs.ALL)
 
 
 def _log_sync(listed: dict[str, list[str]], unchanged: int) -> None:
@@ -259,14 +286,14 @@ def _reading_job_running(s: Session) -> bool:
 def read_order(ext: str) -> int:
     """Which files to read first, by file type: the quick ones, so that a big archive is searchable soon and a text
     file never waits behind hundreds of scans. 0: types Dossra does not read (name and folder only, nothing to
-    fetch), 1: plain text (txt, csv, md, ...), 2: Office, IFC, DXF, 3: PDF (may need OCR), 4: images and videos."""
+    fetch), 1: plain text (txt, csv, md, ...), 2: Office, IFC, DXF, 3: PDF (may need OCR), 4: images, videos and audio."""
     if ext not in SUPPORTED:
         return 0
     if ext in TEXT_EXT:
         return 1
     if ext == "pdf":
         return 3
-    if ext in IMAGE_EXT or ext in VIDEO_EXT:
+    if ext in IMAGE_EXT or ext in READ_ENDS:
         return 4
     return 2
 
@@ -280,7 +307,7 @@ def _claim_pending(limit: int) -> list[uuid.UUID]:
             "CASE WHEN ext = ANY(:text_ext) THEN 1 WHEN ext = 'pdf' THEN 3 WHEN ext = ANY(:media_ext) THEN 4 "
             "WHEN ext = ANY(:supported) THEN 2 ELSE 0 END, "  # read_order() in SQL
             "mtime DESC FOR UPDATE SKIP LOCKED LIMIT :n) RETURNING id"),
-            {"n": limit, "text_ext": sorted(TEXT_EXT), "media_ext": sorted(IMAGE_EXT | VIDEO_EXT),
+            {"n": limit, "text_ext": sorted(TEXT_EXT), "media_ext": sorted(IMAGE_EXT | READ_ENDS),
              "supported": sorted(SUPPORTED)}).scalars().all()
     return list(rows)
 
@@ -305,7 +332,9 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
         provider = instance(src)
         ref, ext, size, rel_path = d.ref, d.ext, d.size, d.rel_path
         ocr_scans, ocr_images = src.ocr_enabled, src.ocr_images
+        switches = features.get(s)  # System › Funktionen
     pages = []
+    meta: dict = {}
     title = note = None
     ocr_used = False
     error = None
@@ -313,10 +342,13 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
     max_bytes = settings.extract_max_mb * 1024 * 1024
     digest = None
     try:
-        if ext in VIDEO_EXT:  # read at both ends only (metadata), so no size limit
-            head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
-            ex = extract(head, ext, path=rel_path, tail=tail, size=size)
-            pages, title, note = ex.pages, ex.title, ex.note
+        if ext in READ_ENDS:  # videos and audio: read at both ends only (metadata), so no size limit
+            if not features.reads(switches, ext)[0]:
+                note = SWITCHED_OFF
+            else:
+                head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
+                ex = extract(head, ext, path=rel_path, tail=tail, size=size)
+                pages, title, note, meta = ex.pages, ex.title, ex.note, ex.meta
         else:
             # The content decides how to read a file, the name is a hint (extract/filetype.py): a log without an
             # extension is read as text, a binary file named .txt is not.
@@ -325,10 +357,14 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
                 digest = hashlib.sha256(data).hexdigest()
             head = data if data is not None else asyncio.run(provider.read_ends(ref, size, SNIFF_BYTES))[0]
             as_ext, type_note = resolve(ext, head, SUPPORTED)
+            # System › Funktionen: content that is switched off is found by name and folder only.
+            read, ocr_on, photo_meta = features.reads(switches, as_ext or ext)
             if as_ext is None:
                 note = type_note or "Nur Dateiname und Ordner durchsuchbar"
                 if type_note:  # name and content disagree: a problem for the source browser
                     status = DOC_ERROR
+            elif not read:
+                note = SWITCHED_OFF
             elif size > max_bytes:
                 note = "Datei zu gross: nur Name und Ordner durchsuchbar"
             else:
@@ -337,9 +373,14 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
                     digest = hashlib.sha256(data).hexdigest()
                 # Images: metadata only, unless the source opts in to OCR for text in pictures.
                 ocr = ocr_images if as_ext in IMAGE_EXT else ocr_scans
-                ex = extract(data, as_ext, path=rel_path, ocr=ocr and size <= settings.ocr_max_mb * 1024 * 1024,
+                ex = extract(data, as_ext, path=rel_path,
+                             ocr=ocr and ocr_on and size <= settings.ocr_max_mb * 1024 * 1024,
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
                 pages, title, ocr_used, note = ex.pages, ex.title, ex.ocr_used, type_note or ex.note
+                meta = {**text_facts([p for p in pages if p.label != "Bildinfo"]), **ex.meta}
+                if not photo_meta:  # System › Funktionen: no camera, place or author of photos
+                    pages = [p for p in pages if p.label != "Bildinfo"]
+                    meta = {k: v for k, v in meta.items() if k not in PHOTO_FACTS}
     except NotFound:
         file_line(rel_path, "Nicht mehr vorhanden", "wird beim nächsten Abgleich entfernt")
         return None  # deleted meanwhile; the next sync removes it
@@ -360,6 +401,7 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
                 s.add(DocumentPage(document_id=doc_id, page_no=i, label=p.label, text=p.text))
         d.title = title[:1000] if title else None
         d.page_count, d.ocr_used = len(pages), ocr_used
+        d.meta = {**meta, "v": FACTS_VERSION}
         d.error = error or note
         d.indexed_at = datetime.now(UTC)
     _log_result(rel_path, ext, status, error, note, pages, ocr_used)
@@ -413,6 +455,11 @@ def process_pending(ctx: JobContext) -> dict:
         if not indexing_allowed(s):
             log.warning("no valid licence: indexing paused, pending files wait")
             return {"skipped": "licence"}
+        # Only one reading job runs at a time (dedupe key "all"), so a file still "processing" now was left by a run
+        # that stopped mid-batch (server restart, crash): it is read again.
+        left = s.execute(update(Document).where(Document.status == DOC_PROCESSING).values(status=DOC_PENDING)).rowcount
+        if left:
+            log.info("%s Dateien aus einem abgebrochenen Lauf werden neu gelesen", swiss(left))
         meta_ids = set(s.scalars(select(Document.id).where(Document.status == "meta")))
     ids = _claim_pending(BATCH)
     joblog.step("Dateien lesen und indexieren")
@@ -439,6 +486,9 @@ def process_pending(ctx: JobContext) -> dict:
                          dedupe_key=jobs.ALL)
         elif s.scalar(select(_missing_hash().exists())):
             jobs.enqueue(s, kind="index.hash_missing", idempotency_key=f"hash:after:{ctx.job_id}",
+                         dedupe_key=jobs.ALL)
+        elif s.scalar(select(_missing_facts().exists())):
+            jobs.enqueue(s, kind="index.read_facts", idempotency_key=f"facts:after:{ctx.job_id}",
                          dedupe_key=jobs.ALL)
     skipped = sum(1 for st in done.values() if st == DOC_ERROR)
     return {"done": len(done) - skipped, "skipped": skipped, "failed": len(ids) - len(done), "more": len(ids) == BATCH}
@@ -489,7 +539,80 @@ def hash_missing(ctx: JobContext) -> dict:
         with session_scope() as s:
             jobs.enqueue(s, kind="index.hash_missing", idempotency_key=f"hash:next:{ctx.job_id}",
                          dedupe_key=jobs.ALL)
+    else:
+        with session_scope() as s:
+            if s.scalar(select(_missing_facts().exists())):
+                jobs.enqueue(s, kind="index.read_facts", idempotency_key=f"facts:after:{ctx.job_id}",
+                             dedupe_key=jobs.ALL)
     return {"hashed": done, "more": more}
+
+
+# --- file facts for the details panel (extract/meta.py) -------------------------------------------------------------
+
+FACTS_BATCH = 50
+
+
+def _missing_facts():
+    """Read files whose facts are missing or from an older FACTS_VERSION (files read before the details panel)."""
+    version = func.coalesce(Document.meta["v"].astext.cast(Integer), 0)
+    return select(Document.id).where(Document.status == DOC_INDEXED, version < FACTS_VERSION,
+                                     Document.ext.in_(sorted(SUPPORTED)))
+
+
+@jobs.handler("index.read_facts")
+def read_facts(ctx: JobContext) -> dict:
+    """Read the facts (author, page format, camera ...) of files indexed before they existed. No OCR and no change
+    to the text or the search index: only ``document.meta``."""
+    with session_scope() as s:
+        rows = s.execute(select(Document.id, Document.ref, Document.ext, Document.size, Document.source_id, Document.rel_path)
+                         .where(Document.id.in_(_missing_facts().limit(FACTS_BATCH)))).all()
+        providers = {sid: instance(s.get(Source, sid)) for sid in {r.source_id for r in rows}}
+        switches = features.get(s)
+    joblog.step("Angaben zu den Dateien lesen")
+    max_bytes = get_settings().extract_max_mb * 1024 * 1024
+    done = 0
+    for i, r in enumerate(rows):
+        joblog.progress(i, len(rows))
+        facts: dict = {}
+        try:
+            facts = _facts_of(providers[r.source_id], r.ref, r.ext, r.size, r.rel_path, max_bytes, switches)
+        except (NotFound, ProviderError, ExtractError) as exc:
+            log.info("facts not read for %s: %s", r.rel_path, exc)
+        except Exception as exc:  # noqa: BLE001 - one odd file must not stop the batch
+            log.warning("facts failed for %s: %r", r.rel_path, exc)
+        with session_scope() as s:
+            d = s.get(Document, r.id)
+            if d is None:
+                continue
+            pages = [Page(p.label or "", p.text) for p in s.scalars(select(DocumentPage).where(
+                DocumentPage.document_id == r.id, DocumentPage.label != "Bildinfo"))]
+            # OCR facts can only come from a full read: keep the ones an earlier read found.
+            kept = {k: v for k, v in (d.meta or {}).items() if k in ("ocr_pages", "uncertain_pages")}
+            d.meta = {**text_facts(pages), **kept, **facts, "v": FACTS_VERSION}
+            done += 1
+    more = len(rows) == FACTS_BATCH
+    if more:
+        with session_scope() as s:
+            jobs.enqueue(s, kind="index.read_facts", idempotency_key=f"facts:next:{ctx.job_id}", dedupe_key=jobs.ALL)
+    return {"files": done, "more": more}
+
+
+def _facts_of(provider, ref: str, ext: str, size: int, rel_path: str, max_bytes: int, switches) -> dict:  # noqa: ANN001
+    if ext in READ_ENDS:
+        head, tail = asyncio.run(provider.read_ends(ref, size, VIDEO_READ_BYTES))
+        facts = extract(head, ext, path=rel_path, tail=tail, size=size).meta
+        as_ext = ext
+    else:
+        if size > max_bytes:
+            return {}
+        data = asyncio.run(provider.read_file(ref, max_bytes))
+        as_ext, _ = resolve(ext, data, SUPPORTED)
+        if as_ext is None:
+            return {}
+        facts = extract(data, as_ext, path=rel_path, ocr=False).meta
+    if not features.reads(switches, as_ext)[2]:  # photo metadata switched off
+        facts = {k: v for k, v in facts.items() if k not in PHOTO_FACTS}
+    return facts
 
 
 # --- metadata changes ---------------------------------------------------------------------------------------------
@@ -559,12 +682,30 @@ def norm_index_doc(n: Norm) -> IndexDoc:
                     ext="norm", source=n.publisher)
 
 
+def norm_text_docs(s: Session, n: Norm) -> list[IndexDoc]:
+    """One index entry per page of the entry's full text ("Volltext im Index"), so a hit names its page.
+    Text from a file on the NAS (a linked file, or each file of a linked folder) is visible only to that file's NAS
+    groups; text from a public link or an uploaded copy to everyone in the office."""
+    if not (n.text_indexed and n.text_status == "geladen"):
+        return []
+    pages = list(s.scalars(select(NormPage).where(NormPage.norm_id == n.id).order_by(NormPage.page_no)))
+    doc_ids = {p.document_id for p in pages if p.document_id}
+    groups = dict(s.execute(select(Document.id, Document.groups).where(Document.id.in_(doc_ids))).all()) if doc_ids \
+        else {}
+    # A page from a NAS file carries that file's groups; a public text or an uploaded copy is for the whole office.
+    return [IndexDoc(key=f"norm:{n.id}:{p.page_no}", kind="norm", doc_id=str(n.id), title=f"{n.code} {n.title}",
+                     name=n.code, path=n.edition, content=p.text, page=p.page_no, page_label=p.label,
+                     groups=list(groups.get(p.document_id) or []) if p.document_id else ["*"],
+                     mtime=n.text_loaded_at or n.updated_at or datetime.now(UTC), ext="norm", source=n.publisher)
+            for p in pages]
+
+
 def reindex_norms() -> int:
     with session_scope() as s:
         norms = list(s.scalars(select(Norm)))
         idx = get_index()
         idx.delete_kind("norm")
-        idx.replace_many({str(n.id): [norm_index_doc(n)] for n in norms})
+        idx.replace_many({str(n.id): [norm_index_doc(n), *norm_text_docs(s, n)] for n in norms})
     return len(norms)
 
 

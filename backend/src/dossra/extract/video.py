@@ -58,10 +58,29 @@ def extract_video(head: bytes, tail: bytes, size: int) -> Extracted:
         return Extracted(note="Video ohne Metadaten (ffprobe fehlt)")
     info = _ffprobe(head, tail, size)
     lines = video_lines(info)
-    return Extracted(pages=[Page("Videoinfo", "\n".join(lines))] if lines else [])
+    return Extracted(pages=[Page("Videoinfo", "\n".join(lines))] if lines else [], meta=video_facts(lines, info))
 
 
-def _ffprobe(head: bytes, tail: bytes, size: int) -> dict:
+def video_facts(lines: list[str], info: dict) -> dict:
+    """Duration (seconds), pixels, day taken, camera and GPS for the details panel, from the Videoinfo lines."""
+    values = dict(line.split(": ", 1) for line in lines if ": " in line)
+    out: dict = {}
+    seconds = _number((info.get("format") or {}).get("duration"))
+    if seconds:
+        out["duration"] = round(seconds)
+    size = re.match(r"(\d+) x (\d+)", values.get("Auflösung", ""))
+    if size:
+        out["pixels"] = f"{size.group(1)} × {size.group(2)}"
+    taken = re.match(r"(\d\d)\.(\d\d)\.(\d{4})", values.get("Aufgenommen", ""))
+    if taken:
+        out["taken"] = f"{taken.group(3)}-{taken.group(2)}-{taken.group(1)}"
+    for label, key in (("Kamera", "camera"), ("GPS", "gps")):
+        if values.get(label):
+            out[key] = values[label]
+    return out
+
+
+def _ffprobe(head: bytes, tail: bytes, size: int, kind: str = "Video") -> dict:
     with tempfile.TemporaryDirectory(prefix="dossra-video-") as tmp:
         path = Path(tmp) / "video"
         with path.open("wb") as fh:
@@ -74,14 +93,14 @@ def _ffprobe(head: bytes, tail: bytes, size: int) -> dict:
             run = subprocess.run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", str(path)],
                                  capture_output=True, timeout=FFPROBE_SECONDS, check=False)
         except subprocess.TimeoutExpired as exc:
-            raise ExtractError("Video nicht lesbar: Zeitüberschreitung") from exc
+            raise ExtractError(f"{kind} nicht lesbar: Zeitüberschreitung") from exc
     try:
         info = json.loads(run.stdout or b"{}")
     except ValueError:
         info = {}
     if not info.get("streams"):
         log.debug("ffprobe failed: %s", run.stderr[:500])
-        raise ExtractError("Video nicht lesbar: Datei ist beschädigt oder unvollständig")
+        raise ExtractError(f"{kind} nicht lesbar: Datei ist beschädigt oder unvollständig")
     return info
 
 

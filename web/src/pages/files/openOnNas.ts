@@ -45,3 +45,13 @@ export function openAction(os: Os, openUrl: string | null, path: string): OpenAc
   if (os === 'mac' && openUrl) return { label: 'Im Finder öffnen', href: openUrl, copy: openUrl, copied: 'Kopiert' };
   return { label: null, href: null, copy: openUrl ?? path, copied: 'Kopiert' };
 }
+
+/** What "Pfad kopieren" puts on the clipboard on this system: \\nas\... on Windows, else the smb:// address or the path. */
+export function nasCopyText(openUrl: string | null, fallback: string, os: Os = detectOs()): string {
+  return openAction(os, openUrl, fallback).copy;
+}
+
+/** The smb:// link for "Im Finder öffnen", only on a Mac (Windows and other systems can't open it from a page). */
+export function finderHref(openUrl: string | null, os: Os = detectOs()): string | null {
+  return os === 'mac' && openUrl ? openUrl : null;
+}

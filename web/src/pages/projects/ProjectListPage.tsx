@@ -3,16 +3,22 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
+import { useFeatures } from '../../features';
 import { listProjects, STATUS_LABEL, type ProjectStatus, type ProjectSummary } from './api';
 
 const STATUSES: (ProjectStatus | '')[] = ['aktiv', 'abgeschlossen', 'archiviert', ''];
 
 export function ProjectListPage() {
   const me = useMe();
+  // Named by the office's preset: Projekte, Mandanten, Liegenschaften, Aufträge (System › Funktionen).
+  const { labels } = useFeatures();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
   const status = params.get('status') ?? 'aktiv';
+  // Typ filter (Idee 22): only shown when more than one type is in the list. Filtered here, not on the server, so the
+  // chips can show every type in use.
+  const typ = params.get('typ') ?? '';
   const [rows, setRows] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,18 +42,21 @@ export function ProjectListPage() {
     setParams(next, { replace: true });
   }
 
+  const typesInUse = rows ? [...new Map(rows.map((r) => [r.type, r.type_label])).entries()] : [];
+  const shown = rows && typ ? rows.filter((r) => r.type === typ) : rows;
+
   return (
     <div className="pj">
       <div className="search-head">
         <div className="row">
-          <span className="label">Projekte</span>
+          <span className="label">{labels.projects}</span>
           {isAdmin(me) && (
             <Link to="/projekte/neu" className="open-button">
-              Neues Projekt
+              {labels.new_project}
             </Link>
           )}
         </div>
-        <input className="search-input" placeholder="Nummer, Name oder Ort" value={q} aria-label="Projekte filtern"
+        <input className="search-input" placeholder="Nummer, Name oder Ort" value={q} aria-label={`${labels.projects} filtern`}
           onChange={(e) => setParam('q', e.currentTarget.value)} />
         <div className="search-meta">
           {STATUSES.map((s) => (
@@ -56,9 +65,20 @@ export function ProjectListPage() {
               {s ? STATUS_LABEL[s] : 'Alle'}
             </button>
           ))}
-          {rows && (
+          {(typesInUse.length > 1 || typ) && (
+            <>
+              <span aria-hidden="true">·</span>
+              {[['', 'Alle Typen'], ...typesInUse].map(([t, label]) => (
+                <button key={t || 'alle-typen'} type="button" className={typ === t ? 'chip' : 'chip-add'} aria-pressed={typ === t}
+                  onClick={() => setParam('typ', t)}>
+                  {label}
+                </button>
+              ))}
+            </>
+          )}
+          {shown && (
             <span>
-              <b>{rows.length}</b> {rows.length === 1 ? 'Projekt' : 'Projekte'}
+              <b>{shown.length}</b> {shown.length === 1 ? labels.project : labels.projects}
             </span>
           )}
         </div>
@@ -70,14 +90,14 @@ export function ProjectListPage() {
         </div>
       )}
 
-      {rows && rows.length === 0 && !error && (
+      {shown && shown.length === 0 && !error && (
         <div className="notice">
-          <span className="label">Keine Projekte</span>
-          <div>{q ? `Kein Projekt passt zu «${q}».` : 'Hier gibt es noch keine Projekte.'}</div>
+          <span className="label">Keine {labels.projects}</span>
+          <div>{q ? `Nichts passt zu «${q}».` : `Hier gibt es noch keine ${labels.projects}.`}</div>
         </div>
       )}
 
-      {rows && rows.length > 0 && (
+      {shown && shown.length > 0 && (
         <div className="planliste-wrap">
           <table className="planliste">
             <thead>
@@ -90,7 +110,7 @@ export function ProjectListPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((p) => (
+              {shown.map((p) => (
                 <tr key={p.id} onClick={() => navigate(`/projekte/${p.id}`)}>
                   <td className="pnr">{p.number}</td>
                   <td>
@@ -99,6 +119,7 @@ export function ProjectListPage() {
                       {p.name}
                     </Link>
                     {p.visibility === 'mitglieder' && <span className="ext">nur Mitglieder</span>}
+                    {typesInUse.length > 1 && <span className="pj-type">{p.type_label}</span>}
                     {p.tags.length > 0 && (
                       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
                         {p.tags.map((t) => (

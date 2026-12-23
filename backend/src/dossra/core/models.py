@@ -12,6 +12,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Identity,
     Index,
@@ -139,6 +140,8 @@ class Document(Base):
     # SHA-256 of the content (System › Doppelte Dateien). None = not read yet; NO_HASH = not hashed (too large or
     # unreadable), so the backfill job doesn't try again until the file changes.
     sha256: Mapped[str | None] = mapped_column(String(64))
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"),
+                                                comment="facts for the details panel, see extract/meta.py")
     indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created()
     __table_args__ = (
@@ -160,6 +163,21 @@ class DocumentPage(Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class NormPage(Base):
+    """Full text of a Grundlagen entry, page by page, when "Volltext im Index" is on (modules/grundlagen.py)."""
+
+    __tablename__ = "norm_page"
+    norm_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("norm.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    page_no: Mapped[int] = mapped_column(Integer, primary_key=True)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    # The NAS file the page was read from (a linked file or a file in a linked folder): the page carries that file's
+    # NAS groups in the index and goes when the file goes. None for a public link or an uploaded copy.
+    document_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                          ForeignKey("document.id", ondelete="CASCADE"))
+
+
 # --- projects -------------------------------------------------------------------------------------------------------
 
 PROJECT_ROLES = ("leitung", "mitarbeit", "lesen")
@@ -170,6 +188,8 @@ class Project(Base):
     id: Mapped[uuid.UUID] = pk()
     number: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String(300), nullable=False)
+    # Project type (modules/project_types.py): decides which module parts (tabs) the project shows.
+    type: Mapped[str] = mapped_column(String(20), nullable=False, default="allgemein", server_default="allgemein")
     phase: Mapped[str | None] = mapped_column(String(100), comment="SIA 112 phase, e.g. Ausführung")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="aktiv")
     address: Mapped[str | None] = mapped_column(String(300))
@@ -185,6 +205,31 @@ class Project(Base):
         CheckConstraint("visibility IN ('buero', 'mitglieder')", name="ck_project_visibility"),
         CheckConstraint("status IN ('aktiv', 'abgeschlossen', 'archiviert')", name="ck_project_status"),
     )
+
+
+class ProjectSite(Base):
+    """Grundstück tab: what free sources say about the project's parcel, fetched once and kept with its date.
+    ``data`` holds every section shown (modules/site.py); the columns below are copies for search (zone:W3)."""
+
+    __tablename__ = "project_site"
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="CASCADE"),
+                                                  primary_key=True)
+    # What the lookup started from (address or EGRID). When the project's address changes, the data is fetched again.
+    query: Mapped[str] = mapped_column(String(400), nullable=False)
+    # 'laeuft': a job is fetching; 'fertig': data is there (sections may still say "nicht gefunden"); 'fehler'.
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="laeuft")
+    egrid: Mapped[str | None] = mapped_column(String(20), index=True)
+    parcel: Mapped[str | None] = mapped_column(String(40))
+    zone: Mapped[str | None] = mapped_column(String(20), index=True)
+    es: Mapped[str | None] = mapped_column(String(5))
+    ground_class: Mapped[str | None] = mapped_column(String(10), comment="seismic ground class A-F (SIA 261)")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'"))
+    error: Mapped[str | None] = mapped_column(Text)
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Official ÖREB extract (PDF), kept in DOSSRA_DATA_DIR/site/<project id>/ (Mike 2026-12-21: never on the NAS).
+    oereb_pdf_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    oereb_pdf_name: Mapped[str | None] = mapped_column(String(200))
+    __table_args__ = (CheckConstraint("status IN ('laeuft', 'fertig', 'fehler')", name="ck_project_site_status"),)
 
 
 class ProjectFolder(Base):
@@ -210,14 +255,39 @@ class ProjectMember(Base):
     __table_args__ = (CheckConstraint("role IN ('leitung', 'mitarbeit', 'lesen')", name="ck_member_role"),)
 
 
+class FileVisit(Base):
+    """When someone last opened a file's page: the Start page card "Zuletzt geöffnet". Only the person sees their own."""
+
+    __tablename__ = "file_visit"
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("document.id", ondelete="CASCADE"),
+                                                   primary_key=True)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SavedSearchSeen(Base):
+    """When someone last opened a saved search: files new or changed since then count as "neu" on the Start page."""
+
+    __tablename__ = "saved_search_seen"
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               primary_key=True)
+    saved_search_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True),
+                                                       ForeignKey("saved_search.id", ondelete="CASCADE"), primary_key=True)
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 # --- norms ----------------------------------------------------------------------------------------------------------
 
-NORM_STATUSES = ("gültig", "ersetzt", "zurückgezogen", "Entwurf")
+NORM_STATUSES = ("gültig", "wird ersetzt", "ersetzt", "zurückgezogen", "Entwurf")
+
+# The Grundlagen packs (docs/grundlagen.md). Keys are stored; the web UI shows the German names.
+NORM_PACKS = ("bau_ch", "recht_ch", "technik", "eu_recht", "audit", "it", "eigene", "vertraege")
 
 
 class Norm(Base):
-    """One entry of the office's norm register. Never holds norm text: number, edition, sections and the office's own
-    notes only, plus a link to the publisher's viewer (SIA licence, see docs/norms.md)."""
+    """One entry of the office's norm register: number, edition, sections and the office's own notes, a link to the
+    publisher's viewer, and, only when switched on for the entry, its full text (norm_page, docs/grundlagen.md)."""
 
     __tablename__ = "norm"
     id: Mapped[uuid.UUID] = pk()
@@ -235,6 +305,25 @@ class Norm(Base):
                                                          server_default=text("'[]'"))
     viewer_url: Mapped[str | None] = mapped_column(String(1000))
     office_note: Mapped[str | None] = mapped_column(Text)
+    # Grundlagen: which pack the entry belongs to, where its full text is (a public link such as Fedlex, or a file
+    # in the office's archive), and a deadline for contracts. Paid standards (SIA, SN, EN, ISO, DIN) never get a
+    # full text: modules/grundlagen.py refuses it.
+    pack: Mapped[str] = mapped_column(String(20), nullable=False, default="bau_ch", server_default="bau_ch")
+    full_text_url: Mapped[str | None] = mapped_column(String(1000))
+    file_path: Mapped[str | None] = mapped_column(String(1000),
+                                                  comment="Path of a file or folder on the NAS, e.g. a contract")
+    deadline: Mapped[date | None] = mapped_column(Date, comment="Contracts: last day to give notice or act")
+    # Volltext im Index: the text is loaded from full_text_url or file_path into norm_page and indexed with page
+    # numbers. Switching it off deletes the stored text but keeps the link, so an entry can go back to link-only
+    # when a publisher changes its terms or objects. licence_note says where the text comes from and on what terms.
+    text_indexed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    licence_note: Mapped[str | None] = mapped_column(Text)
+    text_status: Mapped[str | None] = mapped_column(String(20), comment="wartet | geladen | fehler")
+    text_error: Mapped[str | None] = mapped_column(String(500))
+    text_pages: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    text_loaded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The office's own copy, uploaded in Dossra: stored as DATA_DIR/grundlagen/<id>.pdf, never sent anywhere.
+    upload_name: Mapped[str | None] = mapped_column(String(300), comment="Original file name of the uploaded PDF")
     # False until someone in the office has checked number, edition and status against the publisher's catalogue.
     verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = created()
@@ -242,7 +331,10 @@ class Norm(Base):
                                                  onupdate=func.now(), nullable=False)
     __table_args__ = (
         UniqueConstraint("code", "edition", name="uq_norm_edition"),
-        CheckConstraint("status IN ('gültig', 'ersetzt', 'zurückgezogen', 'Entwurf')", name="ck_norm_status"),
+        CheckConstraint("status IN ('gültig', 'wird ersetzt', 'ersetzt', 'zurückgezogen', 'Entwurf')",
+                        name="ck_norm_status"),
+        CheckConstraint("pack IN ('bau_ch', 'recht_ch', 'technik', 'eu_recht', 'audit', 'it', 'eigene', 'vertraege')",
+                        name="ck_norm_pack"),
     )
 
 
@@ -258,7 +350,7 @@ class ProjectNorm(Base):
 
 
 class Watch(Base):
-    """A public page to watch for changes (VKF fire rules, SIA news, cantonal building law)."""
+    """A public page or law to watch for changes (Fedlex, EUR-Lex, the VKF feed, cantonal building law)."""
 
     __tablename__ = "watch"
     id: Mapped[uuid.UUID] = pk()
@@ -270,6 +362,11 @@ class Watch(Base):
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_status: Mapped[str | None] = mapped_column(String(300))
+    # How the change is found (modules/watch_sources.py): fedlex | eurlex | rss | seite. auto = added by Dossra for a
+    # Grundlagen entry; last_version = newest version seen (a date, a CELEX number or a feed item date).
+    source: Mapped[str] = mapped_column(String(20), nullable=False, default="seite", server_default="seite")
+    auto: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
+    last_version: Mapped[str | None] = mapped_column(String(60))
     created_at: Mapped[datetime] = created()
 
 
@@ -395,6 +492,20 @@ class AuditEvent(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
 
 
+# --- settings -------------------------------------------------------------------------------------------------------
+
+class AppSetting(Base):
+    """Office-wide settings that admins change in the web UI, one JSON value per key (modules/features.py uses
+    "features"). Settings from the environment (core/config.py) stay there; this is only for what changes at runtime."""
+
+    __tablename__ = "app_setting"
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(),
+                                                 nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
 # --- saved searches -------------------------------------------------------------------------------------------------
 
 SAVED_SCOPES = ("privat", "gruppe", "projekt", "buero")
@@ -426,3 +537,213 @@ class SavedSearch(Base):
         CheckConstraint("(scope = 'gruppe') = (group_name IS NOT NULL)", name="ck_saved_search_group"),
         CheckConstraint("scope <> 'projekt' OR project_id IS NOT NULL", name="ck_saved_search_project"),
     )
+
+
+class Chat(Base):
+    """A talk with the AI, private to the person who asked (modules/chats.py has the rules)."""
+
+    __tablename__ = "chat"
+    id: Mapped[uuid.UUID] = pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="CASCADE"),
+                                               nullable=False, index=True)
+    # The files it searches; without a project all of them.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("project.id", ondelete="SET NULL"),
+                                                         index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    # "Antworten im Büro auffindbar": others may find its answers in search, without a name (modules/answers.py).
+    shared: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = created()  # the last question
+
+
+class ChatAnswer(Base):
+    """One question of a chat with its answer. The sources are stored as places (document, page, quotes), never with
+    their text: opening the chat reads them again with today's rights."""
+
+    __tablename__ = "chat_answer"
+    id: Mapped[uuid.UUID] = pk()
+    chat_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("chat.id", ondelete="CASCADE"), nullable=False,
+                                               index=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    question: Mapped[str] = mapped_column(String(500), nullable=False)
+    answer: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    # Question, answer and source titles, folded and lowercase, for search. Empty when nothing was found.
+    search_text: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # "Im Chat weiterfragen" on somebody's answer starts a chat with a copy of it. Only the original is found in search.
+    origin_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("chat_answer.id", ondelete="CASCADE"),
+                                                        index=True)
+    # "Als fraglich gemeldet": still found, but no hint for the AI until it is corrected or asked again.
+    doubted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created()  # of the answer that counts now; a correction renews it
+
+
+class AnswerVersion(Base):
+    """An earlier version of a saved answer, replaced by a correction (modules/answers.py). Who replaced it is only in
+    the audit log."""
+
+    __tablename__ = "answer_version"
+    id: Mapped[uuid.UUID] = pk()
+    answer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("chat_answer.id", ondelete="CASCADE"),
+                                                 nullable=False, index=True)
+    answer: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = created()  # when this version was given, not when it was replaced
+
+# --- public data from federal and canton sources (Idee 17, geodata/) -------------------------------------------------
+
+
+class DataSetting(Base):
+    """On/off for one module or part of geodata/catalog.py, and the state of its last query. No row = the catalogue's
+    default."""
+
+    __tablename__ = "data_setting"
+    key: Mapped[str] = mapped_column(String(80), primary_key=True, comment="module key (ch, sz) or part key (ch.gwr)")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_status: Mapped[str | None] = mapped_column(String(300))
+    last_ok: Mapped[bool | None] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now(), nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+class DataItem(Base):
+    """One entry fetched from a public source (a tender on simap.ch, ...), for the part's own result group in search.
+    Deleted when the part is switched off."""
+
+    __tablename__ = "data_item"
+    id: Mapped[uuid.UUID] = pk()
+    part_key: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    external_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    title: Mapped[str] = mapped_column(String(1000), nullable=False)
+    summary: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str | None] = mapped_column(String(100), comment="e.g. Ausschreibung, Zuschlag")
+    published: Mapped[date | None] = mapped_column(Date)
+    place: Mapped[str | None] = mapped_column(String(200))
+    canton: Mapped[str | None] = mapped_column(String(2))
+    url: Mapped[str | None] = mapped_column(String(1000))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    fetched_at: Mapped[datetime] = created()
+    __table_args__ = (UniqueConstraint("part_key", "external_id", name="uq_data_item_part_external"),)
+# --- privat mode (docs/privat.md) -----------------------------------------------------------------------------------
+
+class TaxItem(Base):
+    """One line of the Steuerordner: a kind of document the tax return needs and the search that finds it. The
+    household can change the search and how many documents it expects (two bank accounts: two statements)."""
+
+    __tablename__ = "tax_item"
+    id: Mapped[uuid.UUID] = pk()
+    label: Mapped[str] = mapped_column(String(200), nullable=False)
+    detail: Mapped[str | None] = mapped_column(String(200), comment="shown under the label, e.g. Arbeitgeber")
+    query: Mapped[str] = mapped_column(String(500), nullable=False, comment="Dossra search syntax; the tax year is added")
+    expected: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Add up the CHF amounts of the documents found (Säule 3a, donations): shown next to the label.
+    sum_amounts: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    __table_args__ = (CheckConstraint("expected >= 1", name="ck_tax_item_expected"),)
+
+
+class BillPayment(Base):
+    """A QR bill someone marked as paid. Dossra never sees payments, so "bezahlt" is always set by hand."""
+
+    __tablename__ = "bill_payment"
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("document.id", ondelete="CASCADE"),
+                                                   primary_key=True)
+    paid_on: Mapped[date] = mapped_column(Date, nullable=False)
+    marked_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+DEADLINE_KINDS = ("ausweis", "vertrag", "versicherung", "garantie")
+
+
+class Deadline(Base):
+    """A date the household must not miss: passport expiry, contract notice, insurance notice, warranty end."""
+
+    __tablename__ = "deadline"
+    id: Mapped[uuid.UUID] = pk()
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    due: Mapped[date] = mapped_column(Date, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300), comment="e.g. Quittung + Anleitung")
+    document_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                          ForeignKey("document.id", ondelete="SET NULL"))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = created()
+    __table_args__ = (
+        CheckConstraint("kind IN ('ausweis', 'vertrag', 'versicherung', 'garantie')", name="ck_deadline_kind"),
+        Index("ix_deadline_due", "due"),
+    )
+
+
+# --- Grundstücke (parcel and building search, Idee 16) --------------------------------------------------------------
+
+class Parcel(Base):
+    """A parcel the office looked up or worked on: public data only (cadastral survey, GWR, zoning, ÖREB). Never owner
+    names: those are personal data and stay with the canton's land register (modules/parcels.py)."""
+
+    __tablename__ = "parcel"
+    id: Mapped[uuid.UUID] = pk()
+    egrid: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    canton: Mapped[str] = mapped_column(String(2), nullable=False)
+    municipality: Mapped[str] = mapped_column(String(100), nullable=False)
+    bfs_nr: Mapped[int | None] = mapped_column(Integer, comment="BFS municipality number")
+    number: Mapped[str] = mapped_column(String(40), nullable=False, comment="parcel number in the municipality")
+    address: Mapped[str | None] = mapped_column(String(300), comment="main address, e.g. 'Lindenstrasse 12'")
+    area_m2: Mapped[int | None] = mapped_column(Integer)
+    zone: Mapped[str | None] = mapped_column(String(40), comment="zone code, e.g. W3")
+    zone_text: Mapped[str | None] = mapped_column(String(300), comment="zone name and figures, e.g. 'W3 · AZ 0.60'")
+    noise_level: Mapped[str | None] = mapped_column(String(20), comment="Lärmempfindlichkeitsstufe, e.g. 'ES II'")
+    oereb_note: Mapped[str | None] = mapped_column(String(500), comment="other public-law restrictions, short")
+    e: Mapped[float | None] = mapped_column(Float, comment="LV95 east")
+    n: Mapped[float | None] = mapped_column(Float, comment="LV95 north")
+    source: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created()
+    __table_args__ = (Index("ix_parcel_place", "canton", "municipality"),)
+
+
+class ParcelBuilding(Base):
+    """A building on a parcel, from the public part of the federal building register (GWR, level A)."""
+
+    __tablename__ = "parcel_building"
+    id: Mapped[uuid.UUID] = pk()
+    parcel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("parcel.id", ondelete="CASCADE"),
+                                                 nullable=False, index=True)
+    egid: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    address: Mapped[str | None] = mapped_column(String(300))
+    year: Mapped[int | None] = mapped_column(SmallInteger, comment="construction year")
+    dwellings: Mapped[int | None] = mapped_column(SmallInteger)
+    category: Mapped[str | None] = mapped_column(String(100))
+    heating: Mapped[str | None] = mapped_column(String(100))
+    __table_args__ = (UniqueConstraint("parcel_id", "egid", name="uq_parcel_building"),)
+
+
+class ParcelCheck(Base):
+    """What one public source (a data part such as ch.inventare) says about a parcel (modules/parcel_data.py)."""
+
+    __tablename__ = "parcel_check"
+    parcel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("parcel.id", ondelete="CASCADE"),
+                                                 primary_key=True)
+    part_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    items: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list,
+                                                        comment="hits: title, summary, kind, url")
+    error: Mapped[str | None] = mapped_column(String(300), comment="the last query failed; items are the ones before")
+    fetched_at: Mapped[datetime] = created()
+
+
+class ParcelImport(Base):
+    """An export from a canton that someone uploaded for a parcel (modules/parcel_imports.py). The file itself is in
+    the data folder; ``data`` holds what was read from it: facts and the features at the parcel. No owner data."""
+
+    __tablename__ = "parcel_import"
+    id: Mapped[uuid.UUID] = pk()
+    parcel_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("parcel.id", ondelete="CASCADE"),
+                                                 nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(300), nullable=False, comment="file name as uploaded")
+    ext: Mapped[str] = mapped_column(String(20), nullable=False)
+    size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    source: Mapped[str] = mapped_column(String(200), nullable=False, comment="who supplied it, shown as the source")
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True),
+                                                          ForeignKey("app_user.id", ondelete="SET NULL"))
+    uploaded_by_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = created()

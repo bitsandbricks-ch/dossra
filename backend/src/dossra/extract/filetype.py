@@ -78,7 +78,10 @@ def detect(head: bytes) -> str:
             if mime.startswith("text/"):
                 return "text"
             if mime not in ("application/octet-stream", "application/x-empty", "inode/x-empty"):
-                return "binary"  # something libmagic knows (DWG, ZIP flavours, ...) that Dossra does not read
+                # Something libmagic knows that Dossra has no reader for. Many CAD and model exports are plain text
+                # with a non-text MIME type (DXF is image/vnd.dxf, IFC/STEP model/step, SVG image/svg+xml): if the
+                # bytes are text, it is text. Only real binaries (DWG, ZIP flavours, ...) are binary.
+                return "text" if looks_like_text(sample) else "binary"
     for sig, kind in _SIGNATURES:
         if sample.startswith(sig):
             return kind
@@ -94,6 +97,10 @@ def resolve(ext: str, head: bytes, readable: set[str]) -> tuple[str | None, str 
         return (ext if ext in readable else None), None  # empty: extract() says "Leere Datei"
     kind = detect(head)
     label = LABELS.get(kind, kind)
+    if kind == "zip" and ext != "zip":
+        # Many formats are ZIPs inside (.pages, .idml, .ifczip, .skp exports ...): only a file named .zip is read
+        # as an archive, the others keep their own rules below.
+        readable = readable - {"zip"}
     if ext in TEXT_LIKE:
         if kind == "text":
             return ext, None

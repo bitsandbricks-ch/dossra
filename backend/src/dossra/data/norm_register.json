@@ -1,5 +1,5 @@
 {
- "_note": "Register entries only: number, edition, title, topics and search words. No norm text. Editions are from general knowledge and marked unverified: check each against the publisher's catalogue before relying on it.",
+ "_note": "Register entries: number, edition, title, topics and search words. Editions are from general knowledge and marked unverified: check each against the publisher's catalogue before relying on it. Laws (Fedlex, EUR-Lex) carry a link to their free full text. VKF fire rules carry the link to their PDF on services2.vkf.ch (checked 2026-12-21) with text_indexed: Dossra loads their text into the office's own index (Mike 2026-12-21; VKF grants no reuse licence, so switch an entry back to link-only if VKF objects). Paid standards (SIA, SN, EN, ISO, DIN) carry no text here; an office can index its own copy.",
  "norms": [
   {
    "code": "SIA 102",
@@ -249,7 +249,9 @@
    ],
    "office_note": "Revision BSV 2026 geplant; Änderungen werden über die Seitenüberwachung gemeldet.",
    "viewer_url": "https://www.bsvonline.ch",
-   "verified": false
+   "verified": false,
+   "full_text_url": "https://services2.vkf.ch/rest/public/georg/bs/publikation/documents/BSPUB-1394520214-57.pdf/content",
+   "text_indexed": true
   },
   {
    "code": "VKF-BSR 15-15",
@@ -268,7 +270,9 @@
     "Holzbau"
    ],
    "viewer_url": "https://www.bsvonline.ch",
-   "verified": false
+   "verified": false,
+   "full_text_url": "https://services2.vkf.ch/rest/public/georg/bs/publikation/documents/BSPUB-1394520214-81.pdf/content",
+   "text_indexed": true
   },
   {
    "code": "VKF-BSR 16-15",
@@ -286,7 +290,9 @@
     "Ausgang"
    ],
    "viewer_url": "https://www.bsvonline.ch",
-   "verified": false
+   "verified": false,
+   "full_text_url": "https://services2.vkf.ch/rest/public/georg/bs/publikation/documents/BSPUB-1394520214-85.pdf/content",
+   "text_indexed": true
   },
   {
    "code": "VKF-BSR 14-15",
@@ -305,7 +311,9 @@
     "Holzfassade"
    ],
    "viewer_url": "https://www.bsvonline.ch",
-   "verified": false
+   "verified": false,
+   "full_text_url": "https://services2.vkf.ch/rest/public/georg/bs/publikation/documents/BSPUB-1394520214-77.pdf/content",
+   "text_indexed": true
   },
   {
    "code": "Lignum-Dokumentation Brandschutz",
@@ -340,6 +348,666 @@
     "Gesamtenergieeffizienz"
    ],
    "viewer_url": "https://www.endk.ch",
+   "verified": false
+  },
+  {
+   "code": "SR 235.1",
+   "edition": "01.09.2023",
+   "title": "Bundesgesetz über den Datenschutz (DSG)",
+   "publisher": "Fedlex",
+   "pack": "recht_ch",
+   "topics": [
+    "Datenschutz"
+   ],
+   "keywords": [
+    "DSG",
+    "Personendaten"
+   ],
+   "verified": false,
+   "full_text_url": "https://www.fedlex.admin.ch/eli/cc/2022/491/de"
+  },
+  {
+   "code": "SR 220",
+   "edition": "1911",
+   "title": "Obligationenrecht (OR)",
+   "publisher": "Fedlex",
+   "pack": "recht_ch",
+   "topics": [
+    "Vertragsrecht"
+   ],
+   "keywords": [
+    "OR",
+    "Werkvertrag",
+    "Auftrag"
+   ],
+   "verified": false,
+   "full_text_url": "https://www.fedlex.admin.ch/eli/cc/27/317_321_377/de"
+  },
+  {
+   "code": "SR 700",
+   "edition": "1979",
+   "title": "Bundesgesetz über die Raumplanung (RPG)",
+   "publisher": "Fedlex",
+   "pack": "recht_ch",
+   "topics": [
+    "Raumplanung"
+   ],
+   "keywords": [
+    "RPG",
+    "Bauzone"
+   ],
+   "verified": false,
+   "full_text_url": "https://www.fedlex.admin.ch/eli/cc/1979/1573_1573_1573/de"
+  },
+  {
+   "code": "SR 151.3",
+   "edition": "2002",
+   "title": "Behindertengleichstellungsgesetz (BehiG)",
+   "publisher": "Fedlex",
+   "pack": "recht_ch",
+   "topics": [
+    "Hindernisfreiheit"
+   ],
+   "keywords": [
+    "BehiG"
+   ],
+   "verified": false,
+   "full_text_url": "https://www.fedlex.admin.ch/eli/cc/2003/667/de"
+  },
+  {
+   "code": "SN EN 1995-1-1",
+   "edition": "2004+A2",
+   "title": "Eurocode 5: Bemessung und Konstruktion von Holzbauten",
+   "publisher": "SNV",
+   "pack": "technik",
+   "topics": [
+    "Tragwerk",
+    "Holzbau"
+   ],
+   "keywords": [
+    "Eurocode 5"
+   ],
+   "verified": false
+  },
+  {
+   "code": "ISO 19650-2",
+   "edition": "2018",
+   "title": "BIM: Informationsmanagement in der Lieferphase",
+   "publisher": "ISO",
+   "pack": "technik",
+   "topics": [
+    "BIM"
+   ],
+   "keywords": [
+    "BIM",
+    "Informationsmanagement"
+   ],
+   "verified": false,
+   "viewer_url": "https://www.iso.org/standard/19650"
+  },
+  {
+   "code": "ISO 19650-1",
+   "edition": "2018",
+   "title": "BIM: Informationsmanagement – Begriffe und Grundsätze",
+   "publisher": "ISO",
+   "pack": "technik",
+   "topics": [
+    "BIM"
+   ],
+   "keywords": [
+    "BIM",
+    "Informationsmanagement"
+   ],
+   "viewer_url": "https://www.iso.org/standard/19650",
+   "verified": false
+  },
+  {
+   "code": "ISO 19650-3",
+   "edition": "2020",
+   "title": "BIM: Informationsmanagement in der Betriebsphase",
+   "publisher": "ISO",
+   "pack": "technik",
+   "topics": [
+    "BIM",
+    "Betrieb"
+   ],
+   "keywords": [
+    "BIM"
+   ],
+   "viewer_url": "https://www.iso.org/standard/19650",
+   "verified": false
+  },
+  {
+   "code": "ISO 19650-4",
+   "edition": "2022",
+   "title": "BIM: Informationsaustausch",
+   "publisher": "ISO",
+   "pack": "technik",
+   "topics": [
+    "BIM"
+   ],
+   "keywords": [
+    "BIM",
+    "Datenaustausch"
+   ],
+   "viewer_url": "https://www.iso.org/standard/19650",
+   "verified": false
+  },
+  {
+   "code": "ISO 19650-5",
+   "edition": "2020",
+   "title": "BIM: Sicherheitsorientiertes Informationsmanagement",
+   "publisher": "ISO",
+   "pack": "technik",
+   "topics": [
+    "BIM",
+    "Informationssicherheit"
+   ],
+   "keywords": [
+    "BIM"
+   ],
+   "viewer_url": "https://www.iso.org/standard/19650",
+   "verified": false
+  },
+  {
+   "code": "ISO 19650-6",
+   "edition": "2025",
+   "title": "BIM: Informationen zu Sicherheit und Gesundheitsschutz",
+   "publisher": "ISO",
+   "pack": "technik",
+   "topics": [
+    "BIM",
+    "Arbeitssicherheit"
+   ],
+   "keywords": [
+    "BIM"
+   ],
+   "viewer_url": "https://www.iso.org/standard/19650",
+   "verified": false
+  },
+  {
+   "code": "ISO 16739-1",
+   "edition": "2024",
+   "title": "Industry Foundation Classes (IFC) – Datenschema",
+   "publisher": "ISO",
+   "pack": "technik",
+   "topics": [
+    "BIM",
+    "IFC"
+   ],
+   "keywords": [
+    "IFC 4.3",
+    "openBIM"
+   ],
+   "viewer_url": "https://www.iso.org/standard/16739",
+   "verified": false
+  },
+  {
+   "code": "EU 2016/679",
+   "edition": "2016",
+   "title": "Datenschutz-Grundverordnung (DSGVO)",
+   "publisher": "EU",
+   "pack": "eu_recht",
+   "topics": [
+    "Datenschutz"
+   ],
+   "keywords": [
+    "DSGVO",
+    "GDPR"
+   ],
+   "verified": false,
+   "full_text_url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+  },
+  {
+   "code": "EU 305/2011",
+   "edition": "2011",
+   "title": "Bauproduktenverordnung (BauPVO)",
+   "publisher": "EU",
+   "pack": "eu_recht",
+   "topics": [
+    "Bauprodukte"
+   ],
+   "keywords": [
+    "BauPVO",
+    "CE"
+   ],
+   "verified": false,
+   "full_text_url": "https://eur-lex.europa.eu/eli/reg/2011/305/oj"
+  },
+  {
+   "code": "ISO 9001",
+   "edition": "2026",
+   "title": "Qualitätsmanagementsysteme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Qualität",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "QMS",
+    "Qualitätsmanagement"
+   ],
+   "viewer_url": "https://www.iso.org/standard/9001",
+   "verified": false
+  },
+  {
+   "code": "ISO 9004",
+   "edition": "2018",
+   "title": "Qualitätsmanagement – Qualität einer Organisation – Anleitung zum nachhaltigen Erfolg",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Qualität"
+   ],
+   "keywords": [
+    "QMS"
+   ],
+   "viewer_url": "https://www.iso.org/standard/9004",
+   "verified": false
+  },
+  {
+   "code": "ISO 14001",
+   "edition": "2026",
+   "title": "Umweltmanagementsysteme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Umwelt",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "UMS",
+    "Umweltmanagement"
+   ],
+   "viewer_url": "https://www.iso.org/standard/14001",
+   "verified": false
+  },
+  {
+   "code": "ISO 45001",
+   "edition": "2018+A1:2024",
+   "title": "Managementsysteme für Sicherheit und Gesundheit bei der Arbeit – Anforderungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Arbeitssicherheit",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "Arbeitsschutz",
+    "SGA"
+   ],
+   "viewer_url": "https://www.iso.org/standard/45001",
+   "verified": false
+  },
+  {
+   "code": "ISO 50001",
+   "edition": "2018+A1:2024",
+   "title": "Energiemanagementsysteme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Energie",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "EnMS",
+    "Energiemanagement"
+   ],
+   "viewer_url": "https://www.iso.org/standard/50001",
+   "verified": false
+  },
+  {
+   "code": "ISO 19011",
+   "edition": "2026",
+   "title": "Leitfaden zur Auditierung von Managementsystemen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Audit"
+   ],
+   "keywords": [
+    "Auditor",
+    "Auditprogramm"
+   ],
+   "viewer_url": "https://www.iso.org/standard/19011",
+   "verified": false
+  },
+  {
+   "code": "ISO 31000",
+   "edition": "2018",
+   "title": "Risikomanagement – Leitlinien",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Risiko"
+   ],
+   "keywords": [
+    "Risikomanagement"
+   ],
+   "viewer_url": "https://www.iso.org/standard/31000",
+   "verified": false
+  },
+  {
+   "code": "ISO 37001",
+   "edition": "2025",
+   "title": "Managementsysteme zur Korruptionsbekämpfung",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Compliance",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "Korruption",
+    "Anti-Bribery"
+   ],
+   "viewer_url": "https://www.iso.org/standard/37001",
+   "verified": false
+  },
+  {
+   "code": "ISO 37301",
+   "edition": "2021",
+   "title": "Compliance-Managementsysteme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Compliance",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "CMS"
+   ],
+   "viewer_url": "https://www.iso.org/standard/37301",
+   "verified": false
+  },
+  {
+   "code": "ISO 41001",
+   "edition": "2018",
+   "title": "Facility Management – Managementsysteme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Facility Management",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "FM"
+   ],
+   "viewer_url": "https://www.iso.org/standard/41001",
+   "verified": false
+  },
+  {
+   "code": "ISO 55001",
+   "edition": "2024",
+   "title": "Asset Management – Managementsysteme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Asset Management",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "Anlagenmanagement"
+   ],
+   "viewer_url": "https://www.iso.org/standard/55001",
+   "verified": false
+  },
+  {
+   "code": "ISO 21500",
+   "edition": "2021",
+   "title": "Projekt-, Programm- und Portfoliomanagement – Kontext und Konzepte",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Projektmanagement"
+   ],
+   "keywords": [
+    "PM"
+   ],
+   "viewer_url": "https://www.iso.org/standard/21500",
+   "verified": false
+  },
+  {
+   "code": "ISO 14064-1",
+   "edition": "2018",
+   "title": "Treibhausgase – Quantifizierung und Berichterstattung auf Organisationsebene",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Klima",
+    "Umwelt"
+   ],
+   "keywords": [
+    "CO2",
+    "THG-Bilanz"
+   ],
+   "viewer_url": "https://www.iso.org/standard/14064",
+   "verified": false
+  },
+  {
+   "code": "ISO 14040",
+   "edition": "2006",
+   "title": "Umweltmanagement – Ökobilanz – Grundsätze und Rahmenbedingungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Ökobilanz",
+    "Umwelt"
+   ],
+   "keywords": [
+    "LCA"
+   ],
+   "viewer_url": "https://www.iso.org/standard/14040",
+   "verified": false
+  },
+  {
+   "code": "ISO 14044",
+   "edition": "2006",
+   "title": "Umweltmanagement – Ökobilanz – Anforderungen und Anleitungen",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Ökobilanz",
+    "Umwelt"
+   ],
+   "keywords": [
+    "LCA"
+   ],
+   "viewer_url": "https://www.iso.org/standard/14044",
+   "verified": false
+  },
+  {
+   "code": "ISO 26000",
+   "edition": "2010",
+   "title": "Leitfaden zur gesellschaftlichen Verantwortung",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Nachhaltigkeit"
+   ],
+   "keywords": [
+    "CSR"
+   ],
+   "viewer_url": "https://www.iso.org/standard/26000",
+   "verified": false
+  },
+  {
+   "code": "ISO 20400",
+   "edition": "2017",
+   "title": "Nachhaltige Beschaffung – Leitfaden",
+   "publisher": "ISO",
+   "pack": "audit",
+   "topics": [
+    "Nachhaltigkeit",
+    "Beschaffung"
+   ],
+   "keywords": [
+    "Einkauf"
+   ],
+   "viewer_url": "https://www.iso.org/standard/20400",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 27000",
+   "edition": "2026",
+   "title": "Informationssicherheitsmanagementsysteme – Überblick und Terminologie",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "Informationssicherheit"
+   ],
+   "keywords": [
+    "ISMS",
+    "Begriffe"
+   ],
+   "viewer_url": "https://www.iso.org/standard/27000",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 27001",
+   "edition": "2022",
+   "title": "Informationssicherheitsmanagementsysteme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "Informationssicherheit",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "ISMS"
+   ],
+   "viewer_url": "https://www.iso.org/standard/27001",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 27002",
+   "edition": "2022",
+   "title": "Informationssicherheitsmassnahmen",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "Informationssicherheit"
+   ],
+   "keywords": [
+    "Controls",
+    "Massnahmen"
+   ],
+   "viewer_url": "https://www.iso.org/standard/27002",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 27005",
+   "edition": "2022",
+   "title": "Leitfaden zur Handhabung von Informationssicherheitsrisiken",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "Informationssicherheit",
+    "Risiko"
+   ],
+   "keywords": [
+    "Risikoanalyse"
+   ],
+   "viewer_url": "https://www.iso.org/standard/27005",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 27017",
+   "edition": "2015",
+   "title": "Informationssicherheitsmassnahmen für Cloud-Dienste",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "Cloud",
+    "Informationssicherheit"
+   ],
+   "keywords": [
+    "Cloud-Sicherheit"
+   ],
+   "viewer_url": "https://www.iso.org/standard/27017",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 27018",
+   "edition": "2025",
+   "title": "Schutz personenbezogener Daten in öffentlichen Clouds",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "Datenschutz",
+    "Cloud"
+   ],
+   "keywords": [
+    "PII"
+   ],
+   "viewer_url": "https://www.iso.org/standard/27018",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 27701",
+   "edition": "2025",
+   "title": "Datenschutz-Managementsysteme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "Datenschutz",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "PIMS",
+    "DSG"
+   ],
+   "viewer_url": "https://www.iso.org/standard/27701",
+   "verified": false
+  },
+  {
+   "code": "ISO 22301",
+   "edition": "2019",
+   "title": "Business Continuity Management Systeme – Anforderungen",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "Notfallplanung",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "BCM"
+   ],
+   "viewer_url": "https://www.iso.org/standard/22301",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 20000-1",
+   "edition": "2018",
+   "title": "IT-Servicemanagement – Anforderungen an ein Servicemanagementsystem",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "IT-Service",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "ITSM"
+   ],
+   "viewer_url": "https://www.iso.org/standard/20000",
+   "verified": false
+  },
+  {
+   "code": "ISO/IEC 42001",
+   "edition": "2023",
+   "title": "Managementsystem für künstliche Intelligenz",
+   "publisher": "ISO",
+   "pack": "it",
+   "topics": [
+    "KI",
+    "Zertifizierung"
+   ],
+   "keywords": [
+    "AIMS",
+    "KI-Management"
+   ],
+   "viewer_url": "https://www.iso.org/standard/42001",
    "verified": false
   }
  ],

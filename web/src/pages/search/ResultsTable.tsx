@@ -4,9 +4,11 @@
  * Number, document, project and phase, where in the file, date. Mouse and keyboard: useResultNav.tsx.
  */
 import { Fragment, type HTMLAttributes, type Ref } from 'react';
+import { finderHref } from '../files/openOnNas';
 import { Link } from 'react-router-dom';
 import { documentFileUrl, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
 import { formatDate, snippetParts, trimToHit } from '../../format';
+import { PathCrumbs } from '../files/PathCrumbs';
 import { Parts } from './Parts';
 import { fileHref, stop, useResultNav, type Row } from './useResultNav';
 
@@ -54,14 +56,16 @@ export function mixRows(norms: NormCard[], hits: SearchHit[], projects: ProjectH
   const { rows, hidden } = mixByScore(norms, hits);
   if (!projects.length) return { rows, hidden };
   const at = rows.findIndex((r) => 'hit' in r && r.index === PROJECTS_AFTER - 1);
+  const shown = hits.length || norms.length ? projects.slice(0, MAX_PROJECT_CARDS) : projects; // the tab Projekte: all
   const cut = at === -1 ? rows.length : at + 1;
-  return { rows: [...rows.slice(0, cut), ...projects.slice(0, MAX_PROJECT_CARDS).map((project) => ({ project })), ...rows.slice(cut)], hidden };
+  return { rows: [...rows.slice(0, cut), ...shown.map((project) => ({ project })), ...rows.slice(cut)], hidden };
 }
 
 
-/** "Lignum-Dokumentation Brandschutz (Holzbau)" under code "Lignum-Dokumentation Brandschutz" -> "(Holzbau)". */
+/** "Lignum-Dokumentation Brandschutz (Holzbau)" under code "Lignum-Dokumentation Brandschutz" -> "Holzbau". */
 export function titleAfterCode(code: string, title: string): string {
-  return title.toLowerCase().startsWith(code.toLowerCase()) ? title.slice(code.length).trim() : title;
+  if (!title.toLowerCase().startsWith(code.toLowerCase())) return title;
+  return title.slice(code.length).trim().replace(/^\((.*)\)$/, '$1');
 }
 
 export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, onMoreNorms, query = '', onClosePreview,
@@ -143,8 +147,7 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, o
                   </div>
                 )}
                 <div className="path">
-                  {h.source ? `${h.source}/` : ''}
-                  {h.path}
+                  <PathCrumbs sourceId={h.source_id} sourceName={h.source} path={h.path} fileId={h.id} q={query} tabbable={false} />
                 </div>
               </td>
               <td>
@@ -177,9 +180,10 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, o
 
 /** On a Mac with the NAS mounted, open the file in the Finder; otherwise download it through Dossra. */
 export function OpenButton({ hit, tabIndex }: { hit: Pick<SearchHit, 'id' | 'open_url'>; tabIndex?: number }) {
-  if (hit.open_url) {
+  const finder = finderHref(hit.open_url);
+  if (finder) {
     return (
-      <a className="open-button" href={hit.open_url} tabIndex={tabIndex}>
+      <a className="open-button" href={finder} tabIndex={tabIndex}>
         Im Finder öffnen
       </a>
     );
@@ -200,9 +204,11 @@ export function NormRow({ norm, rowProps }: { norm: NormCard; rowProps?: HTMLAtt
       <td>
         <div className="doc-name">
           <span className="norm-code">{norm.code}</span> {titleAfterCode(norm.code, norm.title)}
-          <span className="tag" style={{ marginLeft: 6 }}>Nur Verweis</span>
+          <span className="tag" style={{ marginLeft: 6 }}>{norm.snippet ? `Volltext${norm.page ? `, ${norm.page}` : ''}` : 'Nur Verweis'}</span>
         </div>
-        {norm.office_note && <div className="snippet">{norm.office_note}</div>}
+        {norm.snippet
+          ? <div className="snippet"><Parts parts={trimToHit(snippetParts(norm.snippet))} /></div>
+          : norm.office_note && <div className="snippet">{norm.office_note}</div>}
         {!norm.verified && (
           <div style={{ marginTop: 3, fontSize: 12, color: '#8a5700' }}>Ausgabe ungeprüft: noch nicht mit dem Katalog des Herausgebers verglichen.</div>
         )}

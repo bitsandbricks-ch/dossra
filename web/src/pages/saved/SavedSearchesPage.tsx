@@ -5,8 +5,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../../api';
-import { TYPE_FILTERS } from '../search/filters';
-import { deleteSaved, listSaved, type SavedSearch, type Scope } from './api';
+import { typeOf } from '../search/filters';
+import { deleteSaved, listSaved, markSeen, type SavedSearch, type Scope } from './api';
 import { SaveSearchDialog } from './SaveSearchDialog';
 import { SCOPE_LABELS, SCOPE_ORDER, scopeText, searchHref } from './scope';
 
@@ -85,14 +85,14 @@ export function SavedSearchesPage() {
                 {g.rows.map((x) => (
                   <tr key={x.id}>
                     <td>
-                      <Link to={searchHref(x)} className="doc-name" style={{ color: 'inherit', textDecoration: 'none' }}>
+                      <Link to={searchHref(x)} onClick={() => void markSeen(x.id)} className="doc-name" style={{ color: 'inherit', textDecoration: 'none' }}>
                         {x.name}
                       </Link>
                     </td>
                     <td>
                       <span className="mono">{x.query || '–'}</span>
                       {x.types.map((t) => (
-                        <span key={t} className="ext">{TYPE_FILTERS.find((f) => f.key === t)?.label ?? t}</span>
+                        <span key={t} className="ext">{typeOf(t)?.label ?? t}</span>
                       ))}
                       {x.project && x.scope !== 'projekt' && <div className="pnr">{x.project.number} {x.project.name}</div>}
                     </td>
@@ -101,7 +101,7 @@ export function SavedSearchesPage() {
                     </td>
                     <td className="cell-mono">{x.mine ? 'ich' : (x.owner ?? '–')}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                      <Link to={searchHref(x)} className="open-button">Öffnen</Link>
+                      <Link to={searchHref(x)} onClick={() => void markSeen(x.id)} className="open-button">Öffnen</Link>
                       {x.can_edit && (
                         <>
                           {' '}

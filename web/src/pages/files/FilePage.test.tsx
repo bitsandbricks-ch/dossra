@@ -1,12 +1,16 @@
+import { mediaKind } from '../search/DocumentViewer';
 import { MantineProvider } from '@mantine/core';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { theme } from '../../theme';
 import { FilePage } from './FilePage';
+import { rememberLastSearch } from '../search/lastSearch';
 import { fileHref } from './api';
 import { markTerms } from './TextPages';
-import { detectOs, openAction, toUncPath } from './openOnNas';
+import { detectOs, finderHref, nasCopyText, openAction, toUncPath } from './openOnNas';
+import { nasPath } from '../search/useResultNav';
+import { backLink, cameFrom, resetLocations, trackLocation } from '../../shell/cameFrom';
 
 // pdf.js needs a real browser (canvas, workers); here the viewer is a stand-in that records what the page asks.
 const calls: string[] = [];
@@ -99,6 +103,7 @@ function renderAt(url: string) {
 
 beforeEach(() => {
   calls.length = 0;
+  resetLocations();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -110,22 +115,46 @@ afterEach(() => onPlatform(''));
 
 test('shows the title block, path, project and the PDF at the hit page', async () => {
   onPlatform('MacIntel');
+  trackLocation('/?q=holz'); // came from the search results
   mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
   renderAt('/dateien/f1?q=holz&seite=7');
   expect(await screen.findByRole('heading', { name: 'Brandschutzkonzept.pdf' })).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole('button', { name: 'Ganzes Dokument' }));
   expect(screen.getByTestId('pdf')).toHaveTextContent('/api/files/f1/preview @ 7');
   expect(screen.getByText('Texterkennung')).toBeInTheDocument(); // text layer from OCR
-  expect(screen.getByText('NAS/Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf')).toBeInTheDocument();
+  expect(document.querySelector('.info-path')).toHaveTextContent('NAS/Projekte/2401_Muster/04_Ausfuehrung/Brandschutzkonzept.pdf');
+  // The path is links into the folder browser, and "Im Ordner anzeigen" opens the file's folder (board "Idee 7b").
+  expect(screen.getAllByRole('link', { name: '04_Ausfuehrung' })[0].getAttribute('href'))
+    .toMatch(/^\/dateien\/ordner\/s1\?pfad=Projekte%2F2401_Muster%2F04_Ausfuehrung&datei=f1/);
+  expect(screen.getByRole('link', { name: 'Im Ordner anzeigen' }).getAttribute('href'))
+    .toMatch(/^\/dateien\/ordner\/s1\?pfad=Projekte%2F2401_Muster%2F04_Ausfuehrung&datei=f1/);
   expect(screen.getByRole('link', { name: '2401 Wohnhaus Muster' })).toHaveAttribute('href', '/projekte/p1');
   expect(screen.getByRole('link', { name: 'Im Finder öffnen' })).toHaveAttribute('href', DETAILS.open_url);
   expect(screen.getByRole('link', { name: 'Herunterladen' })).toHaveAttribute('href', '/api/files/f1/download');
   expect(screen.getByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=holz');
 });
 
+test('lists the saved answers that cite the file, and nothing without any', async () => {
+  const answer = { id: 'a1', question: 'Welche Geländerhöhe gilt?', created: '2026-12-16T09:00:00Z', project: { id: 'p1', number: '2401', name: 'Wohnhaus Muster' }, chat_id: null, doubted: false, answer: { corrected: false, sources: [{ changed: false }, { changed: false }] } };
+  mockFetch({ '/api/files/f1': DETAILS, '/api/answers': Array.from({ length: 7 }, (_, i) => ({ ...answer, id: `a${i}`, question: `Frage ${i}?` })) });
+  const { unmount } = renderAt('/dateien/f1');
+  const box = within(await screen.findByRole('region', { name: 'KI-Antworten mit dieser Datei' }));
+  expect(box.getAllByRole('link')).toHaveLength(5);
+  expect(box.getByRole('link', { name: /Frage 0\?.*2 Quellen · unverändert/ })).toHaveAttribute('href', '/?q=Frage+0%3F&projekt=p1&tab=antworten');
+  await userEvent.click(box.getByRole('button', { name: 'Alle 7 Antworten anzeigen' }));
+  expect(box.getAllByRole('link')).toHaveLength(7);
+  unmount();
+  mockFetch({ '/api/files/f1': DETAILS, '/api/answers': [] });
+  renderAt('/dateien/f1');
+  await screen.findByRole('heading', { name: 'Brandschutzkonzept.pdf' });
+  expect(screen.queryByText('KI-Antworten mit dieser Datei')).not.toBeInTheDocument();
+});
+
 test('lists pages with hits, marks words without HTML, and jumps to a page', async () => {
   mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
   renderAt('/dateien/f1?q=holz');
   const hit = await screen.findByRole('button', { name: /S\. 9/ });
+  await userEvent.click(screen.getByRole('button', { name: 'Ganzes Dokument' }));
   expect(screen.getByText('… in')).toBeInTheDocument();
   expect(screen.getByText(/elementbau <x>/)).toBeInTheDocument(); // escaped text stays text
   // The words are marked in the PDF: handed over at the start, or sent with find() when the PDF was there first.
@@ -143,8 +172,44 @@ test('a new search word goes into the address', async () => {
   renderAt('/dateien/f1');
   const input = await screen.findByLabelText('Wort in der Datei');
   await userEvent.type(input, 'beton{Enter}');
-  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dateien/f1?q=beton'));
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dateien/f1?wort=beton'));
   expect(await screen.findByText('In dieser Datei nicht gefunden.')).toBeInTheDocument();
+});
+
+test('the search in the file stays in the file: folders and results keep the search you came with', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  renderAt('/dateien/f1?q=holz');
+  const input = await screen.findByLabelText('Wort in der Datei');
+  expect(input).toHaveValue('holz'); // starts with the words of the search
+  await userEvent.clear(input);
+  await userEvent.type(input, 'beton{Enter}');
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dateien/f1?q=holz&wort=beton'));
+  expect(screen.getByRole('link', { name: 'Im Ordner anzeigen' }).getAttribute('href')).toMatch(/&q=holz$/);
+  expect(screen.getByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=holz');
+  await userEvent.click(screen.getByRole('button', { name: 'Suche in der Datei löschen' }));
+  expect(input).toHaveValue('');
+  expect(screen.queryByRole('button', { name: /S\. 9/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=holz');
+});
+
+test('the way back leads to the search as it was: the text as typed, the filters and the view', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  const typed = new URLSearchParams({ q: 'Wo steht etwas zu Holz?', typ: 'pdf', ansicht: 'liste' });
+  rememberLastSearch('holz', typed);
+  renderAt('/dateien/f1?q=holz');
+  expect(await screen.findByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', `/?${typed}`);
+  cleanup();
+  renderAt('/dateien/f1?q=beton'); // another search: only its words are known
+  expect(await screen.findByRole('link', { name: /Zurück zu den Treffern/ })).toHaveAttribute('href', '/?q=beton');
+  sessionStorage.clear();
+});
+
+test('without a search before, a word searched in the file does not filter the folder', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  renderAt('/dateien/f1');
+  await userEvent.type(await screen.findByLabelText('Wort in der Datei'), 'holz{Enter}');
+  await screen.findByRole('button', { name: /S\. 9/ });
+  expect(screen.getByRole('link', { name: 'Im Ordner anzeigen' }).getAttribute('href')).not.toContain('holz');
 });
 
 test('a file the NAS hides says so and shows nothing else', async () => {
@@ -162,12 +227,13 @@ test('files without a preview show the text Dossra read, page by page', async ()
     '/api/documents/f2/pages/1': { no: 1, label: '1', text: 'Wand aus Holz und Beton' },
   });
   renderAt('/dateien/f2?q=holz');
+  await userEvent.click(await screen.findByRole('button', { name: 'Ganzes Dokument' }));
   expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
   expect(screen.getByText('Gelesener Text')).toBeInTheDocument();
   expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
 });
 
-test('IFC models open in 3D; a clicked element shows its properties, and the text view is one click away', async () => {
+test('IFC models open in 3D, with no search in the file; a clicked element shows its properties', async () => {
   const user = userEvent.setup();
   mockFetch({
     '/api/files/m1': { ...DETAILS, id: 'm1', name: 'Bank_ARCH.ifc', ext: 'ifc', ocr: false, preview: { kind: 'model', source: 'original', ready: true } },
@@ -181,8 +247,8 @@ test('IFC models open in 3D; a clicked element shows its properties, and the tex
   expect(model).toHaveAttribute('data-terms', 'holz');
   expect(screen.getByText('IFC-Modell')).toBeInTheDocument();
 
-  await user.click(screen.getByText('treffer'));
-  expect(await screen.findByText(/1 \/ 2 Elemente/)).toBeInTheDocument();
+  expect(screen.queryByLabelText('Wort in der Datei')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Text' })).not.toBeInTheDocument();
 
   await user.click(screen.getByText('wand'));
   expect(await screen.findByText('Aussenwand 1')).toBeInTheDocument();
@@ -190,10 +256,6 @@ test('IFC models open in 3D; a clicked element shows its properties, and the tex
 
   await user.click(screen.getByText('Alles zeigen'));
   expect(calls).toContain('3d-fit');
-
-  await user.click(screen.getByRole('button', { name: 'Text' }));
-  expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
-  expect(screen.queryByTestId('model')).not.toBeInTheDocument();
 });
 
 test('DXF plans show as a drawing that can be zoomed', async () => {
@@ -236,6 +298,13 @@ test('the open button per system', () => {
   expect(openAction('windows', url, 'Projekte/a.pdf')).toMatchObject({ label: 'Pfad für Explorer kopieren', href: null, copy: '\\\\nas\\Projekte\\a.pdf' });
   expect(openAction('other', url, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: url });
   expect(openAction('mac', null, 'Projekte/a.pdf')).toMatchObject({ label: null, copy: 'Projekte/a.pdf' });
+  // The same rule everywhere a path is copied or a Finder link is shown (search panel, list, context menu, projects).
+  expect(nasCopyText(url, 'x', 'windows')).toBe('\\\\nas\\Projekte\\a.pdf');
+  expect(nasCopyText(url, 'x', 'mac')).toBe(url);
+  expect(nasPath({ open_url: url, source: 'NAS', path: 'Projekte/a.pdf' }, 'windows')).toBe('\\\\nas\\Projekte\\a.pdf');
+  expect(nasPath({ open_url: null, source: 'NAS', path: 'Projekte/a.pdf' }, 'windows')).toBe('NAS/Projekte/a.pdf');
+  expect(finderHref(url, 'mac')).toBe(url);
+  expect(finderHref(url, 'windows')).toBeNull();
 });
 
 test('images and videos get a viewer, not the search in the file', async () => {
@@ -280,6 +349,34 @@ test('a PDF without read text shows why instead of a search that finds nothing',
   expect(screen.queryByRole('search')).not.toBeInTheDocument();
 });
 
+test('the back link names the page the person came from', async () => {
+  mockFetch({ '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH });
+  trackLocation('/projekte/p1');
+  renderAt('/dateien/f1');
+  expect(await screen.findByRole('link', { name: '← Zurück zum Projekt' })).toHaveAttribute('href', '/projekte/p1');
+  cleanup();
+
+  resetLocations(); // opened from a bookmark or a pasted link
+  renderAt('/dateien/f1');
+  expect(await screen.findByRole('link', { name: '← Zur Suche' })).toHaveAttribute('href', '/');
+});
+
+test('backLink and cameFrom', () => {
+  expect(backLink(null)).toEqual({ to: '/', label: 'Zur Suche' });
+  expect(backLink('/')).toEqual({ to: '/', label: 'Zurück zur Suche' });
+  expect(backLink('/?q=holz&typ=pdf')).toEqual({ to: '/?q=holz&typ=pdf', label: 'Zurück zu den Treffern' });
+  expect(backLink('/gespeichert').label).toBe('Zurück zur Merkliste');
+  expect(backLink('/projekte').label).toBe('Zurück zu den Projekten');
+  expect(backLink('/normen/n1').label).toBe('Zurück zur Norm');
+  expect(backLink('/meldungen').label).toBe('Zurück zu den Meldungen');
+  expect(backLink('/admin/quellen/s1').label).toBe('Zurück zum System');
+  expect(backLink('/dateien/f0').label).toBe('Zurück zur vorherigen Datei');
+  trackLocation('/meldungen');
+  expect(cameFrom('/dateien/f1')).toBe('/meldungen'); // first render of the file page, before the shell tracks it
+  trackLocation('/dateien/f1');
+  expect(cameFrom('/dateien/f1')).toBe('/meldungen'); // later renders
+});
+
 test('markTerms and fileHref', () => {
   expect(markTerms('Holz und HOLZBAU', ['holz'])).toEqual([
     { text: 'Holz', hit: true }, { text: ' und ', hit: false }, { text: 'HOLZ', hit: true }, { text: 'BAU', hit: false },
@@ -287,4 +384,47 @@ test('markTerms and fileHref', () => {
   expect(markTerms('a.b', ['.b'])).toEqual([{ text: 'a', hit: false }, { text: '.b', hit: true }]);
   expect(fileHref('f1', 'holz bau', 3)).toBe('/dateien/f1?q=holz+bau&seite=3');
   expect(fileHref('f1')).toBe('/dateien/f1');
+});
+
+test('the search side panel shows images, videos and IFC models themselves, not their text', () => {
+  expect(mediaKind('JPG')).toBe('image');
+  expect(mediaKind('mov')).toBe('video');
+  expect(mediaKind('IFC')).toBe('model');
+  expect(mediaKind('pdf')).toBeNull();
+});
+
+test('with hits, the preview shows only the part of the page around each hit, with no scroll bar', async () => {
+  mockFetch({
+    '/api/files/f1': DETAILS, '/api/files/f1/search': SEARCH,
+    '/api/documents/f1/pages/7': { no: 7, label: '7', text: 'Wände in Holzelementbau, Bekleidung EI 30.' },
+    '/api/documents/f1/pages/9': { no: 9, label: '9', text: 'Treppenhaus nicht in Holz.' },
+  });
+  renderAt('/dateien/f1?q=holz&seite=9');
+  // Starts at the page the search opened (seite=9), the second hit.
+  expect(await screen.findByText(/Treffer 2 von 2/)).toBeInTheDocument();
+  expect(await screen.findByText('Holz', { selector: 'mark' })).toBeInTheDocument();
+  expect(screen.queryByTestId('pdf')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Nächster Treffer →' }));
+  expect(await screen.findByText(/Treffer 1 von 2/)).toBeInTheDocument();
+  expect(await screen.findByText('Holz', { selector: 'mark', exact: false })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Ganze Seite ansehen' }));
+  expect(screen.getByTestId('pdf')).toHaveTextContent('@ 7');
+});
+
+test('the details show key figures and the facts read from the file, without empty rows', async () => {
+  mockFetch({
+    '/api/files/f1': { ...DETAILS, meta: { author: 'Bauleitung', program: 'Archicad 27', page_format: 'A1 quer', scale: '1:100',
+      plan_number: '2417-AR-201', plan_index: 'C', words: 5840, language: 'Deutsch' }, visible_to: ['Projekte', 'Bauleitung'], copies: 2 },
+    '/api/files/f1/search': SEARCH,
+  });
+  renderAt('/dateien/f1');
+  const info = await screen.findByRole('complementary', { name: 'Dateidetails' });
+  const figures = [...info.querySelectorAll('.key-figure')].map((x) => x.textContent);
+  expect(figures).toEqual(['A1quer', '1:100Massstab', 'CIndex']);
+  expect(within(info).getByText('2417-AR-201')).toBeInTheDocument();
+  expect(within(info).getByText('Archicad 27')).toBeInTheDocument();
+  expect(within(info).getByText('Projekte, Bauleitung')).toBeInTheDocument();
+  expect(within(info).getByText('2 weitere Kopien auf dem NAS')).toBeInTheDocument();
+  expect(within(info).queryByText('Zuletzt gespeichert von')).not.toBeInTheDocument();
+  expect(within(info).queryByText('–')).not.toBeInTheDocument();
 });

@@ -5,6 +5,7 @@
  * `pages/projects/api.ts`, built on `get`, `post`, `put` and `del` from here. That way each page
  * owns its own code and this file stays short. The server's full contract is at /api/docs.
  */
+import type { Features } from './features';
 
 /** An answer the server refused. `status` is the HTTP status; `message` is the server's German text. */
 export class ApiError extends Error {
@@ -78,6 +79,12 @@ export interface Me {
   role: string;
   nas_groups: string[];
   office: string;
+  /** buero (default) or privat: Dossra at home (docs/privat.md). */
+  mode?: 'buero' | 'privat';
+  /** System › Funktionen: switches, areas and labels (src/features.ts). */
+  features?: Features;
+  /** AI answers are set up and on: the rail shows Chat. */
+  ai?: boolean;
 }
 
 export const login = (email: string, password: string) => post<Me>('/api/auth/login', { email, password });
@@ -101,6 +108,8 @@ export interface SearchHit {
   path: string;
   folder: string;
   source: string | null;
+  /** The source's id: with `path` it opens the file's folder in the folder browser (/dateien/ordner/<id>?pfad=). */
+  source_id?: string;
   open_url: string | null;
   /** Text around the match; the matched words are wrapped in <b>…</b>, everything else is escaped. */
   snippet: string;
@@ -146,6 +155,9 @@ export interface NormCard {
   verified: boolean;
   /** Relevance from the index; comparable with SearchHit.score in the same answer. */
   score?: number;
+  /** Set when the hit is in the entry's full text ("Volltext im Index"): the page ("S. 7") and the marked words. */
+  page?: string | null;
+  snippet?: string | null;
 }
 
 export interface SearchResult {
@@ -162,8 +174,26 @@ export interface SearchResult {
   limit: number;
   /** Matching files per extension, over all matches: counts for the "Art" filter. */
   ext_counts?: Record<string, number>;
+  /** The counts in the filter menus for this search (first page only). */
+  choices?: FoundChoices | null;
   /** Visible projects with matching files, most matches first: the project cards among the results. */
   projects?: ProjectHitCard[];
+  /** Matching files hidden by search exclusion rules (System › Ausschlüsse), and those rules' patterns. */
+  hidden?: number;
+  hidden_by?: string[];
+  /** The search is a question; the results are for these words from it. */
+  question?: boolean;
+  question_words?: string[];
+  /** The AI can be asked (System › KI-Antworten). */
+  ai?: boolean;
+}
+
+/** The counts in the filter menus: values with matching files; `hits` = files, null when there are too many to count. */
+export interface FoundChoices {
+  /** By file ending. */
+  ext: Record<string, number | null>;
+  sources: { id: string; name: string; hits: number | null }[];
+  projects: { id: string; number: string; name: string; status: string; hits: number | null }[];
 }
 
 export interface ProjectHitCard {
@@ -177,7 +207,8 @@ export interface ProjectHitCard {
 
 export interface SearchParams {
   q: string;
-  projekt?: string | null;
+  /** Project ids. */
+  projekt?: string[];
   typ?: string[];
   /** Source ids (NAS shares and other connectors). */
   quelle?: string[];
@@ -185,31 +216,83 @@ export interface SearchParams {
   jahr?: string | null;
   /** "neu": newest first instead of by relevance. */
   sort?: 'neu' | null;
+  /** "Nur in" a folder (path below the source root, with one source in `quelle`); its subfolders too unless false. */
+  ordner?: string | null;
+  unterordner?: boolean;
+  /** "aus": show the files that search exclusion rules would hide. */
+  ausschluss?: 'aus' | null;
   offset?: number;
   limit?: number;
 }
 
 export const search = (p: SearchParams, signal?: AbortSignal) =>
   get<SearchResult>('/api/search', {
-    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, sort: p.sort ?? undefined, offset: p.offset,
-    limit: p.limit,
+    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, sort: p.sort ?? undefined,
+    ordner: p.ordner ?? undefined, unterordner: p.unterordner === false ? 'false' : undefined, offset: p.offset,
+    limit: p.limit, ausschluss: p.ausschluss ?? undefined,
   }, signal);
 
-/** Choices for the filter dropdowns: only projects, sources and years this person can see. */
+/** Choices for the filter dropdowns: only what this person can see. */
 export interface SearchOptions {
-  projects: { id: string; number: string; name: string; status: string }[];
+  /** `files` false: none in the index. */
+  projects: { id: string; number: string; name: string; status: string; files?: boolean }[];
   sources: { id: string; name: string }[];
+  /** File endings in the index whose content is read. */
+  ext?: string[];
   /** Newest first. */
   years: number[];
+  /** "Art" filter: public data parts with their own result group (board "Idee 17"). */
+  kinds?: DataKind[];
 }
 
 export const searchOptions = () => get<SearchOptions>('/api/search/options');
+
+// ── Public data in search (board "Idee 17") ─────────────────────────────────
+
+export interface DataKind {
+  key: string;
+  name: string;
+}
+
+export interface DataItem {
+  id: string;
+  title: string;
+  summary: string | null;
+  kind: string | null;
+  published: string | null;
+  place: string | null;
+  canton: string | null;
+  url: string | null;
+  /** Site hits: the project at whose address it was found. */
+  project?: { id: string; number: string | null } | null;
+}
+
+/** One result group: stored entries (feed), hits at the office's project addresses (site), or a link to search
+ * elsewhere (link). */
+export interface DataGroup {
+  key: string;
+  name: string;
+  module: string;
+  source: string;
+  access: { key: string; label: string; icon: string };
+  mode: 'feed' | 'site' | 'link';
+  /** Shown under the group when the source's terms ask for it. */
+  note: string | null;
+  total: number;
+  items: DataItem[];
+  link: { label: string; url: string; external: boolean } | null;
+}
+
+export const dataSearch = (q: string, art: string[], signal?: AbortSignal) =>
+  get<{ groups: DataGroup[] }>('/api/daten/suche', { q, art: art.length ? art.join(',') : null }, signal);
 
 export interface DocumentInfo {
   id: string;
   name: string;
   title: string | null;
   path: string;
+  /** The source the file is in: with `path` it opens the file's folder (/dateien/ordner/<id>?pfad=). */
+  source?: { id: string; name: string | null };
   ext: string;
   size: number;
   modified: string;
@@ -249,3 +332,32 @@ export interface Overview {
 }
 
 export const overview = () => get<Overview>('/api/overview');
+
+// ── Start page (/api/start, board "Start") ─────────────────────────────────
+
+export interface StartData {
+  /** First name of the signed-in person ("Lea"). */
+  name: string;
+  /** Files this person may search, and projects they may see. */
+  files: number;
+  projects_total: number;
+  opened: { id: string; name: string; title: string | null; ext: string; folder: string; project: { id: string; number: string } | null; opened: string }[];
+  saved: {
+    id: string; name: string; query: string; types: string[]; scope: 'privat' | 'gruppe' | 'projekt' | 'buero'; group_name: string | null;
+    project: { id: string; number: string; name: string } | null; mine: boolean;
+    /** Files new or changed since the person last opened the search; null before the first time. */
+    new: number | null;
+  }[];
+  news: {
+    alerts: { id: string; title: string; kind: string; created: string }[];
+    /** Files new or changed in the last 7 days, and how many of them in the person's own projects. */
+    new_files: number;
+    new_in_mine: number;
+    scans_without_text: number;
+    scan_folders: string[];
+    first_scan: string | null;
+  };
+  projects: { id: string; number: string; name: string; phase: string | null; new: number }[];
+}
+
+export const startPage = () => get<StartData>('/api/start');

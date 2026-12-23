@@ -1,16 +1,17 @@
 /**
  * The results as cards (spec board "Karten", Idee 2; the default view, "Liste" is ResultsTable.tsx).
  *
- * A file card: a small picture of the type, the title with its ending, the relevance meter (how many search words
+ * A file card: a small picture of the file, the title with its ending, the relevance meter (how many search words
  * the file has, at how many places), two lines of the best match, project, NAS path and the pages with matches.
  * Norms from the register (never norm text) and projects with matches sit among the files as slim cards.
  * Mouse and keyboard work as in the list: useResultNav.tsx.
  */
 import { useState, type HTMLAttributes, type Ref } from 'react';
 import { Link } from 'react-router-dom';
-import type { NormCard, ProjectHitCard, SearchHit } from '../../api';
+import { documentPage, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
 import { snippetParts, trimToHit } from '../../format';
-import { previewUrl } from '../files/api';
+import { thumbUrl } from '../files/api';
+import { PathCrumbs } from '../files/PathCrumbs';
 import { Parts } from './Parts';
 import { mixRows, titleAfterCode } from './ResultsTable';
 import { fileHref, stop, useResultNav } from './useResultNav';
@@ -75,6 +76,9 @@ export function ResultCards({ hits, norms = [], projects = [], selectedId, onSel
   );
 }
 
+/** The longest number that fits the box in its normal size: "SN EN 1995-1-1", "VKF-BSR 15-15". */
+const MAX_CODE = 16;
+
 type CardProps = HTMLAttributes<HTMLElement> & { ref?: Ref<HTMLElement> };
 
 function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; query: string; selected: boolean } & CardProps) {
@@ -95,7 +99,7 @@ function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; que
           <span className="ext">{h.ext.toUpperCase()}</span>
           {h.text_searched === false && <span className="tag" title={h.text_note ?? undefined}>Nur Name durchsucht</span>}
           <span style={{ flex: 1 }} />
-          <span className="meter" title="Relevanz">
+          <span className="meter" title={h.score === undefined ? 'Relevanz' : `Relevanz ${Math.round(h.score)} von 1000`}>
             <span className="meter-bars" aria-hidden>
               {[6, 9, 12].map((height, i) => <span key={height} style={{ height }} className={i < meter.bars ? 'on' : undefined} />)}
             </span>
@@ -110,7 +114,7 @@ function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; que
         {h.project && (
           <div className="card-project"><span className="pnr">{h.project.number}</span>· {h.project.phase || h.project.name}</div>
         )}
-        <div className="card-path">{h.source ? `${h.source}/` : ''}{h.path}</div>
+        <div className="card-path"><PathCrumbs sourceId={h.source_id} sourceName={h.source} path={h.path} fileId={h.id} q={query} tabbable={false} /></div>
         {pills.length > 0 && (
           <div className="card-pills">
             {pills.map((p) => <span key={p} className="page-pill">{p}</span>)}
@@ -122,17 +126,25 @@ function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; que
 }
 
 /** A small picture of the file: the image itself, a 3D cube, a plan, or a page with lines. */
+/** The file as a small picture: its first page or the image itself; without one the first lines of its text, or a drawn icon. */
 function Thumb({ hit }: { hit: SearchHit }) {
   const [broken, setBroken] = useState(false);
+  const [text, setText] = useState('');
   const ext = hit.ext.toLowerCase();
-  if (IMAGE_EXT.includes(ext) && !broken) {
+  const drawn = MODEL_EXT.includes(ext) || PLAN_EXT.includes(ext);
+  const image = IMAGE_EXT.includes(ext);
+  if (!drawn && !broken) {
+    const noPicture = () => {
+      setBroken(true);
+      if (!image && hit.text_searched !== false) documentPage(hit.id, 1).then((p) => setText(p.text.trim().slice(0, 700)), () => {});
+    };
     return (
-      <div className="thumb thumb-photo">
-        <img src={previewUrl(hit.id)} alt="" loading="lazy" onError={() => setBroken(true)} />
+      <div className={image ? 'thumb thumb-photo' : 'thumb thumb-sheet'}>
+        <img src={thumbUrl(hit.id)} alt="" loading="lazy" onError={noPicture} />
       </div>
     );
   }
-  if (MODEL_EXT.includes(ext) || PLAN_EXT.includes(ext)) {
+  if (drawn) {
     return (
       <div className="thumb thumb-icon" aria-hidden>
         {MODEL_EXT.includes(ext) ? (
@@ -147,6 +159,7 @@ function Thumb({ hit }: { hit: SearchHit }) {
       </div>
     );
   }
+  if (text) return <div className="thumb thumb-page thumb-text" aria-hidden>{text}</div>;
   return (
     <div className="thumb thumb-page" aria-hidden>
       <div className="thumb-head" />
@@ -158,7 +171,7 @@ function Thumb({ hit }: { hit: SearchHit }) {
 function NormResult({ norm, ...props }: { norm: NormCard } & CardProps) {
   return (
     <article role="listitem" className="card result-card slim" aria-label={`${norm.code}, Ausgabe ${norm.edition ?? 'unbekannt'}`} {...props}>
-      <div className="slim-box norm">{norm.code}</div>
+      <div className={norm.code.length > MAX_CODE ? 'slim-box norm name' : 'slim-box norm'} lang="de">{norm.code}</div>
       <div className="card-main">
         <div className="card-head">
           <Link to={`/normen/${norm.id}`} className="link-reset card-title" tabIndex={-1} {...stop}>
@@ -170,10 +183,20 @@ function NormResult({ norm, ...props }: { norm: NormCard } & CardProps) {
             {norm.status && norm.status !== 'gültig' ? ` · ${norm.status}` : ''}
           </span>
         </div>
-        <div className="card-sub">
-          Aus dem Normenregister, ohne Normtext.{norm.office_note ? ` ${norm.office_note}` : ''}
-          {!norm.verified && ' Ausgabe ungeprüft.'}
-        </div>
+        {norm.snippet ? (
+          <>
+            <div className="card-snippet"><Parts parts={trimToHit(snippetParts(norm.snippet))} /></div>
+            <div className="card-sub">
+              {norm.code}{norm.edition ? `:${norm.edition}` : ''}{norm.page ? `, ${norm.page}` : ''} · Volltext im Index
+              {!norm.verified && ' · Ausgabe ungeprüft.'}
+            </div>
+          </>
+        ) : (
+          <div className="card-sub">
+            Aus dem Normenregister, ohne Normtext.{norm.office_note ? ` ${norm.office_note}` : ''}
+            {!norm.verified && ' Ausgabe ungeprüft.'}
+          </div>
+        )}
       </div>
       {norm.viewer_url && (
         <a href={norm.viewer_url} target="_blank" rel="noreferrer" className="card-link" tabIndex={-1} {...stop}>

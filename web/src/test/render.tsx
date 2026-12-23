@@ -6,13 +6,15 @@ import type { ReactNode } from 'react';
 import { Link, MemoryRouter, useSearchParams } from 'react-router-dom';
 import { theme } from '../theme';
 
+// BnbProvider has a MantineProvider of its own, so env="test" must sit inside it. Without it, menus keep their
+// transitions and Mantine sometimes hides them, because every element is 0 x 0 pixels in jsdom.
 export function renderAt(ui: ReactNode, url = '/') {
   return render(
-    <MantineProvider theme={theme} forceColorScheme="light" env="test">
-      <BnbProvider theme={theme} locale="de" link={Link} useSearchParams={useSearchParams}>
+    <BnbProvider theme={theme} locale="de" link={Link} useSearchParams={useSearchParams}>
+      <MantineProvider theme={theme} forceColorScheme="light" env="test">
         <MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>
-      </BnbProvider>
-    </MantineProvider>,
+      </MantineProvider>
+    </BnbProvider>,
   );
 }
 

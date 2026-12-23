@@ -1,5 +1,5 @@
 /**
- * The file details page, /dateien/<id>?q=<words>&seite=<page>. Built to the mock "Dateiansicht mit Viewer".
+ * The file details page, /dateien/<id>?q=<words>&wort=<words>&seite=<page>. Built to the mock "Dateiansicht mit Viewer".
  *
  * Left: search inside the file. The server searches the text Dossra read (OCR for scans), so the list of pages
  * with hits also works for scans; pdf.js marks the same words in the page and steps through them.
@@ -7,28 +7,50 @@
  * as the extracted text page by page. IFC models in 3D (IfcViewer), DXF drawings as an SVG made on the server.
  * Right: the title block with type, size, dates, project, text layer and path.
  *
+ * `q` is the office search you came from: it leads back to the results and into the folders. `wort` is the search
+ * inside this file. It starts with the words of `q`, and changing or clearing it never changes `q`.
+ *
  * The search page opens this page with the search words and the page of the best hit (fileHref in api.ts).
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { backLink, cameFrom } from '../../shell/cameFrom';
 import { ApiError } from '../../api';
-import { formatBytes, formatDate, snippetParts } from '../../format';
+import { snippetParts } from '../../format';
 import { downloadUrl, fileDetails, previewUrl, searchInFile, type FileDetails, type FileSearchResult } from './api';
+import { folderHref } from './folders';
 import { detectOs, openAction } from './openOnNas';
 import { IfcViewer, type IfcElementInfo, type IfcViewerHandle } from './IfcViewer';
 import { PdfViewer, type OutlineItem, type PdfViewerHandle } from './PdfViewer';
+import { FileFacts } from './FileFacts';
+import { HitExcerpt } from './HitExcerpt';
+import { PathCrumbs } from './PathCrumbs';
 import { TextPages } from './TextPages';
+import { AnswerLinks, useAnswersCiting } from '../chat/AnswerLinks';
+import { lastSearch } from '../search/lastSearch';
+import { useSearchPath } from '../../shell/nav';
 import './files.css';
 
 export function FilePage() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  // Empty but present (wort=) means the search in the file was cleared, so it does not fall back to q.
+  const word = params.get('wort') ?? q;
+  const searchPath = useSearchPath();
+  const here = useLocation();
+  // Back to the page the person came from (search, a project, the saved searches …), named after it.
+  // Worked out once per opened file: searching inside the file changes ?q, which is not a new place.
+  // Opened straight from a link with a search (?q=), the way back is that search as it was (lastSearch.ts).
+  const back = useMemo(() => {
+    const from = cameFrom(here.pathname + here.search);
+    return from === null && q ? { to: `${searchPath}?${lastSearch(q)}`, label: 'Zurück zu den Treffern' } : backLink(from, searchPath);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const startPage = Number(params.get('seite')) || null;
 
   const [file, setFile] = useState<FileDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState(q);
+  const [draft, setDraft] = useState(word);
   const [result, setResult] = useState<FileSearchResult | null>(null);
   const [page, setPage] = useState<{ no: number; of: number }>({ no: startPage ?? 1, of: 0 });
   // Matches the viewer itself marks: words in the PDF text layer, or elements in the IFC model.
@@ -38,8 +60,11 @@ export function FilePage() {
   const [scale, setScale] = useState(100);
   const [copied, setCopied] = useState(false);
   const [element, setElement] = useState<IfcElementInfo | null>(null);
-  const [showText, setShowText] = useState(false); // IFC: the text Dossra read instead of the 3D view
   const [zoom, setZoom] = useState(1); // DXF drawing and images (1 = fit for images)
+  // With hits: "treffer" shows only the part of the page around the current hit (no scroll bar, Mike); "ganz" the
+  // whole document in the viewer. Without a search there is only the whole document.
+  const [view, setView] = useState<'treffer' | 'ganz'>('treffer');
+  const answers = useAnswersCiting('datei', id);
   const viewer = useRef<PdfViewerHandle>(null);
   const model = useRef<IfcViewerHandle>(null);
 
@@ -60,40 +85,46 @@ export function FilePage() {
 
   // Search inside the file whenever the words in the address change.
   useEffect(() => {
-    setDraft(q);
+    setDraft(word);
     setHitIndex(0);
-    if (!q.trim()) {
+    if (!word.trim()) {
       setResult(null);
       viewer.current?.find([]);
       model.current?.find([]);
       return;
     }
     const ctrl = new AbortController();
-    searchInFile(id, q, ctrl.signal).then(
+    searchInFile(id, word, ctrl.signal).then(
       (r) => {
         setResult(r);
+        // Opened from the search at the page of the best hit (?seite=): the "Treffer" view starts there.
+        setHitIndex(Math.max(0, r.pages.findIndex((h) => h.no === startPage)));
         viewer.current?.find(r.terms);
         model.current?.find(r.terms);
       },
       () => setResult(null),
     );
     return () => ctrl.abort();
-  }, [id, q]);
+  }, [id, word]);
 
   const kind = file?.preview.kind;
-  const is3d = kind === 'model' && !showText;
-  const usePdfFind = (kind === 'pdf' || is3d) && viewMatches.total > 0;
+  const is3d = kind === 'model';
+  const hitView = (kind === 'pdf' || kind === 'text') && view === 'treffer' && (result?.pages.length ?? 0) > 0;
+  const usePdfFind = ((kind === 'pdf' && !hitView) || is3d) && viewMatches.total > 0;
   const finder = is3d ? model.current : viewer.current;
   const hits = result?.pages ?? [];
   const terms = useMemo(() => result?.terms ?? [], [result]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const searchFor = (text: string) => {
     const next = new URLSearchParams(params);
-    if (draft.trim()) next.set('q', draft.trim());
-    else next.delete('q');
+    if (text || q) next.set('wort', text);
+    else next.delete('wort');
     next.delete('seite');
     setParams(next, { replace: true });
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    searchFor(draft.trim());
   };
 
   const goToPage = (no: number) => {
@@ -136,17 +167,15 @@ export function FilePage() {
       <div className="notice">
         <span className="label">Datei</span>
         <div>{error}</div>
-        <Link to={q ? `/?q=${encodeURIComponent(q)}` : '/'}>Zurück zur Suche</Link>
+        <Link to={back.to}>{back.label}</Link>
       </div>
     );
   }
   if (!file) return <div className="notice">Datei wird geladen …</div>;
 
   const action = openAction(detectOs(), file.open_url, file.path);
-  // Images and videos are looked at, not searched: no search card, the player gets the room.
-  const isMedia = kind === 'image' || kind === 'video';
-  const crumbs = [file.project ? `${file.project.number} ${file.project.name}` : file.source?.name, ...file.folder.split('/').slice(-1)]
-    .filter(Boolean).join(' › ');
+  // Images, videos and IFC models are looked at, not searched (Mike): no search card, the viewer gets the room.
+  const isMedia = kind === 'image' || kind === 'video' || kind === 'model';
   const counter = usePdfFind
     ? `${viewMatches.current} / ${viewMatches.total} ${is3d ? (viewMatches.total === 1 ? 'Element' : 'Elemente') : 'Stellen'}`
     : result ? `${hits.length ? hitIndex + 1 : 0} / ${hits.length} ${hits.length === 1 ? 'Seite' : 'Seiten'}` : '';
@@ -155,11 +184,19 @@ export function FilePage() {
   return (
     <div className="file-page fade">
       <header className="file-head">
-        <Link className="back" to={q ? `/?q=${encodeURIComponent(q)}` : '/'}>← {q ? 'Zurück zu den Treffern' : 'Zur Suche'}</Link>
+        <Link className="back" to={back.to}>← {back.label}</Link>
         <span className="sep" aria-hidden="true">|</span>
-        {crumbs && <div className="crumbs">{crumbs} ›</div>}
+        {/* The source and each folder as a link into the folder browser (board "Idee 7b"). */}
+        <div className="file-crumbs">
+          <PathCrumbs sourceId={file.source?.id} sourceName={file.source?.name} path={file.path} fileId={file.id} q={q}
+            variant="nav" withFile={false} />
+          <span className="crumb-sep" aria-hidden="true">›</span>
+        </div>
         <h1 title={file.name}>{file.name}</h1>
         <div className="grow" />
+        {file.source && (
+          <Link className="btn-outline" to={folderHref(file.source.id, file.folder, { datei: file.id, q })}>Im Ordner anzeigen</Link>
+        )}
         {action.label && !action.href ? (
           <button type="button" className="btn-solid" onClick={copyPath}>{copied ? action.copied : action.label}</button>
         ) : (
@@ -180,6 +217,13 @@ export function FilePage() {
                   <path d="m20 20-4-4" />
                 </svg>
                 <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Wort in der Datei" aria-label="Wort in der Datei" />
+                {(draft || word) && (
+                  <button type="button" className="find-clear" aria-label="Suche in der Datei löschen" title="Suche in der Datei löschen"
+                    onClick={() => {
+                      setDraft('');
+                      searchFor('');
+                    }}>×</button>
+                )}
               </form>
               {result && (
                 <div className="find-count">
@@ -226,10 +270,19 @@ export function FilePage() {
 
         <section className="file-view" aria-label="Vorschau">
           <div className="view-bar">
-            {page.of > 0 && (
+            {(kind === 'pdf' || kind === 'text') && hits.length > 0 && (
+              <span className="seg" role="group" aria-label="Ansicht">
+                <button type="button" className={hitView ? 'on' : undefined} aria-pressed={hitView} onClick={() => setView('treffer')}>Treffer</button>
+                <button type="button" className={!hitView ? 'on' : undefined} aria-pressed={!hitView} onClick={() => {
+                  setViewMatches({ current: 0, total: 0 });
+                  setView('ganz');
+                }}>Ganzes Dokument</button>
+              </span>
+            )}
+            {!hitView && page.of > 0 && (
               <span>Seite <b>{page.no}</b> / {page.of}</span>
             )}
-            {kind === 'pdf' && (
+            {kind === 'pdf' && !hitView && (
               <>
                 <span className="bar-sep">|</span>
                 <span className="zoom">
@@ -242,13 +295,7 @@ export function FilePage() {
               </>
             )}
             {kind === 'model' && (
-              <>
-                <span className="seg" role="group" aria-label="Ansicht">
-                  <button type="button" className={!showText ? 'on' : undefined} onClick={() => setShowText(false)}>3D</button>
-                  <button type="button" className={showText ? 'on' : undefined} onClick={() => setShowText(true)}>Text</button>
-                </span>
-                {!showText && <button type="button" className="bar-link" onClick={() => model.current?.fit()}>Alles zeigen</button>}
-              </>
+              <button type="button" className="bar-link" onClick={() => model.current?.fit()}>Alles zeigen</button>
             )}
             {kind === 'image' && (
               <>
@@ -268,10 +315,26 @@ export function FilePage() {
               </span>
             )}
             <span className="grow" />
-            <span className="kind">{viewLabel(file, showText)}</span>
+            <span className="kind">{viewLabel(file)}</span>
           </div>
-          {kind === 'pdf' && (
-            <PdfViewer ref={viewer} url={previewUrl(file.id)} initialPage={startPage} initialTerms={terms}
+          {hitView && (
+            <div className="hit-stage">
+              <div className="hit-where mono">
+                {/^\d+$/.test(hits[hitIndex].label) ? `Seite ${hits[hitIndex].label}` : hits[hitIndex].label} · Treffer {hitIndex + 1} von {hits.length}
+              </div>
+              <HitExcerpt className="large" docId={file.id} pageNo={hits[hitIndex].no} words={terms} />
+              <div className="hit-steps">
+                <button type="button" className="btn-outline" onClick={() => step(-1)} disabled={hits.length < 2}>← Vorheriger</button>
+                <button type="button" className="btn-outline" onClick={() => step(1)} disabled={hits.length < 2}>Nächster Treffer →</button>
+                <button type="button" className="bar-link" onClick={() => {
+                  setViewMatches({ current: 0, total: 0 });
+                  setView('ganz');
+                }}>Ganze Seite ansehen</button>
+              </div>
+            </div>
+          )}
+          {kind === 'pdf' && !hitView && (
+            <PdfViewer ref={viewer} url={previewUrl(file.id)} initialPage={hits[hitIndex]?.no ?? startPage} initialTerms={terms}
               onPage={(no, of) => setPage({ no, of })} onMatches={(current, total) => setViewMatches({ current, total })}
               onOutline={setOutline} onScale={setScale} />
           )}
@@ -296,23 +359,18 @@ export function FilePage() {
               <img src={previewUrl(file.id)} alt={`Plan: ${file.title || file.name}`} style={{ width: `${zoom * 100}%`, maxWidth: 'none' }} />
             </div>
           )}
-          {(kind === 'text' || (kind === 'model' && showText)) && (
+          {kind === 'text' && !hitView && (
             <TextPages id={file.id} name={file.name} terms={terms} current={page.no}
               onCount={(of) => setPage((p) => ({ ...p, of }))} />
           )}
         </section>
 
         <aside className="file-info" aria-label="Dateidetails">
+          <FileFacts file={file} hits={result ? result.matches : undefined} />
           <div className="info-block">
-            <div className="info-grid">
-              <div><div className="file-label">Typ</div><div className="v">{file.ext.toUpperCase() || '–'}{file.page_count && (kind === 'pdf' || kind === 'text') ? ` · ${file.page_count} ${file.page_count === 1 ? 'Seite' : 'Seiten'}` : ''}</div></div>
-              <div><div className="file-label">Grösse</div><div className="v">{formatBytes(file.size)}</div></div>
-              <div><div className="file-label">Geändert</div><div className="v">{formatDate(file.modified)}</div></div>
-              <div><div className="file-label">Gelesen</div><div className="v">{formatDate(file.indexed_at) || '–'}</div></div>
-              <div><div className="file-label">Phase</div><div className="v">{file.project?.phase || '–'}</div></div>
-              <div><div className="file-label">Textebene</div><div className="v">{textLayer(file)}</div></div>
+            <div className="info-path">
+              <PathCrumbs sourceId={file.source?.id} sourceName={file.source?.name} path={file.path} fileId={file.id} q={q} />
             </div>
-            <div className="info-path">{file.source ? `${file.source.name}/` : ''}{file.path}</div>
           </div>
           <div className="info-actions">
             <a href={downloadUrl(file.id)}>Herunterladen</a>
@@ -338,9 +396,14 @@ export function FilePage() {
               </div>
             </div>
           )}
+          {answers.length > 0 && (
+            <section className="info-answers" aria-label="KI-Antworten mit dieser Datei">
+              <div className="file-label">KI-Antworten mit dieser Datei</div>
+              <AnswerLinks key={id} answers={answers} />
+            </section>
+          )}
           <div className="info-note">
-            Word, Excel und PowerPoint öffnen in derselben Ansicht als PDF-Vorschau, IFC-Modelle in 3D, DXF-Pläne als
-            Zeichnung. Scans haben eine Textebene aus der Texterkennung. Dossra ist eine Recherchehilfe, keine Prüfung.
+            Recherchehilfe, keine Prüfung.
           </div>
         </aside>
       </div>
@@ -373,23 +436,19 @@ function ElementInfo({ info }: { info: IfcElementInfo }) {
 
 /** Why the search in the file is not offered yet, by reading status (German, for the office). */
 export function notSearchable(f: FileDetails): { title: string; text: string } {
-  if (f.status === 'error') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dossra konnte die Datei nicht lesen.' };
-  if (f.status === 'skipped') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dossra liest diesen Dateityp nicht.' };
-  if (f.status !== 'indexed') return { title: 'Im Text noch nicht durchsucht.', text: 'Dossra liest die Datei noch. Die Suche in der Datei kommt, sobald der Text gelesen ist.' };
-  return { title: 'Kein Text gefunden.', text: 'Die Datei hat keine Textebene, und die Texterkennung hat darin nichts gelesen.' };
+  if (f.status === 'error') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Die Datei ist nicht lesbar.' };
+  if (f.status === 'skipped') return { title: 'Nicht durchsuchbar.', text: f.note ?? 'Dieser Dateityp wird nicht gelesen.' };
+  if (f.status !== 'indexed') return { title: 'Im Text noch nicht durchsucht.', text: 'Die Datei wird noch gelesen.' };
+  return { title: 'Kein Text gefunden.', text: 'Die Datei hat keinen lesbaren Text.' };
 }
 
-function viewLabel(f: FileDetails, showText: boolean): string {
+function viewLabel(f: FileDetails): string {
   if (f.preview.kind === 'pdf') return f.preview.source === 'converted' ? `PDF-Vorschau aus ${f.ext.toUpperCase()}` : 'Original-PDF';
-  if (f.preview.kind === 'model') return showText ? 'Gelesene Angaben' : 'IFC-Modell';
+  if (f.preview.kind === 'model') return 'IFC-Modell';
   if (f.preview.kind === 'drawing') return 'DXF-Plan';
   if (f.preview.kind === 'image') return 'Bild';
   if (f.preview.kind === 'video') return 'Video';
   return 'Gelesener Text';
 }
 
-function textLayer(f: FileDetails): string {
-  if (f.status !== 'indexed') return 'Noch keine';
-  if (f.ocr) return 'Texterkennung';
-  return 'Original';
-}
+

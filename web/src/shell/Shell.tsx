@@ -1,16 +1,19 @@
 /**
  * The frame around every page (layout "Variante B", spec board "Tippen"): a full-width header with the 3 px Waldgrün
  * strip, logo, "where you are", NAS status and account; below it the section rail and the content column, which
- * starts with the search bar on every page; the status bar with the index counts at the bottom.
+ * starts with the search bar on the pages that need one (searchBarFor in nav.tsx); the status bar with the index counts at the bottom.
  */
 import { Menu } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { trackLocation } from './cameFrom';
 import { isAdmin, useAuth, useMe } from '../auth';
 import { LicenceBanner } from '../pages/licence/LicenceBanner';
 import { LogoMark, Wordmark } from './Logo';
-import { SECTIONS, sectionFor } from './nav';
-import { SearchBar } from './SearchBar';
+import { useFeatures } from '../features';
+import { searchBarFor, sectionFor, sectionsFor, type Section } from './nav';
+import { ParcelSearchBar } from '../pages/parcels/ParcelSearchBar';
+import { SearchBar, SearchShortcut } from './SearchBar';
 import { StatusBar, useOverview } from './StatusBar';
 import type { Overview } from '../api';
 
@@ -25,15 +28,22 @@ export function initials(name: string, email: string): string {
 export function Shell({ children }: { children: ReactNode }) {
   const me = useMe();
   const { signOut } = useAuth();
-  const { pathname } = useLocation();
-  const section = sectionFor(pathname);
-  const sections = SECTIONS.filter((s) => !s.adminOnly || isAdmin(me));
-  const railLink = (s: (typeof SECTIONS)[number]) => (
-    <NavLink key={s.href} to={s.href} end={s.href === '/'} className={({ isActive }) => 'rail-item' + (isActive ? ' active' : '')}>
+  const { pathname, search } = useLocation();
+  // Remember where the person was, so pages can offer a back link to it (see cameFrom.ts).
+  useEffect(() => trackLocation(pathname + search), [pathname, search]);
+  const features = useFeatures();
+  const all = sectionsFor(features, me.mode);
+  const section = sectionFor(pathname, all);
+  const sections = all.filter((s) => !s.hidden && (!s.adminOnly || isAdmin(me)) && (!s.ai || me.ai === true));
+  const railLink = (s: Section) => (
+    <NavLink key={s.href} to={s.href} end={s.href === '/'}
+      className={({ isActive }) => 'rail-item' + (isActive || (s.href !== '/' && section === s) ? ' active' : '')}>
       {s.icon}
       <span>{s.label}</span>
     </NavLink>
   );
+
+  const searchBar = searchBarFor(pathname, me.mode);
 
   const { data, failed } = useOverview();
 
@@ -62,7 +72,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Menu.Label>
               {me.name || me.email}
               <br />
-              {me.email} · {me.role === 'admin' ? 'Administration' : 'Mitarbeitende'}
+              {me.email} · {me.role === 'admin' ? 'Administration' : me.mode === 'privat' ? 'Familie' : 'Mitarbeitende'}
             </Menu.Label>
             <Menu.Item onClick={() => void signOut()}>Abmelden</Menu.Item>
           </Menu.Dropdown>
@@ -76,7 +86,10 @@ export function Shell({ children }: { children: ReactNode }) {
           {sections.filter((s) => s.bottom).map(railLink)}
         </nav>
         <div className="main">
-          <SearchBar />
+          {/* Grundstücke searches parcels, with its own filter pills. */}
+          {searchBar === 'parcels' && <ParcelSearchBar />}
+          {searchBar === 'files' && <SearchBar />}
+          {searchBar === null && <SearchShortcut />}
           <LicenceBanner />
           <main className="page">{children}</main>
         </div>

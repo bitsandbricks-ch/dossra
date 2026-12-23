@@ -30,7 +30,7 @@ class ProviderContext:
     def secret(self, key: str) -> str:
         v = self._secrets.get(key)
         if not v:
-            raise ConfigurationError(f"secret {key!r} is not set")
+            raise ConfigurationError(f"secret {key!r} is not set")  # source_status.py shows it in German
         return v
 
     @staticmethod

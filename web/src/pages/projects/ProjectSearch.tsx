@@ -3,6 +3,7 @@
  * in the project's linked folders that the person may see on the NAS, and matching norm entries.
  */
 import { useEffect, useState } from 'react';
+import { finderHref } from '../files/openOnNas';
 import { ApiError, documentFileUrl, search, type SearchResult } from '../../api';
 import { formatDate, formatNumber, snippetParts } from '../../format';
 
@@ -18,7 +19,7 @@ export function ProjectSearch({ projectId, projectNumber }: { projectId: string;
     }
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      search({ q, projekt: projectId, limit: 20 }, ctrl.signal).then(
+      search({ q, projekt: [projectId], limit: 20 }, ctrl.signal).then(
         (r) => (setResult(r), setError(null)),
         (e) => {
           if (ctrl.signal.aborted) return;
@@ -92,7 +93,7 @@ export function ProjectSearch({ projectId, projectNumber }: { projectId: string;
                   <td className="cell-mono">{h.page ? `S. ${h.page}` : ''}</td>
                   <td className="cell-mono">{formatDate(h.modified)}</td>
                   <td>
-                    <a className="open-button" href={h.open_url || documentFileUrl(h.id)} target="_blank" rel="noreferrer">
+                    <a className="open-button" href={finderHref(h.open_url) ?? documentFileUrl(h.id)} target="_blank" rel="noreferrer">
                       Öffnen
                     </a>
                   </td>

@@ -28,18 +28,21 @@ from . import projects as proj
 # The search page's file type filters and their endings. Keep in step with web/src/pages/search/filters.ts.
 TYPE_FILTERS = {
     "pdf": ["pdf"],
-    "word": ["doc", "docx", "rtf", "odt"],
-    "excel": ["xls", "xlsx", "csv", "ods"],
+    "word": ["doc", "docx", "docm", "rtf", "odt"],
+    "excel": ["xls", "xlsx", "xlsm", "csv", "ods"],
     "powerpoint": ["ppt", "pptx", "odp"],
-    "ifc": ["ifc"],
+    "ifc": ["ifc", "ifczip"],
     "bild": ["jpg", "jpeg", "png", "tif", "tiff", "heic"],
     "text": ["txt", "md"],
+    "plan": ["dwg", "dxf"],
+    "mail": ["msg", "eml"],
+    "video": ["mp4", "m4v", "mov", "mkv", "avi"],
 }
 
 
 def extensions_for(types: list[str]) -> list[str]:
-    """Filter keys ("word") -> file endings for /api/search. An unknown value is taken as a file ending."""
-    return [e for t in types for e in TYPE_FILTERS.get(t, [t])]
+    """Filter keys ("word") -> file endings for /api/search. Any other value is a file ending (".skp")."""
+    return [e for t in types for e in TYPE_FILTERS.get(t, [t.lstrip(".")])]
 
 
 def _visible_projects(p: Principal):

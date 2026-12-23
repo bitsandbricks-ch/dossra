@@ -3,6 +3,7 @@
  * See docs/licensing.md.
  */
 import { get, put } from '../../api';
+import type { DataPart } from '../admin/api';
 
 /** missing, lab, development, valid, expiring, grace, expired, not_yet_valid, invalid */
 export type LicenceState = string;
@@ -50,4 +51,77 @@ export const STATE_LABELS: Record<string, string> = {
 /** "2027-03-01T12:00:00+00:00" -> "01.03.2027" */
 export function day(iso: string): string {
   return new Date(iso).toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/** One content pack on a module card (Normenregister-Abo, Kantone, ...). */
+export interface AddOnInfo {
+  id: string;
+  /** With the licensed scope, e.g. "Kantone SZ, ZG, LU, ZH". */
+  label: string;
+  /** Right-hand text: "inbegriffen", "pro Kanton", "Zusatz", ... */
+  note: string;
+  licensed: boolean;
+  until: string | null;
+  scope: string[];
+}
+
+/** active, trial, grace, expired, not_licensed (docs/licensing.md, "Modules"). */
+export type ModuleState = 'active' | 'trial' | 'grace' | 'expired' | 'not_licensed';
+
+export interface ModuleInfo {
+  id: string;
+  name: string;
+  tagline: string;
+  includes: string[];
+  state: ModuleState;
+  /** German chip text: "Aktiv", "Test, noch 21 Tage", "Nicht lizenziert", ... */
+  label: string;
+  /** Whether new work may start in the module. Reading and search always work. */
+  writable: boolean;
+  readable: boolean;
+  /** Last day of use (YYYY-MM-DD). */
+  until: string | null;
+  days_left: number | null;
+  add_ons: AddOnInfo[];
+}
+
+export interface ModulesInfo {
+  basis: { id: string; name: string; tagline: string; includes: string[] };
+  modules: ModuleInfo[];
+}
+
+/** A switch of System › Funktionen that the module uses. */
+export interface ModuleSwitch {
+  store: 'content' | 'areas';
+  key: string;
+  label: string;
+  help: string;
+  on: boolean;
+}
+
+export interface CantonSwitch {
+  code: string;
+  name: string;
+  /** Key for switchData(), e.g. "sz". */
+  key: string;
+  licensed: boolean;
+  /** The office's own switch. Counts only when the canton is licensed. */
+  on: boolean;
+}
+
+export interface ModuleSettings {
+  module: ModuleInfo;
+  switches: ModuleSwitch[];
+  /** null: the module uses no parcel data. */
+  cantons: CantonSwitch[] | null;
+  data: { key: string; enabled: boolean; parts: DataPart[] } | null;
+}
+
+export const getModuleSettings = (id: string) => get<ModuleSettings>(`/api/admin/modules/${encodeURIComponent(id)}`);
+export const getModules = () => get<ModulesInfo>('/api/modules');
+
+/** "2027-12-31" or an ISO time -> "31.12.2027" (calendar days, no time zone shift). */
+export function calendarDay(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : day(value);
 }

@@ -17,10 +17,13 @@ from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
 from ..extract import SUPPORTED
+from ..geodata import service as geodata
+from ..modules import ai_settings, exclusions, features, site
 from ..modules import projects as proj
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
 from ..search.index import get_index
+from ..search.question import as_query, is_question, search_words
 from ..search.service import Searcher
 from .deps import DB, principal
 
@@ -38,28 +41,47 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
 
 
 @router.get("/search")
-def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None, typ: list[str] | None = Query(None),
+def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None = Query(None),
+           typ: list[str] | None = Query(None),
            quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
+           ordner: str | None = Query(None, max_length=2000), unterordner: bool = True,
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
-           sort: str = Query("relevanz", pattern="^(relevanz|neu)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
+           sort: str = Query("relevanz", pattern="^(relevanz|neu)$"),
+           ausschluss: str = Query("an", pattern="^(an|aus)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
+    """`ausschluss=aus` shows the files that search exclusion rules (System › Ausschlüsse) would hide.
+    A question ("Welcher Abbrand gilt nach TEST 901?") is searched by its words: all of them, or if no file has them
+    all, any of them. The answer then has `question` true and the words in `question_words`."""
+    question = is_question(q)
+    asked = search_words(q) if question else []
+    text = as_query(asked) if asked else q
     numbers = None
     scope = None
-    if projekt is not None:
-        pr = proj.get_visible(s, p, projekt)
-        if pr is None:
+    if projekt:
+        chosen = [proj.get_visible(s, p, x) for x in projekt]
+        if None in chosen:
             raise HTTPException(404, "Projekt nicht gefunden.")
-        numbers, scope = [pr.number.lower()], {"id": str(pr.id), "number": pr.number, "name": pr.name}
-    searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t))
+        numbers = [x.number.lower() for x in chosen]
+        if len(chosen) == 1:
+            scope = {"id": str(chosen[0].id), "number": chosen[0].number, "name": chosen[0].name}
+    searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t),
+                        lambda f, v: site.resolve_field(s, p, f, v))
+    rules = exclusions.rules(s) if ausschluss == "an" else []
+
     def run(off: int, lim: int):
-        return searcher.search(q, groups=list(p.nas_groups), project_numbers=numbers,
+        return searcher.search(text, groups=list(p.nas_groups), project_numbers=numbers,
                                hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
-                               year=jahr, offset=off, limit=lim, newest_first=sort == "neu")
+                               year=jahr, offset=off, limit=lim, newest_first=sort == "neu",
+                               exclude=rules, folder=ordner, subfolders=unterordner,
+                               with_choices=off == 0 and lim < MAX_DOCS)
 
     def in_db(hit_ids: list[str]) -> dict[uuid.UUID, Document]:
         ids = [uuid.UUID(i) for i in hit_ids]
         return {d.id: d for d in s.scalars(select(Document).where(Document.id.in_(ids)))} if ids else {}
 
     r = run(offset, limit)
+    if len(asked) > 1 and not r.total_documents and not r.norms:
+        text = as_query(asked, any_word=True)
+        r = run(offset, limit)
     docs = in_db([h.doc_id for h in r.hits])
     if any(uuid.UUID(h.doc_id) not in docs for h in r.hits):
         # Files in the index that are no longer in the database (deleted, or the database was reset while the
@@ -85,21 +107,39 @@ def search(q: str = Query("", max_length=500), projekt: uuid.UUID | None = None,
         hits.append({
             "id": h.doc_id, "name": d.name, "title": d.title, "ext": d.ext, "path": d.rel_path,
             "folder": d.rel_path.rsplit("/", 1)[0] if "/" in d.rel_path else "", "source": sources.get(d.source_id),
+            "source_id": str(d.source_id),
             "open_url": d.open_url, "snippet": h.snippet, "page": h.page_label or None, "pages": h.pages,
             "modified": d.mtime.isoformat(), "size": d.size, "ocr": d.ocr_used,
-            "text_searched": h.has_text, "text_note": None if h.has_text else _text_note(d), "score": round(h.score, 4),
+            "text_searched": h.has_text, "text_note": None if h.has_text else _text_note(d), "score": h.score,
             "places": h.places, "words_found": h.words_found, "words": h.words,
             "project": {"id": str(pr.id), "number": pr.number, "name": pr.name, "phase": pr.phase} if pr else None,
         })
-    norm_ids = [uuid.UUID(n.doc_id) for n in r.norms]
+    # System › Funktionen: with "Normen und Gesetze" switched off, search shows files only (the register stays).
+    norm_ids = [uuid.UUID(n.doc_id) for n in r.norms] if features.area_on(s, "norms") else []
     norms = []
     if norm_ids:
         by_id = {n.id: n for n in s.scalars(select(Norm).where(Norm.id.in_(norm_ids)))}
-        scores = {uuid.UUID(n.doc_id): n.score for n in r.norms}
-        norms = [{**_norm_card(by_id[i]), "score": round(scores[i], 4)} for i in norm_ids if i in by_id]
+        found = {uuid.UUID(n.doc_id): n for n in r.norms}
+        # page and snippet only when the hit is in the entry's full text ("Volltext im Index"), so it can be cited.
+        norms = [{**_norm_card(by_id[i]), "score": found[i].score, "page": found[i].page_label or None,
+                  "snippet": found[i].snippet if found[i].page else None} for i in norm_ids if i in by_id]
     return {"query": q, "documents": r.total_documents, "pages": r.total_pages, "took_ms": r.took_ms, "error": r.error,
             "hits": hits, "norms": norms, "scope": scope, "offset": offset, "limit": limit, "ext_counts": r.ext_counts,
-            "projects": _project_cards(projects, r.project_counts)}
+            "projects": _project_cards(projects, r.project_counts), "hidden": r.hidden, "hidden_by": r.hidden_by,
+            "choices": _choices(sources, projects, r.choices) if r.choices else None,
+            "question": question, "question_words": asked, "ai": ai_settings.available(s)}
+
+
+def _choices(sources: dict, projects: dict, found: dict[str, dict[str, int | None]]) -> dict:
+    """The counts in the filter menus for this search: file endings, sources and visible projects with matching files.
+    `hits` is the number of files, or None when there are too many to count."""
+    return {
+        "ext": found["ext"],
+        "sources": [{"id": str(i), "name": n, "hits": found["source"][str(i)]}
+                    for i, n in sorted(sources.items(), key=lambda x: x[1].lower()) if str(i) in found["source"]],
+        "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status, "hits": found["project"][n]}
+                     for n, x in sorted(projects.items(), key=lambda i: i[1].number, reverse=True) if n in found["project"]],
+    }
 
 
 def _project_cards(projects: dict, counts: dict[str, int]) -> list[dict]:
@@ -129,7 +169,9 @@ def document(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principa
     d = _visible_doc(s, p, doc_id)
     pages = s.execute(select(DocumentPage.page_no, DocumentPage.label, func.length(DocumentPage.text))
                       .where(DocumentPage.document_id == d.id).order_by(DocumentPage.page_no)).all()
+    src = s.get(Source, d.source_id)
     return {"id": str(d.id), "name": d.name, "title": d.title, "path": d.rel_path, "ext": d.ext, "size": d.size,
+            "source": {"id": str(d.source_id), "name": src.name if src else None},
             "modified": d.mtime.isoformat(), "status": d.status, "note": d.error, "ocr": d.ocr_used,
             "open_url": d.open_url, "pages": [{"no": n, "label": lbl, "chars": c} for n, lbl, c in pages]}
 
@@ -160,8 +202,12 @@ def document_file(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(pri
 
 @router.get("/search/options")
 def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
-    """Choices for the filter dropdowns on the search page: projects, sources and years this person can see.
-    A source or year shows only if the person can see at least one file in it, so the list hides nothing new."""
+    """Choices for the filter dropdowns on the search page: projects, sources, file endings and years this person can
+    see. A source, ending or year shows only if the person can see at least one file with it, so the list hides nothing
+    new. Endings Dossra knows by name only (.dwg, .bak ...) are left out: their content is not in the index.
+    Projects are all listed, for other menus too; `files` says if the index has files of it."""
+    index = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t)).in_index(
+        groups=list(p.nas_groups), hidden_projects=proj.hidden_numbers(s, p), exclude=exclusions.rules(s))
     visible = Document.groups.overlap(list(p.nas_groups) + ["*"])
     projects = s.scalars(proj.visible_query(p).order_by(Project.status != "aktiv", Project.number.desc()))
     sources = s.execute(select(Source.id, Source.name).where(select(Document.id).where(
@@ -169,9 +215,13 @@ def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
     year = func.extract("year", Document.mtime)
     years = s.scalars(select(year).where(visible).group_by(year).order_by(year.desc())).all()
     return {
-        "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status} for x in projects],
+        "projects": [{"id": str(x.id), "number": x.number, "name": x.name, "status": x.status,
+                      "files": x.number.lower() in index["project"]} for x in projects],
+        "ext": sorted(index["ext"] & SUPPORTED),
         "sources": [{"id": str(i), "name": n} for i, n in sources],
         "years": [int(y) for y in years],
+        # "Art" filter: public data parts with their own search that are on (geodata, board "Idee 17").
+        "kinds": [{"key": x.key, "name": x.name} for x in geodata.searchable_parts(s)],
     }
 
 

@@ -16,7 +16,8 @@ from sqlalchemy import select
 
 
 def _handlers() -> None:
-    from .modules import housekeeping, indexing, norms  # noqa: F401  (registers job handlers)
+    from .geodata import service  # noqa: F401
+    from .modules import grundlagen, housekeeping, indexing, norms, parcel_data  # noqa: F401  (registers job handlers)
 
 
 def cmd_migrate(_: argparse.Namespace) -> None:
@@ -127,7 +128,7 @@ def cmd_add_source(a: argparse.Namespace) -> None:
 
 
 def cmd_licence(a: argparse.Namespace) -> None:
-    """Show the licence state, or install a key from a file (same as System › Lizenz in the web UI)."""
+    """Show the licence state, or install a key from a file (same as System › Module und Lizenz in the web UI)."""
     from .core.db import session_scope
     from .core.licence import LicenceError
     from .modules import licence
@@ -138,7 +139,9 @@ def cmd_licence(a: argparse.Namespace) -> None:
             except LicenceError as exc:
                 sys.exit(f"Nicht installiert: {exc}")
             print("Lizenzschlüssel installiert.")
-        print(json.dumps(licence.status(s).as_dict(full=True, usage=licence.usage(s)), indent=2, ensure_ascii=False))
+        out = licence.status(s).as_dict(full=True, usage=licence.usage(s))
+        out["modules"] = {m.manifest.id: m.label for m in licence.modules(s)}
+        print(json.dumps(out, indent=2, ensure_ascii=False))
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -3,6 +3,7 @@
  * Passwords and other secrets are write-only: the server never sends them back, only whether one is set.
  */
 import { del, get, patch, post, put, withParams } from '../../api';
+import type { AreaKey, ContentKey, Features, PresetKey } from '../../features';
 
 // ── People ──────────────────────────────────────────────────────────────────
 
@@ -87,6 +88,28 @@ export interface Source {
   files: number;
   indexed: number;
   errors: number;
+  /** Where it points, e.g. smb://nas/Projekte (Idee 24). */
+  address: string;
+  /** The state in plain German, from the last sync or test. */
+  state_state: 'ok' | 'error' | 'paused' | 'never';
+  state_text: string;
+  state_hint: string | null;
+  /** Number of folder rules. */
+  rules: number;
+}
+
+export interface SourceRun {
+  id: string;
+  status: string;
+  /** null while waiting or running. */
+  ok: boolean | null;
+  text: string;
+  at: string;
+}
+
+export interface SourceDetail extends Source {
+  runs: SourceRun[];
+  next_run: { at: string; every_seconds: number | null; cron: string | null } | null;
 }
 
 export interface SourceInput {
@@ -109,6 +132,36 @@ export interface CheckResult {
 
 export const listProviders = () => get<Provider[]>('/api/admin/providers');
 export const listSources = () => get<Source[]>('/api/admin/sources');
+export const getSource = (id: string) => get<SourceDetail>(`/api/admin/sources/${id}`);
+/** A copy with other settings (e.g. another share). Password, groups, OCR and exclusions come along. */
+export const duplicateSource = (id: string, body: { name: string; settings: Record<string, unknown>; copy_rules: boolean; sync?: boolean }) =>
+  post<Source & { queued: boolean }>(`/api/admin/sources/${id}/duplicate`, body);
+export interface ContentFolder { name: string; path: string; files: number; problems: number; modified: string | null }
+export interface ContentFile {
+  id: string; name: string; ext: string; size: number; modified: string;
+  /** Subfolder below the open folder (only with a filter set), '' when directly in it. */
+  folder: string;
+  /** indexed: text in the index; names: only name and data; waiting; problem. */
+  state: 'indexed' | 'names' | 'waiting' | 'problem';
+  label: string;
+  detail: string;
+}
+export interface SourceContent {
+  source: { id: string; name: string };
+  path: string;
+  totals: { files: number; indexed: number; waiting: number; names: number; problems: number; folders: number; hidden: number };
+  types: { ext: string; files: number }[];
+  levels: { path: string; folders: ContentFolder[] }[];
+  files: ContentFile[];
+  in_folder: number;
+  /** True when a filter is set: files come from the subfolders too. */
+  deep: boolean;
+  offset: number;
+  more: boolean;
+}
+/** What Dossra holds of a source, folder by folder (board "Idee 5"). */
+export const sourceContent = (id: string, params: { pfad?: string; zustand?: string; typ?: string; geaendert?: string; name?: string; offset?: number }) =>
+  get<SourceContent>(`/api/admin/sources/${id}/content`, params);
 export const createSource = (s: SourceInput) => post<Source>('/api/admin/sources', s);
 export const updateSource = (id: string, s: Partial<SourceInput>) => patch<Source>(`/api/admin/sources/${id}`, s);
 export const deleteSource = (id: string) => del<void>(`/api/admin/sources/${id}`);
@@ -206,6 +259,9 @@ export interface Schedule {
 
 export interface SystemStatus {
   jobs: Record<string, number>;
+  /** Files of all sources by reading state (from the database). Every file is findable by name from its first sync. */
+  files: { total: number; indexed: number; pending: number; error: number };
+  /** Entries in the search index: one per page, slide, sheet and norm, so more than the number of files. */
   index_docs: number;
   handlers: string[];
 }
@@ -282,3 +338,198 @@ export const listDuplicates = (f: DuplicateFilters, limit = 50) =>
   get<DuplicateList>('/api/admin/duplicates', { ...duplicateParams(f), limit });
 export const duplicatesCsvUrl = (f: DuplicateFilters) => withParams('/api/admin/duplicates.csv', duplicateParams(f));
 export const hashMissing = () => post<{ queued: boolean; job_id: string | null }>('/api/admin/duplicates/hash');
+
+// ── Daten aus Bund und Kantonen (board "Idee 17") ───────────────────────────
+
+export interface DataAccess {
+  key: 'download' | 'kartendienst' | 'fair_use' | 'anfrage';
+  label: string;
+  icon: string;
+}
+
+export interface DataPart {
+  key: string;
+  name: string;
+  description: string;
+  source: string;
+  access: DataAccess;
+  /** What the source's terms say, and where we read them. */
+  terms: string;
+  terms_url: string;
+  /** feed: fetched and stored; link: searched elsewhere; later: per parcel; pending: access not yet cleared. */
+  mode: 'feed' | 'site' | 'link' | 'later' | 'pending';
+  own_search: boolean;
+  /** The part's own switch. */
+  switched_on: boolean;
+  /** Its switch and its module's switch are on. */
+  enabled: boolean;
+  status: string;
+  last_ok: boolean | null;
+  last_run: string | null;
+  items: number;
+  can_fetch: boolean;
+}
+
+export interface DataModule {
+  key: string;
+  name: string;
+  subtitle: string;
+  canton: string | null;
+  badge: string | null;
+  enabled: boolean;
+  parts: DataPart[];
+}
+
+export interface DataOverview {
+  modules: DataModule[];
+  /** Cantons without a module yet. */
+  cantons: { code: string; name: string; available: boolean }[];
+  access: (DataAccess & { sources: string[] })[];
+}
+
+export const dataOverview = () => get<DataOverview>('/api/admin/daten');
+export const switchData = (key: string, enabled: boolean) => put<{ key: string; enabled: boolean }>(`/api/admin/daten/${key}`, { enabled });
+export const fetchDataNow = (key: string) => post<{ queued: boolean }>(`/api/admin/daten/${key}/abfragen`, {});
+// ── Übersicht: "Was liegt auf meinem NAS?" (/admin) ─────────────────────────
+
+export interface OverviewKind {
+  key: string;
+  label: string;
+  /** File endings in this group, for the search link; empty for "Andere". */
+  ext: string[];
+  files: number;
+  bytes: number;
+}
+
+export interface NasOverview {
+  totals: {
+    bytes: number;
+    files: number;
+    folders: number;
+    sources: number;
+    indexed: number;
+    pending: number;
+    share_indexed: number;
+    recent_bytes: number;
+    recent_files: number;
+    recent_kind: string | null;
+    recent_days: number;
+  };
+  kinds: OverviewKind[];
+  formats: { ext: string; files: number; bytes: number }[];
+  /** Last 15 years, oldest first; the first bar also holds older files (older = true). */
+  years: { year: number; files: number; bytes: number; older: boolean }[];
+  facts: {
+    oldest: { id: string; name: string; modified: string } | null;
+    photos: number;
+    photos_located: number;
+    pages: number;
+    ocr_pages: number;
+    duplicate_bytes: number;
+    unreadable: number;
+    unchanged_bytes: number;
+    unchanged_files: number;
+    unchanged_years: number;
+  };
+  sources: { id: string; name: string }[];
+}
+
+/** One level of the "Grösste Ordner und Dateien" tree. With several sources and none chosen, the folders are the sources. */
+export interface TreeLevel {
+  source: string | null;
+  path: string;
+  files: number;
+  bytes: number;
+  folders: { source: string; path: string; name: string; files: number; bytes: number }[];
+  files_list: { id: string; name: string; ext: string; bytes: number; modified: string }[];
+  /** Files on this level not in files_list (only the biggest are listed). */
+  more_files: number;
+  more_bytes: number;
+}
+
+export const overviewTree = (source: string | null, path = '') =>
+  get<TreeLevel>('/api/admin/overview/tree', { quelle: source ?? undefined, pfad: path || undefined });
+
+export const nasOverview = (source: string | null) => get<NasOverview>('/api/admin/overview', { quelle: source ?? undefined });
+
+// ── Funktionen (System › Funktionen, setup step) ────────────────────────────
+
+export interface FeaturesState extends Features {
+  /** Every preset with its switches and labels (not "eigene"). */
+  presets: Record<string, Pick<Features, 'content' | 'areas' | 'labels'>>;
+  /** After a change: the file endings Dossra reads again. */
+  reread?: string[];
+}
+
+export interface FeaturesInput {
+  preset?: PresetKey;
+  content?: Partial<Record<ContentKey, boolean>>;
+  areas?: Partial<Record<AreaKey, boolean>>;
+}
+
+export const getFeatures = () => get<FeaturesState>('/api/admin/features');
+export const saveFeatures = (f: FeaturesInput) => put<FeaturesState>('/api/admin/features', f);
+
+// ── Search exclusions (System › Ausschlüsse) ────────────────────────────────
+
+export type ExclusionKind = 'ordner' | 'name' | 'typ' | 'datei';
+
+export interface ExclusionInput {
+  kind: ExclusionKind;
+  /** Folder or file path in the source, a name pattern with * and ?, or file endings ("bak tmp"). */
+  pattern: string;
+  /** One source id, or null for all sources. */
+  source: string | null;
+  /** Empty: never in search. Otherwise hidden only when the search contains one of these words. */
+  words: string[];
+  enabled: boolean;
+}
+
+export interface Exclusion extends ExclusionInput {
+  id: string;
+  /** Files the rule covers (all files, whoever may see them). */
+  files: number;
+  /** A few of them, only ones you may see. */
+  examples: string[];
+}
+
+export const listExclusions = () => get<{ rules: Exclusion[] }>('/api/admin/exclusions');
+export const previewExclusion = (r: ExclusionInput) => post<Exclusion>('/api/admin/exclusions/preview', r);
+export const createExclusion = (r: ExclusionInput) => post<Exclusion>('/api/admin/exclusions', r);
+export const updateExclusion = (id: string, r: Partial<ExclusionInput>) => patch<Exclusion>(`/api/admin/exclusions/${id}`, r);
+export const deleteExclusion = (id: string) => del<void>(`/api/admin/exclusions/${id}`);
+
+// ── KI-Antworten (System › KI-Antworten) ────────────────────────────────────
+
+export type AiProvider = 'infomaniak' | 'proton' | 'openai' | 'anthropic';
+export type AiRead = 'files' | 'laws' | 'vkf';
+
+export interface AiState {
+  enabled: boolean;
+  provider: AiProvider;
+  /** Infomaniak: the number of the office's AI product. */
+  product_id: string;
+  models: Record<AiProvider, string>;
+  /** The key itself never comes back from the server. */
+  has_key: Record<AiProvider, boolean>;
+  needs_product: Record<AiProvider, boolean>;
+  /** Models worth trying, best start first. */
+  suggested: Record<AiProvider, string[]>;
+  reads: Record<AiRead, boolean>;
+  /** False when the server may not reach the internet (DOSSRA_OUTBOUND_ENABLED). */
+  outbound: boolean;
+}
+
+/** Only the given values change. `api_key` and `model` are for the chosen provider. */
+export interface AiInput {
+  enabled?: boolean;
+  provider?: AiProvider;
+  product_id?: string;
+  model?: string;
+  api_key?: string;
+  reads?: Partial<Record<AiRead, boolean>>;
+}
+
+export const getAi = () => get<AiState>('/api/admin/ai');
+export const saveAi = (a: AiInput) => put<AiState>('/api/admin/ai', a);
+export const testAi = () => post<{ ok: boolean; detail: string; models: string[] }>('/api/admin/ai/test');

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -14,6 +15,7 @@ from ..core.auth import Principal
 from ..core.models import Project, SavedSearch, User
 from ..modules import projects as proj
 from ..modules import saved_searches as saved
+from ..modules import start
 from . import search as search_api
 from .deps import DB, principal
 
@@ -106,6 +108,7 @@ def create_saved(body: SavedIn, s: Session = DB, p: Principal = Depends(principa
     s.add(x)
     s.flush()
     s.refresh(x)
+    start.mark_seen(s, p, x.id, datetime.now(UTC))
     if x.scope != "privat":
         audit.record(s, p.id, "saved_search.create", str(x.id), scope=x.scope, name=x.name)
     return _outs(s, p, [x])[0]
@@ -151,11 +154,21 @@ def delete_saved(sid: uuid.UUID, s: Session = DB, p: Principal = Depends(princip
     s.delete(x)
 
 
+@router.post("/{sid}/seen", status_code=204)
+def seen(sid: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> None:
+    """The person opened this search (Start page, Gespeichert): its "neu" count on the Start page starts again."""
+    start.mark_seen(s, p, _get(s, p, sid).id, datetime.now(UTC))
+
+
 @router.get("/{sid}/results")
 def run_saved(sid: uuid.UUID, offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=100),
               s: Session = DB, p: Principal = Depends(principal)) -> dict:
     """Run a saved search as the person asking: the same answer as /api/search, filtered by their own NAS groups."""
     x = _get(s, p, sid)
-    result = search_api.search(q=x.query, projekt=x.project_id, typ=saved.extensions_for(x.types) or None, quelle=None, jahr=None,
-                               offset=offset, limit=limit, sort="relevanz", s=s, p=p)
+    if offset == 0:
+        start.mark_seen(s, p, x.id, datetime.now(UTC))  # Start page: "neu" counts from now
+    result = search_api.search(q=x.query, projekt=[x.project_id] if x.project_id else None,
+                               typ=saved.extensions_for(x.types) or None, quelle=None, jahr=None,
+                               ordner=None, unterordner=True,
+                               offset=offset, limit=limit, sort="relevanz", ausschluss="an", s=s, p=p)
     return {**result, "saved": _outs(s, p, [x])[0]}

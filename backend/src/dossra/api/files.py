@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import mimetypes
 import uuid
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,11 +18,11 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from ..core import audit
-from ..core.access import may_see
+from ..core.access import EVERYONE, may_see
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import DOC_INDEXED, Document, DocumentPage, Source
-from ..modules import files
+from ..modules import files, start
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
 from .deps import DB, principal
@@ -57,6 +58,7 @@ def _disposition(kind: str, name: str) -> str:
 def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     """Everything the details page shows next to the viewer."""
     d = _visible(s, p, doc_id)
+    start.remember_visit(s, p, d.id, datetime.now(UTC))  # Start page "Zuletzt geöffnet"
     src = s.get(Source, d.source_id)
     pr = files.project_of(s, p, d)
     kind = files.preview_kind(d)
@@ -75,7 +77,20 @@ def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
         "searchable": bool(has_text),
         "indexed_at": d.indexed_at.isoformat() if d.indexed_at else None,
         "preview": {"kind": kind, "source": files.preview_source(d) if kind == "pdf" else None, "ready": _ready(d, kind)},
+        # Facts for the details panel (extract/meta.py), the NAS groups that may open the file, and how many other
+        # files the viewer can see have the same content (same SHA-256).
+        "meta": d.meta or {},
+        "visible_to": sorted(g for g in d.groups if g != EVERYONE) or (["alle"] if EVERYONE in d.groups else []),
+        "copies": _copies(s, p, d),
     }
+
+
+def _copies(s: Session, p: Principal, d: Document) -> int:
+    if not d.sha256:
+        return 0
+    return s.scalar(select(func.count()).select_from(Document).where(
+        Document.sha256 == d.sha256, Document.id != d.id,
+        Document.groups.overlap(list(p.nas_groups) + [EVERYONE]))) or 0
 
 
 def _ready(d: Document, kind: str) -> bool:
@@ -134,6 +149,20 @@ def preview(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
                         headers={**_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name)})
     mime = "application/pdf" if kind == "pdf" else (mimetypes.guess_type(d.name)[0] or "application/octet-stream")
     return Response(data, media_type=mime, headers={**_SAFE_HEADERS, "Content-Disposition": _disposition("inline", d.name)})
+
+
+@router.get("/{doc_id}/thumb")
+def thumb(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal)) -> Response:
+    """The small picture on the result card: the first page or the image. 404 when there is none."""
+    d = _visible(s, p, doc_id)
+    picture = files.cached_thumb(d)
+    kind = files.thumb_kind(d)
+    if picture is None and kind is not None and d.size <= files.THUMB_MAX_MB * 1024 * 1024:
+        pdf = files.cached_pdf(d) if d.ext.lower() in files.OFFICE_EXTS else None
+        picture = files.make_thumb(d, kind, pdf.read_bytes() if pdf else _read(s, d, files.THUMB_MAX_MB))
+    if picture is None or picture.stat().st_size == 0:
+        raise HTTPException(404, "Kein Bild für diese Datei.")
+    return FileResponse(picture, media_type="image/webp", headers=_SAFE_HEADERS)
 
 
 @router.get("/{doc_id}/download")
