@@ -27,7 +27,7 @@ into `ExtractError("Datei nicht lesbar (...)")`, so one odd file never stops ind
 | `pdf.py` | PDF text layer with pypdf; scanned pages go to OCR |
 | `ocr.py` | OCRmyPDF for PDFs, Tesseract for images, noise filter |
 | `office.py` | Word (straight from the XML), Excel (openpyxl), PowerPoint (python-pptx) |
-| `image.py` | EXIF (date, camera, lens, author, description, GPS), IPTC (title, caption, keywords, place), pixel size, OCR |
+| `image.py` | EXIF (date, camera, lens, author, description, GPS), IPTC (title, caption, keywords, place), pixel size; OCR only if the source opts in |
 | `video.py` | Video metadata with `ffprobe`: duration, resolution, frame rate, codecs, date, camera, GPS, title tags |
 | `audio.py` | Music and audiobook tags with `ffprobe`: title, album, artist, genre, year, track, duration |
 | `ifc.py` | IFC (STEP text): names and property values, no geometry |
@@ -62,7 +62,7 @@ plain text, Office/IFC/DXF, PDF, images and videos (`indexing.read_order()`).
 | Word (.docx, .docm) | `Dokument`, or `S. 1`... | Pages follow the page breaks Word saved. Text boxes, tables (`cell \| cell`), headers, footers, footnotes, comments. |
 | Excel (.xlsx, .xlsm) | `Blatt <name>` | Cached values, not formulas. 1250.0 becomes 1250, dates 31.12.2026. |
 | PowerPoint (.pptx) | `Folie 1`, ... | Text boxes, grouped shapes, tables, speaker notes. |
-| Images (.jpg, .png, .tif) | `Bildinfo`, `Bild` (or `S. n` for multi-page TIFF) | EXIF and IPTC as text ("Aufgenommen: 20.09.2025", "GPS: 47.0, 8.6", "Objektiv: ...", "Stichwörter: Holzbau, Fassade", "Ort: Schwyz", "Grösse: 4032 x 3024 Pixel"). OCR for text in the image; junk from photos is dropped. No face recognition. |
+| Images (.jpg, .png, .tif) | `Bildinfo`, `Bild` (or `S. n` for multi-page TIFF) | EXIF and IPTC as text ("Aufgenommen: 20.09.2025", "GPS: 47.0, 8.6", "Objektiv: ...", "Stichwörter: Holzbau, Fassade", "Ort: Schwyz", "Grösse: 4032 x 3024 Pixel"). **No OCR by default**: OCR on photos finds junk ("ae"). A source can opt in with "Text in Bildern erkennen (OCR)" (`source.ocr_images`); then `Bild` holds the recognised text and junk is dropped. Switching it re-reads that source's images. The side panel shows "Gelesen: Metadaten". No face recognition. |
 | Videos (.mp4, .m4v, .mov, .mkv, .avi) | `Videoinfo` | Metadata only, see [Videos](#videos). No speech-to-text, no image analysis. |
 | Music, audiobooks (.mp3, .m4a, .m4b, .aac, .flac, .ogg, .opus, .wav, .aiff, .wma) | `Audioinfo` | Tags only, read at both ends like videos. Off by default: System › Funktionen › Musik und Hörbücher. |
 | IFC | `Modell` | `IfcSpace: 0.01 · Gruppenraum`, `IfcPropertySingleValue: FireRating · EI 30`, project, site, storeys, zones, materials, addresses, classifications. |

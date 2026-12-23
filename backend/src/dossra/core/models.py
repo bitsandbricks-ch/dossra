@@ -88,7 +88,9 @@ class Source(Base):
     secrets_enc: Mapped[bytes | None] = mapped_column(LargeBinary, comment="AES-GCM, core/crypto.py")
     # Groups that may see files here unless an access rule says otherwise. Empty = nobody (safe default).
     default_groups: Mapped[list[str]] = str_array()
-    ocr_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    ocr_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)  # scanned PDFs
+    # Text in photos and pictures. Off: images are indexed by their metadata (EXIF, IPTC, GPS, size) only.
+    ocr_images: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     last_sync_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_status: Mapped[str | None] = mapped_column(String(500))

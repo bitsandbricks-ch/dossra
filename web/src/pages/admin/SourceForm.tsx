@@ -39,6 +39,7 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit, ru
     values: initialValues(fields, source?.settings),
     groups: source?.default_groups ?? [],
     ocr: source?.ocr_enabled ?? true,
+    ocrImages: source?.ocr_images ?? false,
     enabled: source?.enabled ?? true,
   }), [fields, source]);
   const [name, setName] = useState(start.name);
@@ -46,6 +47,7 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit, ru
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [defaultGroups, setDefaultGroups] = useState<string[]>(start.groups);
   const [ocr, setOcr] = useState(start.ocr);
+  const [ocrImages, setOcrImages] = useState(start.ocrImages);
   const [enabled, setEnabled] = useState(start.enabled);
   const [address, setAddress] = useState(() => shareAddressOf(start.values));
   const [details, setDetails] = useState(!share);
@@ -92,6 +94,7 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit, ru
   for (const s of provider.secrets) if (secrets[s.key]) changes.push(s.label);
   if (JSON.stringify(defaultGroups) !== JSON.stringify(start.groups)) changes.push('Standardgruppen');
   if (ocr !== start.ocr) changes.push('OCR');
+  if (ocrImages !== start.ocrImages) changes.push('OCR für Bilder');
   if (enabled !== start.enabled) changes.push('Aktiv');
 
   function discard() {
@@ -100,6 +103,7 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit, ru
     setSecrets({});
     setDefaultGroups(start.groups);
     setOcr(start.ocr);
+    setOcrImages(start.ocrImages);
     setEnabled(start.enabled);
     setAddress(shareAddressOf(start.values));
     setError(null);
@@ -123,7 +127,7 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit, ru
     setError(null);
     try {
       await onSubmit({ name: name.trim(), provider_id: provider.id, settings: toSettings(fields, values), secrets,
-        default_groups: defaultGroups, ocr_enabled: ocr, enabled });
+        default_groups: defaultGroups, ocr_enabled: ocr, ocr_images: ocrImages, enabled });
       setSecrets({});
     } catch (err) {
       setError((err as Error).message);
@@ -195,7 +199,9 @@ export function SourceForm({ provider, source, groups, submitLabel, onSubmit, ru
         <SwitchRow id="src-enabled" label="Aktiv" on={enabled} onChange={setEnabled}
           help="Liest nach Zeitplan. Aus = Dateien bleiben in der Suche, werden aber nicht mehr nachgeführt." />
         <SwitchRow id="src-ocr" label="Gescannte PDFs mit OCR lesen" on={ocr} onChange={setOcr}
-          help="Langsamer, findet aber Text in Scans und Fotos von Plänen." />
+          help="Langsamer, findet aber Text in Scans." />
+        <SwitchRow id="src-ocr-images" label="Text in Bildern erkennen (OCR)" on={ocrImages} onChange={setOcrImages}
+          help="Aus: Fotos werden über ihre Angaben gefunden (Datum, Ort, Kamera, Stichwörter). Ein liest Bilder neu." />
         {exclude && (
           <div className="fx-row">
             <span className="src-indent" />

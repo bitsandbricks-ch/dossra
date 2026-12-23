@@ -80,6 +80,8 @@ export interface Source {
   secrets: { key: string; label: string; set: boolean }[];
   default_groups: string[];
   ocr_enabled: boolean;
+  /** OCR for text in pictures. Off: images are indexed by their metadata only. */
+  ocr_images: boolean;
   enabled: boolean;
   last_sync: string | null;
   status: string | null;
@@ -118,6 +120,8 @@ export interface SourceInput {
   secrets: Record<string, string>;
   default_groups: string[];
   ocr_enabled: boolean;
+  /** OCR for text in pictures. Off: images are indexed by their metadata only. */
+  ocr_images: boolean;
   enabled: boolean;
 }
 

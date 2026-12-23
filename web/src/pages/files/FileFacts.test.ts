@@ -26,3 +26,15 @@ test('a scan names the pages read with OCR', () => {
   expect(datei).toContainEqual(['Texterkennung', 'S. 2, S. 3']);
   expect(datei).toContainEqual(['Unsichere Seiten', 'S. 3']);
 });
+
+test('a photo or video says it was read for its metadata, not as text', () => {
+  const photo = { ...file('jpg', 'image', { camera: 'Apple iPhone 15' }), status: 'indexed', ocr: false } as FileDetails;
+  const datei = (f: FileDetails) => factGroups(f).find(([name]) => name === 'Datei')?.[1] ?? [];
+  expect(datei(photo)).toContainEqual(['Gelesen', 'Metadaten']);
+  expect(datei(photo).map(([label]) => label)).not.toContain('Textebene');
+  expect(datei({ ...photo, ocr: true })).toContainEqual(['Gelesen', 'Metadaten und Texterkennung']); // source opted in
+  const video = { ...file('mov', 'video', {}), status: 'indexed', ocr: false } as FileDetails;
+  expect(datei(video)).toContainEqual(['Gelesen', 'Metadaten']);
+  const pdf = { ...file('pdf', 'pdf', {}), status: 'indexed', ocr: true } as FileDetails;
+  expect(datei(pdf)).toContainEqual(['Textebene', 'Texterkennung']);
+});

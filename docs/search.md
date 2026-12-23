@@ -134,6 +134,8 @@ Englische Namen gehen auch: `project:`, `title:`, `file:`, `folder:`, `text:`, `
 - `*` oder `~` anhängen.
 - Eingescannte Dokumente sind erst nach der Texterkennung (OCR) durchsuchbar. Das kann nach dem Einlesen etwas
   dauern.
+- Fotos und Videos findest du über ihre Angaben: Datum, Ort (GPS), Kamera, Titel, Stichwörter, Dauer, Auflösung.
+  Text, der auf einem Foto zu sehen ist, wird nur gelesen, wenn das im System für diese Quelle eingeschaltet ist.
 - Dateien, die du auf dem NAS nicht öffnen darfst, findest du auch in Dossra nicht.
 
 ## Ausschlüsse: Dateien von der Suche ausnehmen

@@ -330,7 +330,8 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
             return None
         src = s.get(Source, d.source_id)
         provider = instance(src)
-        ref, ext, size, ocr, rel_path = d.ref, d.ext, d.size, src.ocr_enabled, d.rel_path
+        ref, ext, size, rel_path = d.ref, d.ext, d.size, d.rel_path
+        ocr_scans, ocr_images = src.ocr_enabled, src.ocr_images
         switches = features.get(s)  # System › Funktionen
     pages = []
     meta: dict = {}
@@ -370,6 +371,8 @@ def _process_one(doc_id: uuid.UUID, meta_only: bool) -> str | None:
                 if data is None:
                     data = asyncio.run(provider.read_file(ref, max_bytes))
                     digest = hashlib.sha256(data).hexdigest()
+                # Images: metadata only, unless the source opts in to OCR for text in pictures.
+                ocr = ocr_images if as_ext in IMAGE_EXT else ocr_scans
                 ex = extract(data, as_ext, path=rel_path,
                              ocr=ocr and ocr_on and size <= settings.ocr_max_mb * 1024 * 1024,
                              languages=settings.ocr_languages, max_chars=settings.max_text_chars)
@@ -613,6 +616,16 @@ def _facts_of(provider, ref: str, ext: str, size: int, rel_path: str, max_bytes:
 
 
 # --- metadata changes ---------------------------------------------------------------------------------------------
+
+def reread_images(s: Session, source_id: uuid.UUID) -> int:
+    """After "Text in Bildern erkennen" is switched on or off: read the source's images again. Returns how many."""
+    n = s.execute(update(Document).where(Document.source_id == source_id, Document.ext.in_(sorted(IMAGE_EXT)),
+                                         Document.status.notin_((DOC_PENDING, DOC_PROCESSING)))
+                  .values(status=DOC_PENDING)).rowcount
+    if n:
+        jobs.enqueue(s, kind="index.process_pending", dedupe_key=jobs.ALL)
+    return n
+
 
 def request_refresh(s: Session, source_id: uuid.UUID | None = None, actor_id: str | None = None) -> None:
     """After folder rules or project folders change: re-derive groups and labels (job ``index.refresh_meta``)."""

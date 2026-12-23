@@ -25,7 +25,7 @@ from ..core.crypto import open_sealed, seal
 from ..core.models import AccessRule, Document, Job, Schedule, Source, User, UserSession
 from ..core.scheduler import ScheduleError, enqueue_now, first_run, validate_timing
 from ..modules import source_status
-from ..modules.indexing import request_refresh
+from ..modules.indexing import request_refresh, reread_images
 from ..modules.licence import indexing_allowed
 from ..providers.runtime import instance, registry
 from ..providers.sdk import ProviderContext
@@ -136,6 +136,7 @@ class SourceIn(BaseModel):
     secrets: dict[str, str] = Field({}, description="Write-only. Empty values keep the stored secret.")
     default_groups: list[str] = []
     ocr_enabled: bool = True
+    ocr_images: bool = False
     enabled: bool = True
 
 
@@ -145,6 +146,7 @@ class SourcePatch(BaseModel):
     secrets: dict[str, str] | None = None
     default_groups: list[str] | None = None
     ocr_enabled: bool | None = None
+    ocr_images: bool | None = None
     enabled: bool | None = None
 
 
@@ -159,7 +161,8 @@ def _source(s: Session, x: Source) -> dict:
     except Exception:  # noqa: BLE001 - an unknown provider or a lost key must not break the admin page
         secrets, pname = [], x.provider_id
     return {"id": str(x.id), "name": x.name, "provider_id": x.provider_id, "provider": pname, "settings": x.settings,
-            "secrets": secrets, "default_groups": x.default_groups, "ocr_enabled": x.ocr_enabled, "enabled": x.enabled,
+            "secrets": secrets, "default_groups": x.default_groups, "ocr_enabled": x.ocr_enabled,
+            "ocr_images": x.ocr_images, "enabled": x.enabled,
             "last_sync": x.last_sync_at.isoformat() if x.last_sync_at else None, "status": x.last_status,
             "files": sum(counts.values()), "indexed": counts.get("indexed", 0), "errors": counts.get("error", 0),
             "address": source_status.address(x), **{f"state_{k}": v for k, v in source_status.describe(x).items()},
@@ -229,7 +232,8 @@ def create_source(body: SourceIn, s: Session = DB, p: Principal = Depends(admin)
     secrets = {k: v for k, v in body.secrets.items() if v}
     clean = _validate(body.provider_id, body.settings, secrets)
     x = Source(id=uuid.uuid4(), name=body.name, provider_id=body.provider_id, settings=clean,
-               default_groups=_groups(body.default_groups), ocr_enabled=body.ocr_enabled, enabled=body.enabled)
+               default_groups=_groups(body.default_groups), ocr_enabled=body.ocr_enabled,
+               ocr_images=body.ocr_images, enabled=body.enabled)
     x.secrets_enc = seal(secrets, f"source:{x.id}") if secrets else None
     s.add(x)
     s.flush()
@@ -248,6 +252,9 @@ def patch_source(sid: uuid.UUID, body: SourcePatch, s: Session = DB, p: Principa
     settings = body.settings if body.settings is not None else x.settings
     x.settings = _validate(x.provider_id, settings, secrets)
     x.secrets_enc = seal(secrets, f"source:{x.id}") if secrets else None
+    if body.ocr_images is not None and body.ocr_images != x.ocr_images:
+        x.ocr_images = body.ocr_images
+        reread_images(s, x.id)
     for k in ("name", "ocr_enabled", "enabled"):
         v = getattr(body, k)
         if v is not None:

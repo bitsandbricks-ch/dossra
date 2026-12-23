@@ -21,6 +21,13 @@ export function textLayer(f: FileDetails): string {
   return 'Original';
 }
 
+/** Photos and videos are indexed by their metadata (camera, date, place, duration ...), not by text: OCR on a
+ * photo only finds junk. A source can opt in to OCR for images, then it says so. */
+export function mediaRead(f: FileDetails): string {
+  if (f.status !== 'indexed') return 'Noch nicht';
+  return f.ocr ? 'Metadaten und Texterkennung' : 'Metadaten';
+}
+
 /** "2:14" or "1:02:03" from seconds. */
 export function duration(s: number): string {
   const h = Math.floor(s / 3600);
@@ -69,6 +76,7 @@ export function keyFigures(f: FileDetails, hits?: number): [string, string][] {
 /** The groups under the key figures. Rows without a value are dropped, then groups without rows. */
 export function factGroups(f: FileDetails): Group[] {
   const m: FileMeta = f.meta ?? {};
+  const media = f.preview.kind === 'image' || f.preview.kind === 'video';
   const groups: Group[] = [
     ['Datei', [
       ['Format', m.page_format],
@@ -83,7 +91,8 @@ export function factGroups(f: FileDetails): Group[] {
       ['Notizen', plural(m.notes, 'Folie', 'Folien')],
       ['Kommentare', n(m.comments)],
       ['Änderungen verfolgt', m.tracked_changes ? 'ja' : undefined],
-      ['Textebene', f.preview.kind === 'image' || f.preview.kind === 'video' ? undefined : textLayer(f)],
+      ['Gelesen', media ? mediaRead(f) : undefined],
+      ['Textebene', media ? undefined : textLayer(f)],
       ['Texterkennung', list(m.ocr_pages, 6)],
       ['Unsichere Seiten', list(m.uncertain_pages)],
       ['Sprache', m.language],
