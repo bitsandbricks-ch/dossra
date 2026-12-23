@@ -300,6 +300,11 @@ def _concept(body):
     return {"kurz": [{"text": "Das **Konzept**.", "belege": [{"stelle": nr, "zitat": "Demonorm TEST 901 Kapitel 5"}]}]}
 
 
+def _norm_and_concept(body):
+    norm = {"stelle": _quote(body["messages"][1]["content"], "0.7 mm"), "zitat": "Abbrand von 0.7 mm pro Minute"}
+    return {"kurz": [*_concept(body)["kurz"], {"text": "Es gelten 0.7 mm pro Minute.", "belege": [norm]}]}
+
+
 def _ask(env, q=QUESTION, who="mit", **more):
     r = env["as"](who).post("/api/ai/answer", json={"q": q, **more})
     assert r.status_code == 200, r.text
@@ -486,6 +491,61 @@ def test_saved_answers_of_a_project(env):
     assert [x["question"] for x in _answers(env, "chef", projekt=ids["2503"])] == [QUESTION]
     assert len(_answers(env, "chef", q="Abbrand")) == 2
     assert env["as"]("chef").get("/api/answers", params={"projekt": ids["2700"]}).status_code == 404
+
+
+def test_saved_answers_that_cite_a_file_or_a_norm(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document, Norm
+
+    with session_scope() as s:
+        docs = {d.rel_path: str(d.id) for d in s.query(Document)}
+        norms = {n.code: str(n.id) for n in s.query(Norm)}
+        s.get(Document, docs["Projekte/2503/Konzept.pdf"]).sha256 = "k" * 64
+        s.get(Document, docs["Archiv/Entwurf.pdf"]).sha256 = "k" * 64  # the same content under another path
+    concept, copy, norm_file = (docs[x] for x in ("Projekte/2503/Konzept.pdf", "Archiv/Entwurf.pdf", "Normen/TEST_901.pdf"))
+
+    def asked(who, **params):
+        return [x["question"] for x in _answers(env, who, **params)]
+
+    _switch_on(env)
+    env["reply"] = _concept
+    _ask(env)
+    assert asked("chef", datei=concept) == asked("chef", datei=copy) == [QUESTION]
+    assert asked("chef", norm=norms["TEST 901"]) == asked("chef", datei=norm_file) == []
+    assert "Mit" not in json.dumps(_answers(env, "chef", datei=concept))  # nobody is told who asked
+
+    env["reply"] = _norm_and_concept
+    other = _ask(env, "Was gilt nach TEST 901 für den Abbrand?")
+    assert asked("chef", norm=norms["TEST 901"]) == asked("chef", datei=norm_file) == ["Was gilt nach TEST 901 für den Abbrand?"]
+    assert len(asked("chef", datei=concept)) == 2
+    # A link on these pages opens the search with the question: that answer comes first, though the other one is newer.
+    assert asked("chef", q=QUESTION)[0] == QUESTION
+    assert asked("chef", norm=norms["SR 700"]) == []
+
+    # All sources or nothing: without the right to the concept, the answer is gone from the page of the norm too.
+    assert asked("admin", datei=concept) == asked("admin", norm=norms["TEST 901"]) == []
+    with session_scope() as s:
+        s.get(Document, docs["Projekte/2503/Konzept.pdf"]).groups = ["leitung"]
+        s.get(Document, docs["Archiv/Entwurf.pdf"]).groups = ["leitung"]
+    assert asked("mit", norm=norms["TEST 901"]) == [] and len(asked("chef", norm=norms["TEST 901"])) == 1
+    env["as"]("mit").patch(f"/api/chats/{other['chat_id']}", json={"shared": False})  # "nicht auffindbar"
+    assert asked("chef", norm=norms["TEST 901"]) == []
+
+
+def test_an_answer_replaced_by_a_newer_one_is_not_shown_on_the_old_source(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document, Norm
+
+    with session_scope() as s:
+        concept = str(s.query(Document).filter(Document.rel_path == "Projekte/2503/Konzept.pdf").one().id)
+        norm = str(s.query(Norm).filter(Norm.code == "TEST 901").one().id)
+    _switch_on(env)
+    env["reply"] = _norm_and_concept
+    _ask(env)
+    assert len(_answers(env, "chef", norm=norm)) == 1
+    env["reply"] = _concept
+    _ask(env, QUESTION.lower(), who="chef")  # asked again by somebody else: the norm is no source any more
+    assert _answers(env, "chef", norm=norm) == [] and len(_answers(env, "mit", datei=concept)) == 1
 
 
 def test_going_on_from_an_answer_of_somebody_else(env):

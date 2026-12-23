@@ -22,10 +22,3 @@
   font-family: inherit; letter-spacing: 0; }
 
 /* Chats tab (ProjectChatsPage.tsx) */
-.pj-chat { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 14px; margin: 0; padding: 12px 0; border: 0; border-top: 1px solid var(--d-line-soft); background: none; color: var(--d-ink); font: inherit; font-size: 14.5px; text-align: left; text-decoration: none; cursor: pointer; }
-.pj-chat:hover b { color: var(--d-planblau); }
-.pj-chat span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.pj-chat b { font-weight: 500; }
-.pj-chat small { display: block; color: var(--d-muted); font-size: 13px; }
-.pj-chat time { flex: none; color: var(--d-muted); font-size: 13.5px; }
-.pj-chat-note { margin: 0; color: var(--d-muted); font-size: 13.5px; }

@@ -1,5 +1,5 @@
 """Saved AI answers for the whole office (docs/ai-answers.md, "Saved answers in search"): found in search and on the
-project page, and used as hints for new questions.
+project, file and norm pages, and used as hints for new questions.
 
 Who sees one: the person who asked, and everyone else if its chat is `shared`. Either way only while they may see the
 chat's project and open all sources of the answer (``chats.opened``). Nobody is told who asked.
@@ -16,12 +16,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..core import audit
+from ..core.access import may_see
 from ..core.auth import Principal
-from ..core.models import AnswerVersion, Chat, ChatAnswer, Document, Project
+from ..core.models import AnswerVersion, Chat, ChatAnswer, Document, NormPage, Project
 from ..search.index import SearchIndex
 from ..search.query import Term
 from ..search.question import CODE, search_words
@@ -68,11 +69,20 @@ def _open(s: Session, p: Principal, index: SearchIndex, query) -> list[Saved]:
     return [Saved(x, chat, a) for (x, chat), a in zip(rows, opened, strict=True) if a is not None]
 
 
+def _once(found: list[Saved]) -> list[Saved]:
+    """Each question once: with a correction, else with its newest answer. The newest question first."""
+    once: dict[tuple[str, uuid.UUID | None], Saved] = {}
+    # Stable sort: within each group the newest stays first.
+    for x in sorted(found, key=lambda x: (not (x.trusted and x.answer["corrected"]), not x.trusted)):
+        once.setdefault((_same(x.row.question), x.chat.project_id), x)
+    return sorted(once.values(), key=lambda x: x.row.created_at, reverse=True)
+
+
 def find(s: Session, p: Principal, index: SearchIndex, text: str = "", project_ids: list[uuid.UUID] | None = None,
          without: uuid.UUID | None = None) -> list[Saved]:
-    """Saved answers with all the words of `text` (a question or words), those with the most words in their question
-    first, then the newest. Without `text` all of `project_ids`. The same question counts once: with a correction, else
-    with its newest answer."""
+    """Saved answers with all the words of `text` (a question or words): first the one to exactly this question, then
+    those with the most words in their question, then the newest. Without `text` all of `project_ids`. The same question
+    counts once: with a correction, else with its newest answer."""
     keys = word_keys([Term(w, phrase=" " in w) for w in search_words(text)])
     if not keys and (text.strip() or not project_ids):
         return []
@@ -81,13 +91,39 @@ def find(s: Session, p: Principal, index: SearchIndex, text: str = "", project_i
         q = q.where(Chat.project_id.in_(project_ids))
     if without:
         q = q.where(Chat.id != without)
-    once: dict[tuple[str, uuid.UUID | None], Saved] = {}
-    # Stable sort: within each group the newest stays first.
-    by_worth = sorted(_open(s, p, index, q), key=lambda x: (not (x.trusted and x.answer["corrected"]), not x.trusted))
-    for x in by_worth:
-        once.setdefault((_same(x.row.question), x.chat.project_id), x)
-    newest = sorted(once.values(), key=lambda x: x.row.created_at, reverse=True)
-    return sorted(newest, key=lambda x: -sum(k in _plain(x.row.question) for k in keys))
+    return sorted(_once(_open(s, p, index, q)), key=lambda x: (
+        _same(x.row.question) != _same(text), -sum(k in _plain(x.row.question) for k in keys)))
+
+
+def citing(s: Session, p: Principal, index: SearchIndex, kind: str, target: uuid.UUID) -> list[Saved]:
+    """Saved answers with this file or norm (`kind` "file" or "norm") among their sources. For a file also those that
+    cite the same content under another path, or the norm whose text was read from it."""
+    places = [{"kind": kind, "id": str(target)}]
+    if kind == "file":
+        doc = s.get(Document, target)
+        if doc is None or not may_see(p.nas_groups, doc.groups):
+            return []
+        if doc.sha256:
+            places.append({"kind": "file", "sha256": doc.sha256})
+        places += [{"kind": "norm", "id": str(n), "ref": page} for n, page in s.execute(
+            select(NormPage.norm_id, NormPage.page_no).where(NormPage.document_id == target))]
+
+    def cites(x: ChatAnswer) -> bool:
+        return any(place.items() <= source.items() for place in places for source in x.answer["sources"])
+
+    # One value per place, compared in the database: a norm with hundreds of pages would be as many conditions.
+    ids = list({x["id"] for x in places if "id" in x})
+    hashes = [x["sha256"] for x in places if "sha256" in x]
+    source = func.jsonb_array_elements(ChatAnswer.answer["sources"]).table_valued("value").lateral()
+    match = or_(source.c.value.op("->>")("id").in_(ids), source.c.value.op("->>")("sha256").in_(hashes))
+    rows = s.execute(_readable(s, p).where(select(1).select_from(source).where(match).exists()).limit(MAX_READ)).all()
+    asked = {x.id: x.question for x, _ in rows if cites(x)}
+    if not asked:
+        return []
+    # With the other answers to the same questions: one that search no longer shows is not shown here either.
+    again = func.rtrim(func.lower(ChatAnswer.question), "?!. ").in_({x.lower().rstrip("?!. ") for x in asked.values()})
+    q = _readable(s, p).where(or_(ChatAnswer.id.in_(asked), again)).limit(2 * MAX_READ)
+    return [x for x in _once(_open(s, p, index, q)) if cites(x.row)]
 
 
 def get(s: Session, p: Principal, index: SearchIndex, answer_id: uuid.UUID) -> Saved | None:

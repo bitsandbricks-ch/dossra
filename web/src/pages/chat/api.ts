@@ -28,7 +28,7 @@ export interface ChatDetail extends Chat {
   answers: SavedAnswer[];
 }
 
-/** A saved answer of anybody in the office, found in search or on the project page. Nobody is told who asked. */
+/** A saved answer of anybody in the office, found in search or on the page of a project, file or norm. Nobody is told who asked. */
 export interface OfficeAnswer extends SavedAnswer {
   answer: Answer;
   project: Chat['project'];
@@ -49,6 +49,8 @@ export interface AnswerVersion {
 
 /** Answers that fit the words, in these projects; without words all of the projects. */
 export const findAnswers = (q: string, projekt: string[], signal?: AbortSignal) => get<OfficeAnswer[]>('/api/answers', { q: q || undefined, projekt }, signal);
+/** Answers that cite this file or norm. */
+export const answersCiting = (kind: 'datei' | 'norm', id: string, signal?: AbortSignal) => get<OfficeAnswer[]>('/api/answers', { [kind]: id }, signal);
 /** The own chat with this answer, or a new one that starts with it. */
 export const goOn = (id: string) => post<{ chat_id: string }>(`/api/answers/${id}/chat`).then((r) => r.chat_id);
 

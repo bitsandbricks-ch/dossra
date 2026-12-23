@@ -12,6 +12,7 @@ import { ApiError } from '../../api';
 import { isAdmin, useMe } from '../../auth';
 import { formatDate } from '../../format';
 import { NotFoundPage } from '../NotFoundPage';
+import { AnswerLinks, useAnswersCiting } from '../chat/AnswerLinks';
 import { kindLabel, listAlerts, listWatches, type Alert, type Watch } from '../alerts/api';
 import { deleteNorm, getGrundlage, getNorm, normLabel, updateNorm, type GrundlageDetail, type NormDetail } from './api';
 import { citeHref, OwnCopy, PackTag, TextSwitch, TextTag, textLine } from './GrundlagenPage';
@@ -29,6 +30,7 @@ export function NormDetailPage() {
   const [g, setG] = useState<GrundlageDetail | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [watches, setWatches] = useState<Watch[]>([]);
+  const answers = useAnswersCiting('norm', id);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -149,6 +151,13 @@ export function NormDetailPage() {
               {(g.cited?.count ?? 0) > (g.cited?.files ?? []).length && (
                 <Link to={`/?q=${encodeURIComponent(`"${norm.code}"`)}`} style={{ fontSize: 14 }}>Alle in der Suche</Link>
               )}
+            </section>
+          )}
+
+          {answers.length > 0 && (
+            <section className="card" aria-label="KI-Antworten mit dieser Grundlage">
+              <span className="label">KI-Antworten mit dieser Grundlage</span>
+              <AnswerLinks key={id} answers={answers} />
             </section>
           )}
 
