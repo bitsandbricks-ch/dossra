@@ -38,9 +38,8 @@ export function TagDialog({ draft, tags, onClose, onSaved }: {
     setBusy(true);
     setError(null);
     try {
-      const above = tags.find((t) => t.id === parent);
       if (tag) await changeTag(tag.id, { name, parent_id: parent });
-      else await createTag(above ? `${above.path} > ${name}` : name);
+      else await createTag(name, parent);
       onSaved();
       onClose();
     } catch (err) {

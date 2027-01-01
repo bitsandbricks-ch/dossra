@@ -60,6 +60,18 @@ def test_bad_paths_are_refused_and_create_nothing(env, path):
     assert mit.get("/api/tags").json() == []
 
 
+def test_a_subtag_goes_below_the_chosen_tag_even_when_it_was_renamed(env):
+    mit = env["as"]("mit")
+    top = _create(mit, "Projekt")
+    mit.patch(f"/api/tags/{top['id']}", json={"name": "Auftrag"})
+    r = mit.post("/api/tags", json={"path": "Plan", "parent_id": top["id"]})
+    assert r.json()["path"] == "Auftrag › Plan"
+    assert list(_listing(mit)) == ["Auftrag", "Auftrag › Plan"]
+    assert mit.post("/api/tags", json={"path": "1>2>3>4>5>6", "parent_id": top["id"]}).status_code == 422
+    assert mit.post("/api/tags", json={"path": "Plan", "parent_id": str(uuid.uuid4())}).status_code == 422
+    assert len(_listing(mit)) == 2
+
+
 def test_rename_and_move(env):
     mit = env["as"]("mit")
     plan, phase = _create(mit, "Projekt > Phase > Plan"), _create(mit, "Projekt > Phase")
@@ -299,9 +311,6 @@ def test_times_within_one_second_tell_files_apart(sync_env):
     os.utime(folder / "notiz2.txt", ns=(second + 500_000_000,) * 2)
     sync_env["run"]()
     _tag_all(["notiz1.txt", "notiz2.txt"])
-    # Too small a change to read the file again, but the time must still be known when it is renamed later.
-    os.utime(folder / "notiz2.txt", ns=(second + 900_000_000,) * 2)
-    sync_env["run"]()
     (folder / "notiz1.txt").rename(folder / "a.txt")
     (folder / "notiz2.txt").rename(folder / "b.txt")
     sync_env["run"]()

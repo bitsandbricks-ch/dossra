@@ -38,7 +38,7 @@ describe('FileTags', () => {
     await userEvent.type(screen.getByLabelText('Tag hinzufügen'), 'Projekt > Foto');
     await userEvent.click(await screen.findByRole('option', { name: '«Projekt › Foto» neu anlegen' }));
     expect(await screen.findByRole('link', { name: 'Projekt › Foto' })).toBeInTheDocument();
-    expect(sent(calls, 'POST')).toEqual([['/api/tags', { path: 'Projekt > Foto' }]]);
+    expect(sent(calls, 'POST')).toEqual([['/api/tags', { path: 'Projekt > Foto', parent_id: null }]]);
   });
 
   it('takes a tag off, and says so when the server refuses', async () => {
@@ -94,7 +94,7 @@ describe('TagsPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Untertag zu Projekt › Phase' }));
     await userEvent.type(await screen.findByLabelText(/Name/), 'Schnitt');
     await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
-    await waitFor(() => expect(sent(calls, 'POST')).toEqual([['/api/tags', { path: 'Projekt › Phase > Schnitt' }]]));
+    await waitFor(() => expect(sent(calls, 'POST')).toEqual([['/api/tags', { path: 'Schnitt', parent_id: 't2' }]]));
   });
 
   it('renames a tag and does not offer its own branch as parent', async () => {
@@ -130,6 +130,15 @@ describe('the filter Tag', () => {
     await userEvent.clear(screen.getByRole('combobox'));
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('?q=*&tag=t3'));
     expect(screen.getByRole('combobox')).toHaveValue('');
+  });
+
+  it('stays away when the filters are reset right after clearing the field', async () => {
+    mockFetch({ '/api/search/options': OPTIONS });
+    renderAt(<><SearchBar /><Where /></>, '/?q=Holz&tag=t3');
+    await userEvent.clear(screen.getByRole('combobox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Filter zurücksetzen' }));
+    await new Promise((r) => setTimeout(r, 400)); // longer than the typing delay
+    expect(screen.getByTestId('where')).toBeEmptyDOMElement();
   });
 
   it('is not there while the office has no tags', async () => {

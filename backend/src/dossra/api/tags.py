@@ -22,6 +22,7 @@ router = APIRouter(prefix="/api/tags", tags=["tags"])
 
 class TagIn(BaseModel):
     path: str = Field(min_length=1, max_length=600, description='"Plan" or "Projekt > Phase > Plan"')
+    parent_id: uuid.UUID | None = Field(None, description="The path starts below this tag; null: at the top")
 
 
 class TagPatch(BaseModel):
@@ -56,7 +57,7 @@ def list_tags(s: Session = DB, p: Principal = Depends(principal)) -> list[dict]:
 def create_tag(body: TagIn, s: Session = DB, p: Principal = Depends(principal)) -> dict:
     """The tag with this path. Missing levels are created; a tag that exists already is returned as it is."""
     try:
-        return _out(s, tags.create(s, p, body.path))
+        return _out(s, tags.create(s, p, body.path, body.parent_id))
     except tags.TagError as exc:
         raise HTTPException(422, str(exc)) from exc
 

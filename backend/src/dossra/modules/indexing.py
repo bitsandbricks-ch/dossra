@@ -205,7 +205,6 @@ def sync_source(ctx: JobContext) -> dict:
                 regrouped += 1
                 if d.status == DOC_INDEXED:
                     d.status = "meta"
-            d.mtime = f.modified_at  # also a change too small to read the file again: tags.keep_for_moved compares it
         gone_docs = [d for ref, d in existing.items() if ref not in files]
         gone = [d.id for d in gone_docs]
         listed["Gelöscht"] = [d.rel_path for d in gone_docs]

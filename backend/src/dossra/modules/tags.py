@@ -92,13 +92,18 @@ def clean_name(name: str) -> str:
     return name
 
 
-def create(s: Session, p: Principal, path: str) -> Tag:
-    """"Projekt > Phase > Plan": the last tag of the path. Levels that don't exist yet are created."""
+def create(s: Session, p: Principal, path: str, parent_id: uuid.UUID | None = None) -> Tag:
+    """"Projekt > Phase > Plan": the last tag of the path. Levels that don't exist yet are created. The path starts below
+    `parent_id` (None: at the top)."""
     names = [clean_name(x) for x in re.split("[>›]", path)]
-    if len(names) > MAX_LEVELS:
-        raise TagError(f"Höchstens {MAX_LEVELS} Ebenen.")
     have = tree_to_change(s)
     tag = None
+    if parent_id is not None:
+        tag = have.by_id.get(parent_id)
+        if tag is None:
+            raise TagError("Den übergeordneten Tag gibt es nicht mehr.")
+    if len(names) + (len(have.line(tag)) if tag else 0) > MAX_LEVELS:
+        raise TagError(f"Höchstens {MAX_LEVELS} Ebenen.")
     for name in names:
         parent_id = tag.id if tag else None
         tag = have.child(parent_id, name)

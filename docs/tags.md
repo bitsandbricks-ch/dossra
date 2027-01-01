@@ -34,7 +34,7 @@ tag with this name: with `A › Plan` and `B › Plan`, `tag:Plan` finds the fil
 | --- | --- |
 | `backend/src/dossra/core/models.py` | tables `tag` (tree, `parent_id`) and `document_tag`; migration `0024_tags.py` |
 | `backend/src/dossra/modules/tags.py` | the rules above |
-| `backend/src/dossra/api/tags.py` | `/api/tags`: list, create (`{"path": "A > B"}`), patch (`name`, `parent_id`), delete, `PUT`/`DELETE /{tag}/files/{file}` |
+| `backend/src/dossra/api/tags.py` | `/api/tags`: list, create (`{"path": "A > B"}`, below `parent_id` if given), patch (`name`, `parent_id`), delete, `PUT`/`DELETE /{tag}/files/{file}` |
 | `web/src/pages/tags/` | `TagsPage.tsx`, `TagDialog.tsx`, `FileTags.tsx` (file page and side panel), `api.ts` |
 | `backend/tests/test_tags.py`, `web/src/pages/tags/tags.test.tsx` | tests |
 

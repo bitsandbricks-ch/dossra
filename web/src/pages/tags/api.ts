@@ -19,8 +19,8 @@ export interface Tag extends TagRef {
 
 /** In the order of the tree: a tag, then everything below it. */
 export const listTags = () => get<Tag[]>('/api/tags');
-/** "Projekt > Phase > Plan": missing levels are created, an existing tag comes back as it is. */
-export const createTag = (path: string) => post<TagRef>('/api/tags', { path });
+/** "Projekt > Phase > Plan": missing levels are created, an existing tag comes back as it is. Starts below `parent_id`. */
+export const createTag = (path: string, parent_id: string | null = null) => post<TagRef>('/api/tags', { path, parent_id });
 export const changeTag = (id: string, body: { name: string; parent_id: string | null }) => patch<TagRef>(`/api/tags/${id}`, body);
 export const deleteTag = (id: string) => del<void>(`/api/tags/${id}`);
 

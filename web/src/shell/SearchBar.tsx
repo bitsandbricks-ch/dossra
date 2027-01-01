@@ -56,6 +56,8 @@ export function SearchBar() {
 
   // What this bar last put in the address while typing, so that answer does not overwrite newer keys.
   const pushed = useRef<string | null>(null);
+  /** The search that is about to follow the typing. */
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [panelOpen, setPanelOpen] = useState(false);
   const [active, setActive] = useState(-1);
   // Other pages: suggestions under the field while typing. The search page shows the results themselves instead.
@@ -81,13 +83,13 @@ export function SearchBar() {
     const text = draft.trim();
     // A lone * (all files, newest first, board "Stern") is one character but a whole search.
     if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS && text !== '*')) return;
-    const timer = setTimeout(() => {
+    typing.current = setTimeout(() => {
       const next = question(text);
       pushed.current = next ?? '';
       if (text !== '*') rememberSearch(text); // searches made by typing count as searches too
       go({ q: next, doc: null, seite: null }, q.trim() !== '');
     }, TYPE_DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => clearTimeout(typing.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, live]);
   // Again whenever a filter menu opens: the page can stay open for days while the index grows. A failed load keeps the
@@ -213,7 +215,10 @@ export function SearchBar() {
       </form>
       {!fieldOnly && (
         <FilterBar withArt={!withTabs} filters={filters} options={options} found={found} onOpen={loadOptions}
-          onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: question(draft, changes.tag) })} />
+          onChange={(changes: Partial<Filters>) => {
+            clearTimeout(typing.current); // it still has the old filters; what is typed goes along here
+            go({ ...filterParams(changes), q: question(draft, changes.tag) });
+          }} />
       )}
     </div>
   );
