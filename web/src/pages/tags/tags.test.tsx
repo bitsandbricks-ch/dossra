@@ -51,6 +51,32 @@ describe('FileTags', () => {
   });
 });
 
+describe('when the list of tags does not load', () => {
+  it('the file says so instead of claiming there are no tags, until it loads', async () => {
+    mockFetch({});
+    renderAt(<FileTags fileId="f1" tags={[]} />);
+    await userEvent.click(screen.getByLabelText('Tag hinzufügen'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('konnte nicht geladen werden');
+    expect(screen.queryByText(/Noch keine Tags/)).not.toBeInTheDocument();
+    mockFetch({ '/api/tags': TAGS });
+    await userEvent.tab();
+    await userEvent.click(screen.getByLabelText('Tag hinzufügen'));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
+  it('the page drops the error once it loads', async () => {
+    mockFetch({});
+    renderAt(<TagsPage />);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    mockFetch({ '/api/tags': TAGS });
+    await userEvent.click(screen.getByRole('button', { name: 'Neuer Tag' }));
+    await userEvent.type(await screen.findByLabelText(/Name/), 'Schnitt');
+    await userEvent.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByRole('link', { name: 'Phase' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
 describe('TagsPage', () => {
   it('shows the tree with counts, and changes only where allowed', async () => {
     mockFetch({ '/api/tags': TAGS });
@@ -96,6 +122,14 @@ describe('the filter Tag', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Plan' }));
     expect(screen.getByTestId('where')).toHaveTextContent('?tag=t3&q=*');
     expect(screen.getByRole('button', { name: 'Tag: Plan' })).toBeInTheDocument();
+  });
+
+  it('still shows all files of the tag when the field is cleared', async () => {
+    mockFetch({ '/api/search/options': OPTIONS });
+    renderAt(<><SearchBar /><Where /></>, '/?q=Holz&tag=t3');
+    await userEvent.clear(screen.getByRole('combobox'));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('?q=*&tag=t3'));
+    expect(screen.getByRole('combobox')).toHaveValue('');
   });
 
   it('is not there while the office has no tags', async () => {

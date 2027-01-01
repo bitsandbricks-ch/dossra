@@ -13,8 +13,8 @@ People put tags on files by hand, to group them across folders and find them aga
   tags are visible to everyone in the office, so don't put confidential words in them.
 - One name per level (upper and lower case are the same), at most 6 levels and 80 characters. `>` separates levels.
 - **Files that move.** A file renamed or moved on the NAS within one source keeps its tags: the sync matches the old and the
-  new file by size and modified time (`keep_for_moved`). If two files look the same, or the file was also changed, the
-  tags are lost. They are also lost when a file leaves the source (deleted, or the source is removed).
+  new file by size and modified time (`keep_for_moved`). The same sync must see the old path gone and the new one there. If
+  a sync runs while the file is away, two files look the same, or the file was also changed, the tags are lost. They are also lost when a file leaves the source (deleted, or the source is removed).
 
 ## In the app
 

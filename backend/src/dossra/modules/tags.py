@@ -17,7 +17,7 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from ..core.auth import Principal
@@ -70,6 +70,13 @@ def tree(s: Session) -> Tree:
     return Tree(s.scalars(select(Tag)))
 
 
+def tree_to_change(s: Session) -> Tree:
+    """The tree, for a change to it. Changes run one after the other until the transaction ends: two people moving tags at
+    the same moment could otherwise put two tags below each other. Reading and tagging files don't wait."""
+    s.execute(text("LOCK TABLE tag IN SHARE ROW EXCLUSIVE MODE"))
+    return Tree(s.scalars(select(Tag).execution_options(populate_existing=True)))  # as it is now, not as loaded before
+
+
 def may_change(p: Principal, tag: Tag) -> bool:
     return p.is_admin or tag.created_by == p.id
 
@@ -90,7 +97,7 @@ def create(s: Session, p: Principal, path: str) -> Tag:
     names = [clean_name(x) for x in re.split("[>›]", path)]
     if len(names) > MAX_LEVELS:
         raise TagError(f"Höchstens {MAX_LEVELS} Ebenen.")
-    have = tree(s)
+    have = tree_to_change(s)
     tag = None
     for name in names:
         parent_id = tag.id if tag else None
@@ -104,7 +111,9 @@ def create(s: Session, p: Principal, path: str) -> Tag:
 
 def change(s: Session, tag: Tag, name: str, parent_id: uuid.UUID | None) -> None:
     """Rename a tag or move it, with its subtags, below another one (None: to the top)."""
-    have = tree(s)
+    have = tree_to_change(s)
+    if tag.id not in have.by_id:
+        raise TagError("Diesen Tag gibt es nicht mehr.")
     name = clean_name(name)
     branch = have.branch(tag)
     above = 0
@@ -125,7 +134,7 @@ def change(s: Session, tag: Tag, name: str, parent_id: uuid.UUID | None) -> None
 
 
 def remove(s: Session, tag: Tag) -> None:
-    if tree(s).children[tag.id]:
+    if tree_to_change(s).children[tag.id]:
         raise TagError("Dieser Tag hat Untertags. Lösche oder verschiebe zuerst diese.")
     s.delete(tag)
 
@@ -181,9 +190,10 @@ def keep_for_moved(s: Session, gone: list[Document], added: list[Document]) -> i
         return 0
     s.flush()  # the new files need their ids
     moved: dict[uuid.UUID, uuid.UUID] = {}
-    for key in (lambda d: (d.size, int(d.mtime.timestamp()), d.name), lambda d: (d.size, int(d.mtime.timestamp()))):
+    for key in (lambda d: (d.size, d.mtime, d.name), lambda d: (d.size, d.mtime)):
         old = [d for d in gone if d.id not in moved]
-        new = [d for d in added if d.id not in moved.values()]
+        taken = set(moved.values())
+        new = [d for d in added if d.id not in taken]
         old_count, new_count = Counter(map(key, old)), Counter(map(key, new))
         target = {key(d): d.id for d in new}
         for d in old:

@@ -18,7 +18,10 @@ export function TagsPage() {
   const [draft, setDraft] = useState<TagDraft | null>(null);
 
   const load = useCallback(() => {
-    listTags().then(setTags, (e) => setError(e instanceof ApiError ? e.message : 'Laden fehlgeschlagen.'));
+    listTags().then((list) => {
+      setTags(list);
+      setError(null);
+    }, (e) => setError(e instanceof ApiError ? e.message : 'Laden fehlgeschlagen.'));
   }, []);
   useEffect(load, [load]);
 

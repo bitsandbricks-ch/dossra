@@ -82,9 +82,10 @@ export function SearchBar() {
     // A lone * (all files, newest first, board "Stern") is one character but a whole search.
     if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS && text !== '*')) return;
     const timer = setTimeout(() => {
-      pushed.current = text;
+      const next = question(text);
+      pushed.current = next ?? '';
       if (text !== '*') rememberSearch(text); // searches made by typing count as searches too
-      go({ q: text || null, doc: null, seite: null }, q.trim() !== '');
+      go({ q: next, doc: null, seite: null }, q.trim() !== '');
     }, TYPE_DELAY_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,6 +102,9 @@ export function SearchBar() {
   // ⌘K works while typing in another field; "/" only outside fields.
   useHotkeys([['mod+K', focus]], []);
   useHotkeys([['/', focus]]);
+
+  /** What to search for. A tag alone is a question too: without words, show all its files ("*"). */
+  const question = (text: string, tags = filters.tag) => text.trim() || (tags.length ? '*' : null);
 
   /** Go to the search page, or stay in the folder, with these changes to the address (null removes a value). */
   function go(changes: Record<string, string | null>, replace = false) {
@@ -120,8 +124,9 @@ export function SearchBar() {
     e.preventDefault();
     setPanelOpen(false);
     rememberSearch(draft);
-    pushed.current = draft.trim();
-    go({ q: draft.trim() || null, doc: null, seite: null });
+    const next = question(draft);
+    pushed.current = next ?? '';
+    go({ q: next, doc: null, seite: null });
   }
 
   function choose(c: Choice) {
@@ -208,8 +213,7 @@ export function SearchBar() {
       </form>
       {!fieldOnly && (
         <FilterBar withArt={!withTabs} filters={filters} options={options} found={found} onOpen={loadOptions}
-          // A tag alone is a question too: without words, show all its files ("*").
-          onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || (changes.tag?.length ? '*' : null) })} />
+          onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: question(draft, changes.tag) })} />
       )}
     </div>
   );

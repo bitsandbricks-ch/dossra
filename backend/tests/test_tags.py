@@ -82,6 +82,67 @@ def test_moving_a_branch_keeps_the_level_limit(env):
     assert mit.patch(f"/api/tags/{a['id']}", json={"parent_id": deep["id"]}).status_code == 422
 
 
+def _wait_for_lock() -> None:
+    """Until a second connection waits for the tag table."""
+    import time
+
+    from sqlalchemy import text
+
+    from dossra.core.db import session_scope
+
+    for _ in range(100):
+        with session_scope() as s:
+            if s.scalar(text("SELECT count(*) FROM pg_locks WHERE relation = 'tag'::regclass AND NOT granted")):
+                return
+        time.sleep(0.05)
+    raise AssertionError("nobody waits for the lock")
+
+
+def test_two_moves_at_once_do_not_make_a_circle(env):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from dossra.core.db import session_scope
+    from dossra.core.models import Tag
+    from dossra.modules import tags
+
+    mit = env["as"]("mit")
+    a, b = uuid.UUID(_create(mit, "A")["id"]), uuid.UUID(_create(mit, "B")["id"])
+
+    def b_below_a() -> None:
+        with session_scope() as s:
+            tags.change(s, s.get(Tag, b), "B", a)
+
+    with ThreadPoolExecutor(1) as pool:
+        with session_scope() as s:
+            tags.change(s, s.get(Tag, a), "A", b)
+            second = pool.submit(b_below_a)
+            _wait_for_lock()
+        with pytest.raises(tags.TagError, match="nicht unter sich selbst"):
+            second.result(timeout=10)
+    assert list(_listing(mit)) == ["B", "B › A"]
+
+
+def test_the_same_path_created_twice_at_once_is_one_tag(env):
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from dossra.core.db import session_scope
+    from dossra.modules import tags
+
+    nobody = SimpleNamespace(id=None)
+
+    def create() -> uuid.UUID:
+        with session_scope() as s:
+            return tags.create(s, nobody, "Projekt > Plan").id
+
+    with ThreadPoolExecutor(1) as pool:
+        with session_scope() as s:
+            first = tags.create(s, nobody, "Projekt > Plan").id
+            second = pool.submit(create)
+            _wait_for_lock()
+        assert second.result(timeout=10) == first
+
+
 def test_only_the_creator_and_admins_change_a_tag(env):
     admin_tag = _create(env["as"]("admin_ohne"), "Büro")
     mit = env["as"]("mit")
@@ -227,3 +288,21 @@ def test_files_that_look_the_same_do_not_get_each_others_tags(sync_env):
     (folder / "notiz2.txt").rename(folder / "b.txt")
     sync_env["run"]()
     assert _tags_by_path() == {}  # no way to tell which is which: no tag is better than a wrong one
+
+
+def test_times_within_one_second_tell_files_apart(sync_env):
+    import os
+
+    folder = sync_env["share"] / "Projekte"
+    second = 1_700_000_000 * 10**9
+    os.utime(folder / "notiz1.txt", ns=(second + 100_000_000,) * 2)
+    os.utime(folder / "notiz2.txt", ns=(second + 500_000_000,) * 2)
+    sync_env["run"]()
+    _tag_all(["notiz1.txt", "notiz2.txt"])
+    # Too small a change to read the file again, but the time must still be known when it is renamed later.
+    os.utime(folder / "notiz2.txt", ns=(second + 900_000_000,) * 2)
+    sync_env["run"]()
+    (folder / "notiz1.txt").rename(folder / "a.txt")
+    (folder / "notiz2.txt").rename(folder / "b.txt")
+    sync_env["run"]()
+    assert _tags_by_path() == {"Projekte/a.txt": ["Tag notiz1.txt"], "Projekte/b.txt": ["Tag notiz2.txt"]}

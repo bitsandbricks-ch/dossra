@@ -22,6 +22,7 @@ export function FileTags({ fileId, tags }: { fileId: string; tags: TagRef[] }) {
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption() });
   useEffect(() => setOn(tags), [tags]);
 
@@ -32,7 +33,11 @@ export function FileTags({ fileId, tags }: { fileId: string; tags: TagRef[] }) {
 
   const open = () => {
     combobox.openDropdown();
-    listTags().then(setAll, () => {}); // again each time: others add tags too
+    // Again each time: others add tags too.
+    listTags().then((list) => {
+      setAll(list);
+      setLoadFailed(false);
+    }, () => setLoadFailed(true));
   };
 
   async function run(change: () => Promise<TagRef[]>) {
@@ -78,13 +83,15 @@ export function FileTags({ fileId, tags }: { fileId: string; tags: TagRef[] }) {
           <Combobox.Options mah={260} style={{ overflowY: 'auto' }}>
             {matches.slice(0, MAX_SHOWN).map((t) => <Combobox.Option key={t.id} value={t.id}>{t.path}</Combobox.Option>)}
             {isNew && <Combobox.Option value={NEW}>«{path}» neu anlegen</Combobox.Option>}
-            {matches.length === 0 && !isNew && (
+            {matches.length === 0 && !isNew && !(loadFailed && all.length === 0) && (
               <Combobox.Empty>{all.length ? 'Diesen Tag hat die Datei schon.' : 'Noch keine Tags. Tipp einen Namen ein.'}</Combobox.Empty>
             )}
           </Combobox.Options>
         </Combobox.Dropdown>
       </Combobox>
-      {error && <div role="alert" className="file-tags-error">{error}</div>}
+      {(error || loadFailed) && (
+        <div role="alert" className="file-tags-error">{error ?? 'Die Liste der Tags konnte nicht geladen werden.'}</div>
+      )}
     </section>
   );
 }
