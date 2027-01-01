@@ -17,7 +17,7 @@ import uuid
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..core.auth import Principal
@@ -171,6 +171,8 @@ def listing(s: Session, p: Principal) -> list[dict]:
     rows = s.execute(select(DocumentTag.tag_id, DocumentTag.document_id)
                      .join(Document, Document.id == DocumentTag.document_id).where(start.visible(s, p)))
     for tag_id, doc_id in rows:
+        if tag_id not in have.by_id:  # created since the tree was read
+            continue
         for t in have.line(have.by_id[tag_id]):
             files[t.id].add(doc_id)
     return [{"id": str(t.id), "name": t.name, "parent_id": str(t.parent_id) if t.parent_id else None,
@@ -191,19 +193,14 @@ def keep_for_moved(s: Session, gone: list[Document], added: list[Document]) -> i
     s.flush()  # the new files need their ids
     moved: dict[uuid.UUID, uuid.UUID] = {}
     for key in (lambda d: (d.size, d.mtime, d.name), lambda d: (d.size, d.mtime)):
-        old = [d for d in gone if d.id not in moved]
-        taken = set(moved.values())
-        new = [d for d in added if d.id not in taken]
-        old_count, new_count = Counter(map(key, old)), Counter(map(key, new))
-        target = {key(d): d.id for d in new}
-        for d in old:
-            if old_count[key(d)] == 1 and new_count[key(d)] == 1:
+        # Counted over all files, not only those still without a match: what is left over can be a wrong pair.
+        old_count, new_count = Counter(map(key, gone)), Counter(map(key, added))
+        target = {key(d): d.id for d in added}
+        for d in gone:
+            if d.id not in moved and old_count[key(d)] == 1 and new_count[key(d)] == 1:
                 moved[d.id] = target[key(d)]
-    kept = 0
-    for old_id in tagged & moved.keys():
-        for tag_id, by in s.execute(select(DocumentTag.tag_id, DocumentTag.created_by)
-                                    .where(DocumentTag.document_id == old_id)).all():
-            s.add(DocumentTag(document_id=moved[old_id], tag_id=tag_id, created_by=by))
-        s.execute(delete(DocumentTag).where(DocumentTag.document_id == old_id))
-        kept += 1
-    return kept
+    keep = tagged & moved.keys()
+    for old_id, tag_id, by in s.execute(select(DocumentTag.document_id, DocumentTag.tag_id, DocumentTag.created_by)
+                                        .where(DocumentTag.document_id.in_(keep))).all():
+        s.add(DocumentTag(document_id=moved[old_id], tag_id=tag_id, created_by=by))
+    return len(keep)

@@ -25,7 +25,8 @@ People put tags on files by hand, to group them across folders and find them aga
 | Search field | `tag:Plan` finds the tag by its whole name, anywhere in the tree, with its branch. `tag:A tag:B` needs both, `-tag:A` leaves out |
 | Tags (rail) | the tree with file counts; create, rename, move, delete |
 
-A saved search does not keep the filter «Tag»; write `tag:Name` in the search words instead.
+A saved search does not keep the filter «Tag»; write `tag:Name` in the search words instead. That finds every
+tag with this name: with `A › Plan` and `B › Plan`, `tag:Plan` finds the files of both.
 
 ## Code
 

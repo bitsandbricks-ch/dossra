@@ -51,7 +51,8 @@ export function TagDialog({ draft, tags, onClose, onSaved }: {
   }
 
   return (
-    <Modal opened={draft !== null} onClose={onClose} title={tag ? 'Tag ändern' : 'Neuer Tag'}>
+    // Not while saving: the answer would close the next dialog.
+    <Modal opened={draft !== null} onClose={() => { if (!busy) onClose(); }} title={tag ? 'Tag ändern' : 'Neuer Tag'}>
       <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }} noValidate>
         <TextInput label="Name" required value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
         <Select label="Liegt unter" placeholder="Zuoberst" data={parents.map((t) => ({ value: t.id, label: t.path }))} value={parent}

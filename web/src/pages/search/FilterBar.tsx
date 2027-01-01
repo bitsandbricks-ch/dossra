@@ -240,7 +240,7 @@ function TagMenu({ value, label, tags, onToggle, onClear, onOpen }: {
   const shown = f ? tags.filter((t) => t.path.toLowerCase().includes(f)) : tags;
   return (
     <FilterMenu name="Tag" value={label} keepOpen onOpen={onOpen}>
-      {tags.length > SEARCH_FROM && (
+      {(tags.length > SEARCH_FROM || find) && (
         <TextInput size="xs" placeholder="Tag suchen" value={find} aria-label="Tag suchen"
           onChange={(e) => setFind(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} mb={4} />
       )}

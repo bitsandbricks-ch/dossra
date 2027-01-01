@@ -306,3 +306,19 @@ def test_times_within_one_second_tell_files_apart(sync_env):
     (folder / "notiz2.txt").rename(folder / "b.txt")
     sync_env["run"]()
     assert _tags_by_path() == {"Projekte/a.txt": ["Tag notiz1.txt"], "Projekte/b.txt": ["Tag notiz2.txt"]}
+
+
+def test_a_left_over_pair_is_not_a_match(sync_env):
+    import os
+
+    folder = sync_env["share"] / "Projekte"
+    for i in (1, 2):
+        os.utime(folder / f"notiz{i}.txt", (1_700_000_000,) * 2)
+    sync_env["run"]()
+    _tag_all(["notiz1.txt", "notiz2.txt"])
+    (folder / "Alt").mkdir()
+    (folder / "notiz1.txt").rename(folder / "Alt" / "notiz1.txt")
+    (folder / "notiz2.txt").rename(folder / "Alt" / "anders.txt")
+    sync_env["run"]()
+    # notiz1 is matched by its name; that anders.txt was notiz2 would only be a guess.
+    assert _tags_by_path() == {"Projekte/Alt/notiz1.txt": ["Tag notiz1.txt"]}
