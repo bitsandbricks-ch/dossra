@@ -169,9 +169,10 @@ def _fallback_snippet(text_: str, terms: list[Term], n: int = 220) -> str:
 
 class Searcher:
     def __init__(self, index: SearchIndex, project_resolver: Callable[[str], list[str]] | None = None,
-                 site_resolver: Callable[[str, str], list[str]] | None = None) -> None:
+                 site_resolver: Callable[[str, str], list[str]] | None = None,
+                 tag_resolver: Callable[[str], list[str]] | None = None) -> None:
         self.index = index
-        self.builder = Builder(index.index, index.stem, index.exact, project_resolver, site_resolver)
+        self.builder = Builder(index.index, index.stem, index.exact, project_resolver, site_resolver, tag_resolver)
 
     def _highlight_query(self, node: Node | None) -> tantivy.Query | None:
         subs = []
@@ -185,7 +186,7 @@ class Searcher:
 
     def _filters(self, text_query: tantivy.Query, groups: list[str], project_numbers: list[str] | None,
                  hidden_projects: list[str] | None, sources: list[str] | None, year: str | None, folder: str | None,
-                 subfolders: bool) -> list[tuple[tantivy.Occur, tantivy.Query]]:
+                 subfolders: bool, only_docs: list[str] | None = None) -> list[tuple[tantivy.Occur, tantivy.Query]]:
         """What every file hit must fulfil: the words, the person's NAS groups and projects, and the page's filters
         (without the file type, see _ext_filter). Raises QueryError for a bad year."""
         filters: list[tuple[tantivy.Occur, tantivy.Query]] = [
@@ -204,6 +205,9 @@ class Searcher:
         if folder and folder.strip("/"):  # the source root needs no filter
             filters.append((tantivy.Occur.Must, tantivy.Query.term_query(
                 self.index.schema, "folders" if subfolders else "folder", clean(folder).strip("/"))))
+        if only_docs is not None:
+            filters.append((tantivy.Occur.Must, tantivy.Query.term_set_query(
+                self.index.schema, "doc_id", only_docs or ["__none__"])))
         if year:
             filters.append((tantivy.Occur.Must, self.builder.year_range(year)))
         return filters
@@ -216,7 +220,7 @@ class Searcher:
     def pages(self, words: list[str], *, kind: str, groups: list[str], project_numbers: list[str] | None = None,
               hidden_projects: list[str] | None = None, ext: list[str] | None = None, sources: list[str] | None = None,
               year: str | None = None, folder: str | None = None, subfolders: bool = True,
-              exclude: list[dict] | None = None, limit: int = 60) -> list[PageHit]:
+              only_docs: list[str] | None = None, exclude: list[dict] | None = None, limit: int = 60) -> list[PageHit]:
         """Single pages that contain any of the words in their text, best first: pages with more of the words, then
         the search engine's score. For AI answers (modules/ai_answers.py). Same filters as search(); for ``kind``
         "norm" only the groups apply, as there."""
@@ -228,7 +232,8 @@ class Searcher:
             parts = [(tantivy.Occur.Must, text_query), (tantivy.Occur.Must, self.index.visibility_filter(groups))]
         else:
             try:
-                parts = self._filters(text_query, groups, project_numbers, hidden_projects, sources, year, folder, subfolders)
+                parts = self._filters(text_query, groups, project_numbers, hidden_projects, sources, year, folder, subfolders,
+                                      only_docs)
             except QueryError:
                 return []
             if (ext_filter := self._ext_filter(ext)) is not None:
@@ -254,12 +259,13 @@ class Searcher:
                sources: list[str] | None = None, year: str | None = None, offset: int = 0,
                limit: int = 20, with_norms: bool = True, newest_first: bool = False,
                exclude: list[dict] | None = None, folder: str | None = None, subfolders: bool = True,
-               with_choices: bool = False) -> SearchResult:
+               only_docs: list[str] | None = None, with_choices: bool = False) -> SearchResult:
         """`sources` (source ids) and `year` ("2023" or "2020-2023", file date) narrow the file hits like `ext`;
         they do not apply to norms. `exclude` are the search exclusion rules (modules/exclusions.py): those that
         apply to this search's words are left out of the file hits, and counted in `hidden`. `folder` (a path below
         the source root, used with one source) keeps only files in that folder, and in its subfolders unless
-        `subfolders` is False; with a folder there are no norms. `with_choices` also
+        `subfolders` is False; with a folder there are no norms. `only_docs` (file ids, for the tag filter)
+        keeps only these files, also without norms. `with_choices` also
         fills SearchResult.choices for the filter menus."""
         t0 = time.monotonic()
         node = parse(q)
@@ -270,10 +276,11 @@ class Searcher:
         except (QueryError, ValueError) as exc:
             return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
         try:
-            filters = self._filters(text_query, groups, project_numbers, hidden_projects, sources, year, folder, subfolders)
+            filters = self._filters(text_query, groups, project_numbers, hidden_projects, sources, year, folder, subfolders,
+                                    only_docs)
         except QueryError as exc:
             return SearchResult(q, 0, 0, [], [], 0, error=str(exc))
-        if folder and folder.strip("/"):
+        if (folder and folder.strip("/")) or only_docs is not None:
             with_norms = False
         ext_filter = self._ext_filter(ext)
         searcher = self.index.searcher()
@@ -338,7 +345,8 @@ class Searcher:
             ext_counts, project_counts = self._counts_of_all(searcher, tantivy.Query.boolean_query(filters + [is_file]))
         choices = {}
         if with_choices:
-            base = self._filters(text_query, groups, None, hidden_projects, None, year, folder, subfolders)
+            base = self._filters(text_query, groups, None, hidden_projects, None, year, folder, subfolders,
+                                 only_docs)
             choices = self._choices(searcher, base + [is_file] + left_out,
                                     {"ext": [e.lower() for e in ext or []], "source": [x.lower() for x in sources or []],
                                      "project": project_numbers or []})

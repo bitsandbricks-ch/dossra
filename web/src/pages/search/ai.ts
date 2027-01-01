@@ -105,6 +105,7 @@ export interface AskInput {
   projekt: string[];
   typ: string[];
   quelle: string[];
+  tag?: string[];
   jahr: string | null;
   ordner: string | null;
   unterordner: boolean;

@@ -15,10 +15,10 @@ from sqlalchemy.orm import Session
 from ..core.access import may_see
 from ..core.auth import Principal
 from ..core.config import get_settings
-from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source
+from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source, Tag
 from ..extract import SUPPORTED
 from ..geodata import service as geodata
-from ..modules import ai_settings, exclusions, features, site
+from ..modules import ai_settings, exclusions, features, site, tags
 from ..modules import projects as proj
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
@@ -40,15 +40,27 @@ def _visible_doc(s: Session, p: Principal, doc_id: uuid.UUID) -> Document:
     return d
 
 
+def files_with_tags(s: Session, tag_ids: list[uuid.UUID] | None) -> list[str] | None:
+    """The tag filter as file ids for the Searcher; None without the filter."""
+    if not tag_ids:
+        return None
+    chosen = [s.get(Tag, x) for x in tag_ids]
+    if None in chosen:
+        raise HTTPException(404, "Diesen Tag gibt es nicht mehr.")
+    return tags.document_ids(s, chosen)
+
+
 @router.get("/search")
 def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None = Query(None),
            typ: list[str] | None = Query(None),
            quelle: list[uuid.UUID] | None = Query(None), jahr: str | None = Query(None, max_length=9),
+           tag: list[uuid.UUID] | None = Query(None),
            ordner: str | None = Query(None, max_length=2000), unterordner: bool = True,
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
            sort: str = Query("relevanz", pattern="^(relevanz|neu)$"),
            ausschluss: str = Query("an", pattern="^(an|aus)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
-    """`ausschluss=aus` shows the files that search exclusion rules (System › Ausschlüsse) would hide.
+    """`tag`: files with any of these tags or a tag below one of them. `ausschluss=aus` shows the
+    files that search exclusion rules (System › Ausschlüsse) would hide.
     A question ("Welcher Abbrand gilt nach TEST 901?") is searched by its words: all of them, or if no file has them
     all, any of them. The answer then has `question` true and the words in `question_words`."""
     question = is_question(q)
@@ -64,14 +76,15 @@ def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None =
         if len(chosen) == 1:
             scope = {"id": str(chosen[0].id), "number": chosen[0].number, "name": chosen[0].name}
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t),
-                        lambda f, v: site.resolve_field(s, p, f, v))
+                        lambda f, v: site.resolve_field(s, p, f, v), lambda t: tags.resolve(s, t))
+    tagged = files_with_tags(s, tag)
     rules = exclusions.rules(s) if ausschluss == "an" else []
 
     def run(off: int, lim: int):
         return searcher.search(text, groups=list(p.nas_groups), project_numbers=numbers,
                                hidden_projects=proj.hidden_numbers(s, p), ext=typ, sources=[str(x) for x in quelle or []],
                                year=jahr, offset=off, limit=lim, newest_first=sort == "neu",
-                               exclude=rules, folder=ordner, subfolders=unterordner,
+                               exclude=rules, folder=ordner, subfolders=unterordner, only_docs=tagged,
                                with_choices=off == 0 and lim < MAX_DOCS)
 
     def in_db(hit_ids: list[str]) -> dict[uuid.UUID, Document]:
@@ -220,6 +233,7 @@ def search_options(s: Session = DB, p: Principal = Depends(principal)) -> dict:
         "ext": sorted(index["ext"] & SUPPORTED),
         "sources": [{"id": str(i), "name": n} for i, n in sources],
         "years": [int(y) for y in years],
+        "tags": tags.listing(s, p),
         # "Art" filter: public data parts with their own search that are on (geodata, board "Idee 17").
         "kinds": [{"key": x.key, "name": x.name} for x in geodata.searchable_parts(s)],
     }

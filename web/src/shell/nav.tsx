@@ -6,7 +6,7 @@
  */
 import {
   IconBell, IconBookmark, IconCalendarEvent, IconFileText, IconFolder, IconFolders, IconHome, IconMessage2, IconPhoto, IconReceipt,
-  IconSearch, IconSettings,
+  IconSearch, IconSettings, IconTags,
 } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import { useOptionalUser } from '../auth';
@@ -36,12 +36,14 @@ export interface Section {
 const icon = { size: 20, stroke: 1.6 };
 const SYSTEM: Section = { label: 'System', title: 'System', href: '/admin', icon: <IconSettings {...icon} />, adminOnly: true, bottom: true };
 const CHAT: Section = { label: 'Chat', title: 'Chat', href: '/chat', icon: <IconMessage2 {...icon} />, ai: true };
+const TAGS: Section = { label: 'Tags', title: 'Tags', href: '/tags', icon: <IconTags {...icon} /> };
 const SETUP: Section = { label: 'Einrichtung', title: 'Einrichtung', href: '/einrichtung', icon: null, adminOnly: true, hidden: true };
 
 export const SECTIONS: Section[] = [
   { label: 'Suche', title: 'Suche im Büroarchiv', href: '/', icon: <IconSearch {...icon} /> },
   CHAT,
   { label: 'Dateien', title: 'Dateien', href: '/dateien', icon: <IconFolders {...icon} /> },
+  TAGS,
   { label: 'Merkliste', title: 'Gespeicherte Suchen', href: '/gespeichert', icon: <IconBookmark {...icon} /> },
   { label: 'Projekte', title: 'Projekte', href: '/projekte', icon: <IconFolder {...icon} />, area: 'projects' },
   { label: 'Grundstücke', title: 'Grundstücke', href: '/grundstuecke', icon: <ParcelIcon />, area: 'parcels' },
@@ -57,6 +59,7 @@ export const PRIVAT_SECTIONS: Section[] = [
   { label: 'Suche', title: 'Suche', href: '/suche', icon: <IconSearch {...icon} /> },
   CHAT,
   { label: 'Dateien', title: 'Dateien', href: '/dateien', icon: <IconFolder {...icon} /> },
+  TAGS,
   { label: 'Fotos', title: 'Fotos', href: '/fotos', icon: <IconPhoto {...icon} /> },
   { label: 'Steuern', title: 'Steuern', href: '/steuern', icon: <IconReceipt {...icon} /> },
   { label: 'Fristen', title: 'Fristen', href: '/fristen', icon: <IconCalendarEvent {...icon} /> },

@@ -22,7 +22,7 @@ from ..core.access import EVERYONE, may_see
 from ..core.auth import Principal
 from ..core.config import get_settings
 from ..core.models import DOC_INDEXED, Document, DocumentPage, Source
-from ..modules import files, start
+from ..modules import files, start, tags
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
 from .deps import DB, principal
@@ -82,6 +82,7 @@ def details(doc_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principal
         "meta": d.meta or {},
         "visible_to": sorted(g for g in d.groups if g != EVERYONE) or (["alle"] if EVERYONE in d.groups else []),
         "copies": _copies(s, p, d),
+        "tags": tags.of_document(s, d.id),
     }
 
 

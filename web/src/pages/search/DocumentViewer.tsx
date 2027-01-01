@@ -13,6 +13,7 @@ import { formatBytes, formatDate, queryWords } from '../../format';
 import { fileDetails, fileHref, previewUrl, type FileDetails } from '../files/api';
 import { folderHref, folderOf } from '../files/folders';
 import { FileFacts } from '../files/FileFacts';
+import { FileTags } from '../tags/FileTags';
 import { HitExcerpt } from '../files/HitExcerpt';
 import { PathCrumbs } from '../files/PathCrumbs';
 import { finderHref, nasCopyText } from '../files/openOnNas';
@@ -160,6 +161,7 @@ export function DocumentViewer({ id, hit, query, page, onPage, onClose }: {
             </button>
           </div>
           <span className="bnb-sr-only" role="status">{said}</span>
+          {details?.tags && <FileTags fileId={details.id} tags={details.tags} />}
           {details ? <FileFacts file={details} hits={hit?.places ?? undefined} columns={2} /> : null}
           <div className="path" style={{ marginTop: 0 }}>
             <PathCrumbs sourceId={sourceId} sourceName={info.source?.name ?? hit?.source} path={info.path} fileId={info.id} q={query} />

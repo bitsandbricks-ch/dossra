@@ -53,7 +53,7 @@ from ..extract.meta import FACTS_VERSION, PHOTO_FACTS, text_facts
 from ..providers.runtime import instance
 from ..providers.sdk import NotFound, ProviderError
 from ..search.index import IndexDoc, get_index
-from . import features
+from . import features, tags
 from .licence import indexing_allowed
 
 log = logging.getLogger("dossra.indexing")
@@ -205,8 +205,10 @@ def sync_source(ctx: JobContext) -> dict:
                 regrouped += 1
                 if d.status == DOC_INDEXED:
                     d.status = "meta"
-        gone = [d.id for ref, d in existing.items() if ref not in files]
-        listed["Gelöscht"] = [d.rel_path for ref, d in existing.items() if ref not in files]
+        gone_docs = [d for ref, d in existing.items() if ref not in files]
+        gone = [d.id for d in gone_docs]
+        listed["Gelöscht"] = [d.rel_path for d in gone_docs]
+        tags.keep_for_moved(s, gone_docs, added)
         if gone:
             s.execute(delete(Document).where(Document.id.in_(gone)))
             removed = len(gone)

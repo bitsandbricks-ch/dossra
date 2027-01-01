@@ -53,6 +53,8 @@ Rules that hold for every call: the NAS groups decide (admins do not bypass them
 answers 404, never 403. Preview and download are read through the source with Dossra's read-only account. The
 project is only named when the person may see the project (member-only projects stay hidden).
 
+The details also carry the file's `tags`; changing them: [tags.md](tags.md).
+
 ## Small pictures on result cards
 
 `GET /api/files/{id}/thumb` draws the first page of a PDF or a smaller copy of an image. It runs in its own process

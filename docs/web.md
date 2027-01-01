@@ -31,6 +31,7 @@ Checks: `npm test` (Vitest + Testing Library) and `npm run typecheck`.
 | `pages/search/` | the search page: result cards (`ResultCards.tsx`, default) or the list (`ResultsTable.tsx`), mouse and keyboard for both (`useResultNav.tsx`), filters, the side panel (`DocumentViewer.tsx`), the AI answer (`AnswerCard.tsx`, `SourcePanel.tsx`) |
 | `pages/chat/` | saved chats with the AI ([ai-answers.md](ai-answers.md#chats)) |
 | `pages/projects/`, `pages/norms/`, `pages/alerts/`, `pages/admin/` | one folder per section, each with a `routes.tsx` |
+| `pages/tags/` | the page Tags and the tags on a file ([tags.md](tags.md)) |
 | `pages/licence/` | System › Module und Lizenz (`/admin/lizenz`, a tab of the System pages, `ModulesPage.tsx`), the settings page of one module (`/admin/lizenz/<id>`, `ModuleSettingsPage.tsx`) and the licence banner in the shell ([licensing.md](licensing.md)) |
 
 ## Rules
@@ -113,6 +114,7 @@ when a filter is applied; "Filter zurücksetzen" clears them all.
 | Projekt | `projekt=<id>,<id>` | `projekt` (repeated) | `/api/search/options`: projects with `files` (search box from 9 projects) |
 | Typ | `typ=pdf,word` | `typ` = file endings (`filters.ts` `TYPE_FILTERS`) | `ext` of `/api/search/options` (`typesIn`); with a type on, norm rows and project cards are hidden (they are not files of that type) |
 | Quelle | `quelle=<id>,<id>` | `quelle` (repeated) | `/api/search/options` |
+| Tag | `tag=<id>,<id>` | `tag` (repeated) | `tags` of `/api/search/options`, the whole tree ([tags.md](tags.md)); hides norm rows and project cards like Typ |
 | Jahr | `jahr=2023` or `2022-2023` | `jahr` (file date) | `/api/search/options` (`years`) |
 
 Dateityp, Projekt and Quelle offer what the index has, whatever is searched, and load it again each time a menu opens.

@@ -208,7 +208,8 @@ export function SearchBar() {
       </form>
       {!fieldOnly && (
         <FilterBar withArt={!withTabs} filters={filters} options={options} found={found} onOpen={loadOptions}
-          onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
+          // A tag alone is a question too: without words, show all its files ("*").
+          onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || (changes.tag?.length ? '*' : null) })} />
       )}
     </div>
   );
@@ -240,7 +241,7 @@ function SyntaxHelp() {
           <dt><span className="op">Holz*</span> <span className="op">*</span></dt>
           <dd>Beliebige Endung. Nur * zeigt alle Dateien, die du sehen darfst.</dd>
           <dt><span className="op">projekt:2205</span> <span className="op">typ:pdf</span> <span className="op">jahr:2024</span></dt>
-          <dd>Felder: projekt, typ, titel, ordner, datei, inhalt, jahr, quelle.</dd>
+          <dd>Felder: projekt, typ, titel, ordner, datei, inhalt, jahr, quelle, tag.</dd>
         </dl>
       </Popover.Dropdown>
     </Popover>
