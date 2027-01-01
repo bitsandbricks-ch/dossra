@@ -2,6 +2,7 @@
  * Calls for the file details page (/api/files/*). Every call answers 404 for a file the NAS hides from this person.
  */
 import { get, withParams } from '../../api';
+import type { TagRef } from '../tags/api';
 
 export interface FileDetails {
   id: string;
@@ -33,6 +34,8 @@ export interface FileDetails {
   visible_to?: string[];
   /** Other files with the same content that the viewer can see. */
   copies?: number;
+  /** Tags people put on the file, in the order of the tree. */
+  tags?: TagRef[];
   preview: {
     /** pdf: pdf.js; model: IFC in 3D; drawing: DXF as SVG; image: as it is; text: the extracted text page by page. */
     kind: 'pdf' | 'model' | 'drawing' | 'image' | 'video' | 'text';

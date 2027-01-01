@@ -25,7 +25,7 @@ def start(s: Session = DB, p: Principal = Depends(principal)) -> dict:
     def run(x: SavedSearch) -> list[str]:
         result = search_api.search(q=x.query, projekt=[x.project_id] if x.project_id else None,
                                    typ=saved.extensions_for(x.types) or None, quelle=None, jahr=None,
-                                   ordner=None, unterordner=True, offset=0, limit=SAVED_NEWEST, sort="neu",
+                                   tag=None, ordner=None, unterordner=True, offset=0, limit=SAVED_NEWEST, sort="neu",
                                    ausschluss="an", s=s, p=p)
         return [h["id"] for h in result["hits"]]
 

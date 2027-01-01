@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..core.auth import Principal
 from ..core.models import Project
-from ..modules import answers, site
+from ..modules import answers, site, tags
 from ..modules import projects as proj
 from ..search.index import get_index
 from ..search.service import Searcher
@@ -73,7 +73,8 @@ def go_on(answer_id: uuid.UUID, s: Session = DB, p: Principal = Depends(principa
 @router.get("/seiten")
 def find_pages(q: str = Query(max_length=500), s: Session = DB, p: Principal = Depends(principal)) -> list[dict]:
     """Pages to choose as the source of a correction."""
-    searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t), lambda f, v: site.resolve_field(s, p, f, v))
+    searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t), lambda f, v: site.resolve_field(s, p, f, v),
+                        lambda t: tags.resolve(s, t))
     return answers.pages(s, p, searcher, q)
 
 

@@ -26,6 +26,7 @@ import { FileFacts } from './FileFacts';
 import { HitExcerpt } from './HitExcerpt';
 import { PathCrumbs } from './PathCrumbs';
 import { TextPages } from './TextPages';
+import { FileTags } from '../tags/FileTags';
 import { AnswerLinks, useAnswersCiting } from '../chat/AnswerLinks';
 import { lastSearch } from '../search/lastSearch';
 import { useSearchPath } from '../../shell/nav';
@@ -366,6 +367,7 @@ export function FilePage() {
         </section>
 
         <aside className="file-info" aria-label="Dateidetails">
+          {file.tags && <FileTags fileId={file.id} tags={file.tags} />}
           <FileFacts file={file} hits={result ? result.matches : undefined} />
           <div className="info-block">
             <div className="info-path">

@@ -25,6 +25,7 @@ import SavedRoutes from './pages/saved/routes';
 import { privatRoutes } from './pages/home/routes';
 import { SearchPage } from './pages/search/SearchPage';
 import { SetupPage } from './pages/setup/SetupPage';
+import { TagsPage } from './pages/tags/TagsPage';
 import { Shell } from './shell/Shell';
 import { theme } from './theme';
 
@@ -72,6 +73,7 @@ function AppRoutes() {
         <Route path="/einrichtung" element={isAdmin(user) ? <SetupPage /> : <NotFoundPage />} />
         <Route path="/chat/:id?" element={<ChatPage />} />
         <Route path="/gespeichert/*" element={<SavedRoutes />} />
+        <Route path="/tags" element={<TagsPage />} />
         <Route path="/dateien/*" element={<Suspense fallback={<Loader color="dark" size="sm" aria-label="Lädt" />}><FilesRoutes /></Suspense>} />
         <Route path="/admin/*" element={isAdmin(user) ? <AdminRoutes /> : <NotFoundPage />} />
         <Route path="*" element={<NotFoundPage />} />

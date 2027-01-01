@@ -6,6 +6,7 @@
  * owns its own code and this file stays short. The server's full contract is at /api/docs.
  */
 import type { Features } from './features';
+import type { Tag } from './pages/tags/api';
 
 /** An answer the server refused. `status` is the HTTP status; `message` is the server's German text. */
 export class ApiError extends Error {
@@ -212,6 +213,8 @@ export interface SearchParams {
   typ?: string[];
   /** Source ids (NAS shares and other connectors). */
   quelle?: string[];
+  /** Tag ids: files with any of them or a tag below. */
+  tag?: string[];
   /** File year: "2023" or "2020-2023". */
   jahr?: string | null;
   /** "neu": newest first instead of by relevance. */
@@ -227,7 +230,7 @@ export interface SearchParams {
 
 export const search = (p: SearchParams, signal?: AbortSignal) =>
   get<SearchResult>('/api/search', {
-    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, jahr: p.jahr, sort: p.sort ?? undefined,
+    q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, tag: p.tag, jahr: p.jahr, sort: p.sort ?? undefined,
     ordner: p.ordner ?? undefined, unterordner: p.unterordner === false ? 'false' : undefined, offset: p.offset,
     limit: p.limit, ausschluss: p.ausschluss ?? undefined,
   }, signal);
@@ -243,6 +246,8 @@ export interface SearchOptions {
   years: number[];
   /** "Art" filter: public data parts with their own result group (board "Idee 17"). */
   kinds?: DataKind[];
+  /** "Tag" filter: every tag, in the order of the tree. */
+  tags?: Tag[];
 }
 
 export const searchOptions = () => get<SearchOptions>('/api/search/options');

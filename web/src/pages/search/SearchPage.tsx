@@ -50,7 +50,7 @@ export function SearchPage() {
   const navigate = useNavigate();
   const q = params.get('q') ?? '';
   const filters = readFilters(params);
-  const { projekt, typ: types, quelle, jahr, ordner, unterordner } = filters;
+  const { projekt, typ: types, quelle, tag, jahr, ordner, unterordner } = filters;
   // Art and Dateityp together decide the file endings; Art also switches norms and project cards on or off.
   const extensions = fileExtensions(filters);
   const normen = artNorms(filters);
@@ -105,6 +105,7 @@ export function SearchPage() {
   const typesKey = extensions.join(',');
   const quelleKey = quelle.join(',');
   const projektKey = projekt.join(',');
+  const tagKey = tag.join(',');
   useEffect(() => {
     if (!q.trim()) {
       setResult(null);
@@ -117,12 +118,12 @@ export function SearchPage() {
     setFailure(null);
     search({
       q, typ: typesKey ? typesKey.split(',') : [], projekt: projektKey ? projektKey.split(',') : [], quelle: quelleKey ? quelleKey.split(',') : [],
-      jahr, sort, ausschluss, ordner, unterordner, offset: 0, limit: shownRef.current,
+      tag: tagKey ? tagKey.split(',') : [], jahr, sort, ausschluss, ordner, unterordner, offset: 0, limit: shownRef.current,
     }, ctrl.signal)
       .then((r) => {
         setResult(r);
         // Start page "Zuletzt gesucht": the number of files, for a search without filters only.
-        if (!typesKey && !projektKey && !quelleKey && !jahr && !ordner) rememberHits(q, r.documents);
+        if (!typesKey && !projektKey && !quelleKey && !tagKey && !jahr && !ordner) rememberHits(q, r.documents);
         setFound(r.choices ?? null);
         setMore([]);
         setNextOffset(shownRef.current);
@@ -134,13 +135,13 @@ export function SearchPage() {
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
-  }, [q, typesKey, quelleKey, jahr, projektKey, sort, ausschluss, ordner, unterordner]);
+  }, [q, typesKey, quelleKey, tagKey, jahr, projektKey, sort, ausschluss, ordner, unterordner]);
   useEffect(() => () => setFound(null), []); // other pages offer everything again
 
   function loadMore() {
     setLoadingMore(true);
     search({
-      q, typ: extensions, projekt, quelle, jahr, sort, ausschluss, ordner, unterordner, offset: nextOffset, limit: PAGE_SIZE,
+      q, typ: extensions, projekt, quelle, tag, jahr, sort, ausschluss, ordner, unterordner, offset: nextOffset, limit: PAGE_SIZE,
     })
       .then((r) => {
         setMore((m) => {
@@ -161,10 +162,10 @@ export function SearchPage() {
   const settled = result !== null && result.query === q && !result.error;
   const canAsk = settled && result.ai === true;
   // Saved answers of the office. The other filters ask for certain files, so there are none then.
-  const wantSaved = settled && q.trim() !== '*' && types.length === 0 && quelle.length === 0 && jahr === null && ordner === null;
+  const wantSaved = settled && q.trim() !== '*' && types.length === 0 && quelle.length === 0 && tag.length === 0 && jahr === null && ordner === null;
   const saved = useSavedAnswers(wantSaved ? q.trim() : null, projekt);
   // The tabs do not change what is asked, so switching between them never asks again. Dateityp and the other pills do.
-  const ai = useAnswer({ q: q.trim(), projekt, typ: extensionsFor(types), quelle, jahr, ordner, unterordner, normen: types.length > 0 ? 'aus' : null },
+  const ai = useAnswer({ q: q.trim(), projekt, typ: extensionsFor(types), quelle, tag, jahr, ordner, unterordner, normen: types.length > 0 ? 'aus' : null },
     canAsk && result.question === true && q.trim().endsWith('?') && saved.ready && !saved.answered);
   // Opening the tab KI-Antwort asks by itself, plain words too. While typing there, only once the text has rested.
   const rested = useRested(q, 1500);
@@ -213,7 +214,7 @@ export function SearchPage() {
   const selectedHit = allHits.find((h) => h.id === docId) ?? null;
   const { areas } = useFeatures();
   const projects = result && withProjects && areas.projects && projekt.length === 0 ? result.projects ?? [] : [];
-  const filtered = types.length > 0 || projekt.length > 0 || quelle.length > 0 || jahr !== null || filters.art !== null || ordner !== null;
+  const filtered = types.length > 0 || projekt.length > 0 || quelle.length > 0 || tag.length > 0 || jahr !== null || filters.art !== null || ordner !== null;
   // Normen: "aus" hides the register rows, "nur" hides the files. Norms come only with the first page.
   const norms = result && normen !== 'aus' ? result.norms : [];
   const hits = normen !== 'nur' ? allHits : [];
@@ -276,7 +277,8 @@ export function SearchPage() {
     <>
       {loading && !result && <div className="search-meta"><span className="mono">Sucht …</span></div>}
       <SaveSearchDialog opened={saving} onClose={() => setSaving(false)} search={{ query: q, types, project_id: projekt.length === 1 ? projekt[0] : null }}
-        note={projekt.length > 1 ? 'Eine gespeicherte Suche kann nur ein Projekt enthalten. Diese wird ohne Projektfilter gespeichert.' : undefined} />
+        note={[projekt.length > 1 && 'Eine gespeicherte Suche kann nur ein Projekt enthalten. Diese wird ohne Projektfilter gespeichert.',
+          tag.length > 0 && 'Der Filter Tag wird nicht gespeichert. Schreib dafür tag:Name in die Suchbegriffe.'].filter(Boolean).join(' ') || undefined} />
 
       {!q.trim() && <StartView onSearch={(text) => update({ q: text })} />}
 
@@ -364,7 +366,7 @@ export function SearchPage() {
                 {filtered && (
                   <div>
                     <button type="button" className="open-button"
-                      onClick={() => update({ typ: null, projekt: null, quelle: null, jahr: null, art: null, normen: null, ordner: null, unterordner: null })}>
+                      onClick={() => update({ typ: null, projekt: null, quelle: null, tag: null, jahr: null, art: null, normen: null, ordner: null, unterordner: null })}>
                       Im ganzen Archiv suchen
                     </button>
                   </div>

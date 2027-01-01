@@ -1,6 +1,6 @@
 /**
  * The filter dropdowns under the search bar: Art (files, norms, 3D, images, projects, plans; spec board "Karten"),
- * Dateityp, Projekt, Quelle and Geändert (year). Each is a pill that opens a
+ * Dateityp, Projekt, Quelle, Tag and Geändert (year). Each is a pill that opens a
  * menu. An applied filter turns the pill green (Waldgrün = what is applied) and names its value.
  *
  * Projekt and Normen are left out when their area is switched off under System › Funktionen; Projekt takes the
@@ -15,10 +15,11 @@ import { useState, type ReactNode } from 'react';
 import type { FoundChoices, SearchOptions } from '../../api';
 import { formatNumber } from '../../format';
 import { useFeatures, type Labels } from '../../features';
+import type { Tag } from '../tags/api';
 import { ART_KINDS, typeFitsArt, typeOf, typesIn, type Filters } from './filters';
 
-/** More projects than this: the menu gets a search box. */
-const PROJECT_SEARCH_FROM = 8;
+/** More projects or tags than this: the menu gets a search box. */
+const SEARCH_FROM = 8;
 
 export function FilterBar({ filters, options, found = null, onChange, onOpen, withArt = true }: {
   filters: Filters;
@@ -36,6 +37,8 @@ export function FilterBar({ filters, options, found = null, onChange, onOpen, wi
   const projects = options?.projects ?? [];
   const sources = options?.sources ?? [];
   const years = options?.years ?? [];
+  const tags = options?.tags ?? [];
+  const tagNames = tags.filter((t) => filters.tag.includes(t.id)).map((t) => t.name);
   const chosenTypes = filters.typ.flatMap((k) => typeOf(k) ?? []);
   const indexTypes = typesIn(options?.ext ?? []);
   // A chosen value stays listed when the index has no files of it any more, so it can be taken off again.
@@ -49,7 +52,7 @@ export function FilterBar({ filters, options, found = null, onChange, onOpen, wi
   const typeLabels = chosenTypes.map((f) => f.label);
   const sourceNames = sources.filter((x) => filters.quelle.includes(x.id)).map((x) => x.name);
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
-  const any = filters.projekt.length || filters.typ.length || filters.quelle.length || filters.jahr || filters.ordner
+  const any = filters.projekt.length || filters.typ.length || filters.quelle.length || filters.tag.length || filters.jahr || filters.ordner
     || (withArt && (filters.normen || filters.art));
   // "Nur in: 2205_MFH_Lindenhof › 03_Bauprojekt": the last two folders are enough to know where you are.
   const folderLabel = filters.ordner ? filters.ordner.split('/').filter(Boolean).slice(-2).join(' › ') : null;
@@ -103,6 +106,11 @@ export function FilterBar({ filters, options, found = null, onChange, onOpen, wi
         {sourceChoices.length === 0 && <Menu.Label>Keine Quellen</Menu.Label>}
       </FilterMenu>
 
+      {(tags.length > 0 || filters.tag.length > 0) && (
+        <TagMenu value={filters.tag} label={summary(tagNames) ?? (filters.tag.length ? `${filters.tag.length}` : null)} tags={tags}
+          onToggle={(id) => onChange({ tag: toggle(filters.tag, id) })} onClear={() => onChange({ tag: [] })} onOpen={onOpen} />
+      )}
+
       {(years.length > 0 || filters.jahr) && (
         <FilterMenu name="Geändert" value={filters.jahr}>
           <Menu.Item onClick={() => onChange({ jahr: null })} rightSection={!filters.jahr ? '✓' : null}>Alle Jahre</Menu.Item>
@@ -126,7 +134,7 @@ export function FilterBar({ filters, options, found = null, onChange, onOpen, wi
 
       {any ? (
         <button type="button" className="filter-reset"
-          onClick={() => onChange({ projekt: [], typ: [], quelle: [], jahr: null, normen: null, art: null, ordner: null, unterordner: true })}>
+          onClick={() => onChange({ projekt: [], typ: [], quelle: [], tag: [], jahr: null, normen: null, art: null, ordner: null, unterordner: true })}>
           Filter zurücksetzen
         </button>
       ) : null}
@@ -199,7 +207,7 @@ function ProjectMenu({ value, label, projects, labels, onToggle, onClear, onOpen
   const shown = f ? projects.filter((p) => `${p.number} ${p.name}`.toLowerCase().includes(f)) : projects;
   return (
     <FilterMenu name={labels.project} value={label} keepOpen onOpen={onOpen}>
-      {projects.length > PROJECT_SEARCH_FROM && (
+      {projects.length > SEARCH_FROM && (
         <TextInput size="xs" placeholder={`${labels.project} suchen`} value={find} aria-label={`${labels.project} suchen`}
           onChange={(e) => setFind(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} mb={4} />
       )}
@@ -213,6 +221,38 @@ function ProjectMenu({ value, label, projects, labels, onToggle, onClear, onOpen
           </Choice>
         ))}
         {shown.length === 0 && <Menu.Label>{projects.length ? 'Nichts gefunden' : `Keine ${labels.projects}`}</Menu.Label>}
+      </div>
+    </FilterMenu>
+  );
+}
+
+/** The tag tree, indented. A tag also finds the files of the tags below it. */
+function TagMenu({ value, label, tags, onToggle, onClear, onOpen }: {
+  value: string[];
+  label: string | null;
+  tags: Tag[];
+  onToggle: (id: string) => void;
+  onClear: () => void;
+  onOpen?: () => void;
+}) {
+  const [find, setFind] = useState('');
+  const f = find.trim().toLowerCase();
+  const shown = f ? tags.filter((t) => t.path.toLowerCase().includes(f)) : tags;
+  return (
+    <FilterMenu name="Tag" value={label} keepOpen onOpen={onOpen}>
+      {(tags.length > SEARCH_FROM || find) && (
+        <TextInput size="xs" placeholder="Tag suchen" value={find} aria-label="Tag suchen"
+          onChange={(e) => setFind(e.currentTarget.value)} onKeyDown={(e) => e.stopPropagation()} mb={4} />
+      )}
+      <Menu.Item onClick={onClear} rightSection={value.length === 0 ? '✓' : null}>Alle Tags</Menu.Item>
+      <Menu.Divider />
+      <div style={{ maxHeight: 300, overflowY: 'auto' }}>
+        {shown.map((t) => (
+          <Choice key={t.id} on={value.includes(t.id)} onClick={() => onToggle(t.id)}>
+            <span title={t.path} style={{ paddingLeft: f ? 0 : t.level * 14 }}>{f ? t.path : t.name}</span>
+          </Choice>
+        ))}
+        {shown.length === 0 && <Menu.Label>Nichts gefunden</Menu.Label>}
       </div>
     </FilterMenu>
   );

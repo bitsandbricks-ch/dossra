@@ -30,6 +30,7 @@ export function backLink(from: string | null, searchPath = '/'): { to: string; l
   const [path, query = ''] = from.split('?');
   const params = new URLSearchParams(query);
   if (path === searchPath) return { to: from, label: params.get('q') ? 'Zurück zu den Treffern' : 'Zurück zur Suche' };
+  if (path === '/tags') return { to: from, label: 'Zurück zu den Tags' };
   if (path === '/gespeichert') return { to: from, label: 'Zurück zur Merkliste' };
   if (/^\/projekte\/[^/]+/.test(path)) return { to: from, label: 'Zurück zum Projekt' };
   if (path.startsWith('/projekte')) return { to: from, label: 'Zurück zu den Projekten' };

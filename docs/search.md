@@ -39,7 +39,7 @@ Antwort findest du im Reiter «KI-Antwort»:
 
 Über den Treffern wählst du, was du sehen willst: Alle, KI-Antwort, Dateien, Normen, Projekte, Bilder, Pläne oder
 3D-Modelle, dazu Daten aus Bund und Kantonen wie Ausschreibungen. Die Filter direkt unter dem Suchfeld (Dateityp, Projekt,
-Quelle, Geändert) gelten für alle Reiter. Ein Reiter erscheint nur, wenn es dazu Treffer gibt.
+Quelle, Tag, Geändert) gelten für alle Reiter. Ein Reiter erscheint nur, wenn es dazu Treffer gibt.
 
 ## Wörter
 
@@ -108,6 +108,7 @@ Mit einem Feld suchst du nur an einer Stelle. Nach dem Doppelpunkt kommt kein Le
 | `inhalt:` | nur im Text, nicht im Namen | `inhalt:Fassade` |
 | `typ:` | Dateityp | `typ:pdf`, `typ:xlsx`, `typ:ifc` |
 | `jahr:` | Jahr der letzten Änderung | `jahr:2023`, `jahr:2020-2023` |
+| `tag:` | Tags, die jemand der Datei gegeben hat, mit Untertags | `tag:Plan`, `tag:"Phase 3"` |
 | `zone:`, `es:`, `egrid:`, `parzelle:`, `baugrundklasse:` | Dateien von Projekten, deren Grundstück passt (Reiter «Grundstück») | `zone:W3`, `es:II Lärm` |
 
 Felder lassen sich kombinieren und verneinen: `projekt:2503 ordner:Protokolle -typ:pdf`.

@@ -96,7 +96,8 @@ export const typeFitsArt = (t: TypeFilter, art: string[] | null) =>
 /** The norm rows for the chosen Art: hidden ("aus"), alone ("nur") or with the files (null). */
 export function artNorms(f: Filters): NormMode {
   // A file type asks for files: norm rows are register entries, not files of that type (Mike: they still showed).
-  if (f.typ.length > 0) return 'aus';
+  // So does a tag.
+  if (f.typ.length > 0 || f.tag.length > 0) return 'aus';
   if (f.art === null) return f.normen;
   if (!f.art.includes('normen')) return 'aus';
   return FILE_KINDS.some((k) => f.art!.includes(k.key)) ? null : 'nur';
@@ -121,7 +122,7 @@ export const dataKinds = (f: Filters) => (f.art === null ? [] : f.art.filter(isD
 export const wantsData = (f: Filters) => f.art === null || f.art.some(isDataKind);
 
 /** Show project cards among the results. */
-export const artProjects = (f: Filters) => f.typ.length === 0 && (f.art === null || f.art.includes('projekte'));
+export const artProjects = (f: Filters) => f.typ.length === 0 && f.tag.length === 0 && (f.art === null || f.art.includes('projekte'));
 
 /** Every filter on the search page, as read from the address. */
 export interface Filters {
@@ -131,6 +132,8 @@ export interface Filters {
   typ: string[];
   /** Source ids. */
   quelle: string[];
+  /** Tag ids (docs/tags.md). */
+  tag: string[];
   /** "2023" or "2022-2023". */
   jahr: string | null;
   normen: NormMode;
@@ -150,6 +153,7 @@ export function readFilters(params: URLSearchParams): Filters {
     projekt: (params.get('projekt') ?? '').split(',').filter(Boolean),
     typ: parseTypes(params.get('typ')),
     quelle: (params.get('quelle') ?? '').split(',').filter(Boolean),
+    tag: (params.get('tag') ?? '').split(',').filter(Boolean),
     jahr: jahr && /^\d{4}(-\d{4})?$/.test(jahr) ? jahr : null,
     normen: normen === 'aus' || normen === 'nur' ? normen : null,
     art: params.has('art')

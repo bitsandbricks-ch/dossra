@@ -1,0 +1,15 @@
+/* Tags on a file (FileTags.tsx) and the page Tags (TagsPage.tsx). */
+.file-tags { display: flex; flex-direction: column; gap: 8px; }
+.file-tags .file-label { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--d-faint); }
+.file-tags ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.file-tag { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--d-chip-line); border-radius: 999px; background: var(--d-chip); color: var(--d-chip-text); font-size: 12px; font-weight: 500; }
+.file-tag a { padding: 3px 0 3px 10px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.file-tag a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.file-tag button { border: 0; background: none; padding: 3px 9px 3px 6px; color: inherit; font: inherit; cursor: pointer; }
+.file-tags-error { font-size: 13px; color: var(--bnb-err, #b91c1c); }
+
+.tags-head { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.tags-head p { margin: 4px 0 0; font-size: 14px; color: var(--d-muted); }
+.tags-table tbody tr { cursor: default; }
+.tags-table td { vertical-align: middle; padding-top: 9px; padding-bottom: 9px; }
+.tags-table .actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }

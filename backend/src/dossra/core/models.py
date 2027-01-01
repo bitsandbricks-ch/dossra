@@ -277,6 +277,35 @@ class SavedSearchSeen(Base):
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class Tag(Base):
+    """A tag people put on files by hand. Tags form a tree (Projekt › Phase › Plan) that the whole office shares
+    (modules/tags.py has the rules)."""
+
+    __tablename__ = "tag"
+    id: Mapped[uuid.UUID] = pk()
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("tag.id", ondelete="RESTRICT"),
+                                                        comment="None: at the top of the tree")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = created()
+    __table_args__ = (
+        # One name per level; NULLS NOT DISTINCT makes that hold at the top of the tree too.
+        Index("uq_tag_parent_name", "parent_id", text("lower(name)"), unique=True, postgresql_nulls_not_distinct=True),
+    )
+
+
+class DocumentTag(Base):
+    """A tag on a file. Only here, never in the file on the NAS."""
+
+    __tablename__ = "document_tag"
+    document_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("document.id", ondelete="CASCADE"),
+                                                   primary_key=True)
+    tag_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("tag.id", ondelete="CASCADE"),
+                                              primary_key=True, index=True)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = created()
+
+
 # --- norms ----------------------------------------------------------------------------------------------------------
 
 NORM_STATUSES = ("gültig", "wird ersetzt", "ersetzt", "zurückgezogen", "Entwurf")

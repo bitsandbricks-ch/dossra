@@ -27,6 +27,11 @@ def engine(monkeypatch):
     reset_engine()
     reset_database(get_engine())
     yield get_engine()
+    # A test may stop at an older revision: bring the database to the latest one, so create_all in other test files
+    # doesn't add the newest tables behind Alembic's back (the next migrate would fail on them).
+    from dossra.core.schema import migrate
+
+    migrate()
     reset_engine()
     get_settings.cache_clear()
 

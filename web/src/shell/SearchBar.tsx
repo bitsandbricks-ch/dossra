@@ -56,6 +56,8 @@ export function SearchBar() {
 
   // What this bar last put in the address while typing, so that answer does not overwrite newer keys.
   const pushed = useRef<string | null>(null);
+  /** The search that is about to follow the typing. */
+  const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [panelOpen, setPanelOpen] = useState(false);
   const [active, setActive] = useState(-1);
   // Other pages: suggestions under the field while typing. The search page shows the results themselves instead.
@@ -81,12 +83,13 @@ export function SearchBar() {
     const text = draft.trim();
     // A lone * (all files, newest first, board "Stern") is one character but a whole search.
     if (text === q.trim() || (text.length > 0 && text.length < MIN_CHARS && text !== '*')) return;
-    const timer = setTimeout(() => {
-      pushed.current = text;
+    typing.current = setTimeout(() => {
+      const next = question(text);
+      pushed.current = next ?? '';
       if (text !== '*') rememberSearch(text); // searches made by typing count as searches too
-      go({ q: text || null, doc: null, seite: null }, q.trim() !== '');
+      go({ q: next, doc: null, seite: null }, q.trim() !== '');
     }, TYPE_DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => clearTimeout(typing.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, live]);
   // Again whenever a filter menu opens: the page can stay open for days while the index grows. A failed load keeps the
@@ -101,6 +104,9 @@ export function SearchBar() {
   // ⌘K works while typing in another field; "/" only outside fields.
   useHotkeys([['mod+K', focus]], []);
   useHotkeys([['/', focus]]);
+
+  /** What to search for. A tag alone is a question too: without words, show all its files ("*"). */
+  const question = (text: string, tags = filters.tag) => text.trim() || (tags.length ? '*' : null);
 
   /** Go to the search page, or stay in the folder, with these changes to the address (null removes a value). */
   function go(changes: Record<string, string | null>, replace = false) {
@@ -120,8 +126,9 @@ export function SearchBar() {
     e.preventDefault();
     setPanelOpen(false);
     rememberSearch(draft);
-    pushed.current = draft.trim();
-    go({ q: draft.trim() || null, doc: null, seite: null });
+    const next = question(draft);
+    pushed.current = next ?? '';
+    go({ q: next, doc: null, seite: null });
   }
 
   function choose(c: Choice) {
@@ -208,7 +215,10 @@ export function SearchBar() {
       </form>
       {!fieldOnly && (
         <FilterBar withArt={!withTabs} filters={filters} options={options} found={found} onOpen={loadOptions}
-          onChange={(changes: Partial<Filters>) => go({ ...filterParams(changes), q: draft.trim() || null })} />
+          onChange={(changes: Partial<Filters>) => {
+            clearTimeout(typing.current); // it still has the old filters; what is typed goes along here
+            go({ ...filterParams(changes), q: question(draft, changes.tag) });
+          }} />
       )}
     </div>
   );
@@ -240,7 +250,7 @@ function SyntaxHelp() {
           <dt><span className="op">Holz*</span> <span className="op">*</span></dt>
           <dd>Beliebige Endung. Nur * zeigt alle Dateien, die du sehen darfst.</dd>
           <dt><span className="op">projekt:2205</span> <span className="op">typ:pdf</span> <span className="op">jahr:2024</span></dt>
-          <dd>Felder: projekt, typ, titel, ordner, datei, inhalt, jahr, quelle.</dd>
+          <dd>Felder: projekt, typ, titel, ordner, datei, inhalt, jahr, quelle, tag.</dd>
         </dl>
       </Popover.Dropdown>
     </Popover>
