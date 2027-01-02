@@ -125,6 +125,10 @@ def _drop_old(d: Document, keep: Path) -> None:
             old.unlink(missing_ok=True)
 
 
+# The names _cache_path makes: <document id>-<mtime>-<size>.<ext>, also with .part at the end while being written.
+_PREVIEW_NAME = re.compile(r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})--?\d+-\d+\.")
+
+
 def drop_orphan_previews(s: Session) -> int:
     """Delete previews of files Dossra no longer knows (deleted on the source, or the source was removed). Previews
     that exist are listed before the documents are read, so one made meanwhile for a new file is never touched."""
@@ -133,10 +137,8 @@ def drop_orphan_previews(s: Session) -> int:
         return 0
     by_id: dict[uuid.UUID, list[Path]] = {}
     for path in folder.iterdir():
-        try:
-            by_id.setdefault(uuid.UUID(path.name[:36]), []).append(path)  # <document id>-<mtime>-<size>.<ext>
-        except ValueError:
-            continue  # not one of our names
+        if m := _PREVIEW_NAME.match(path.name):
+            by_id.setdefault(uuid.UUID(m[1]), []).append(path)
     known = set(s.scalars(select(Document.id)))
     gone = [path for doc_id, paths in by_id.items() if doc_id not in known for path in paths]
     for path in gone:

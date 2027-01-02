@@ -220,7 +220,9 @@ def test_nightly_cleanup_deletes_previews_of_files_that_are_gone(client, tmp_pat
         kind = "preview" if name.endswith(".mp4") else "thumb"
         assert client.get(f"/api/files/{doc_id}/{kind}").status_code == 200
     previews = get_settings().data_dir / "previews"
-    (previews / "notiz.txt").write_text("not a preview")
+    others = [previews / "notiz.txt", previews / f"{uuid.uuid4()}-notiz.txt"]  # not previews
+    for path in others:
+        path.write_text("x")
 
     def left() -> set[str]:
         return {name for name, doc_id in ids.items() if list(previews.glob(f"{doc_id}-*"))}
@@ -236,4 +238,4 @@ def test_nightly_cleanup_deletes_previews_of_files_that_are_gone(client, tmp_pat
     assert client.delete(f"/api/admin/sources/{old}").status_code == 204
     assert prune(job())["previews"] == 2
     assert left() == {"nas.jpg"}
-    assert (previews / "notiz.txt").exists()
+    assert all(path.exists() for path in others)
