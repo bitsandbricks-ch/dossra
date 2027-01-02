@@ -90,6 +90,7 @@ describe('folder browser (board "Idee 7")', () => {
     page(`/dateien/ordner/s1?pfad=${encodeURIComponent(FOLDER.path)}&q=Holz`);
     expect(await screen.findByText('1 von 3 Dateien')).toBeInTheDocument();
     const asked = calls.find((c) => c.url.pathname === '/api/search')!.url.searchParams;
+    expect(asked.get('kopien')).toBe('true'); // a folder shows every file, also identical ones
     expect(asked.get('quelle')).toBe('s1');
     expect(asked.get('ordner')).toBe(FOLDER.path);
     const list = screen.getByRole('region', { name: 'Inhalt von 03_Bauprojekt' });

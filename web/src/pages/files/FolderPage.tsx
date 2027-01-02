@@ -93,7 +93,7 @@ export function FolderPage() {
     setMatches(null);
     if (!q.trim()) return;
     const ctrl = new AbortController();
-    search({ q, quelle: [sourceId], ordner: path || null, limit: 1000 }, ctrl.signal).then((r) => {
+    search({ q, quelle: [sourceId], ordner: path || null, kopien: true, limit: 1000 }, ctrl.signal).then((r) => {
       const out: Matches = { files: {}, folders: {}, total: r.documents };
       for (const h of r.hits) {
         const at = folderOf(h.path);

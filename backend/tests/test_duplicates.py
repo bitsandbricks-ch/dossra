@@ -224,3 +224,75 @@ def test_files_indexed_before_facts_existed_get_their_facts_without_ocr(env):
     again = read_facts(JobContext(job_id=uuid.uuid4(), kind="index.read_facts", payload={}, attempt=1,
                                   actor_id=None))
     assert again == {"files": 0, "more": False}  # read once only
+
+
+# ── Search: one hit per content ("N Kopien") ─────────────────────────────────
+
+
+def _index_for_search(env) -> None:
+    from dossra.core.db import session_scope
+    from dossra.modules.indexing import push_documents
+
+    _index_all(env)
+    with session_scope() as s:
+        push_documents(s, [v for k, v in env.items() if "/" in k])
+
+
+def _search(env, who: str, **params) -> dict:
+    return env["as"](who).get("/api/search", params=params).json()
+
+
+def test_search_folds_identical_files_into_the_oldest(env):
+    _index_for_search(env)
+    data = _search(env, "mit", q="notiz")
+    assert [h["path"] for h in data["hits"]] == ["Projekte/2401_Muster/notiz.txt"]
+    assert data["hits"][0]["copies"] == [{"id": str(env["Projekte/2402_Beispiel/notiz.txt"]), "name": "notiz.txt",
+                                          "path": "Projekte/2402_Beispiel/notiz.txt", "source": "NAS"}]
+    assert data["documents"] == 1 and data["ext_counts"] == {"txt": 1}
+    # Each project has the file, so each counts it: the same number its filter shows.
+    assert {c["number"]: c["hits"] for c in data["projects"]} == {"2401": 1, "2402": 1}
+    assert {c["number"]: c["hits"] for c in data["choices"]["projects"]} == {"2401": 1, "2402": 1}
+    assert data["choices"]["ext"] == {"txt": 1} and data["choices"]["sources"][0]["hits"] == 1
+    # Counted over all types while a type is chosen, also once per content.
+    assert _search(env, "mit", q="notiz", typ="txt")["ext_counts"] == {"txt": 1}
+
+
+def test_search_lists_only_copies_the_person_may_see(env):
+    _index_for_search(env)
+    mine = _search(env, "mit", q="plan", typ="pdf")["hits"]
+    assert [(h["path"], [c["path"] for c in h["copies"]]) for h in mine] == [
+        ("Projekte/2401_Muster/Plaene/plan.pdf", ["Archiv/2019/plan Kopie.pdf"])]
+    boss = _search(env, "chef", q="plan", typ="pdf")["hits"]
+    assert [[c["path"] for c in h["copies"]] for h in boss] == [["Archiv/2019/plan Kopie.pdf", "_Office/plan.pdf"]]
+
+
+def test_a_visible_copy_shows_when_the_original_is_hidden(env):
+    """Also when the index still has the original's old groups: the database decides."""
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+
+    _index_for_search(env)
+    with session_scope() as s:
+        s.get(Document, env["Projekte/2401_Muster/notiz.txt"]).groups = ["leitung"]
+    hits = _search(env, "mit", q="notiz")["hits"]
+    assert [(h["path"], h["copies"]) for h in hits] == [("Projekte/2402_Beispiel/notiz.txt", [])]
+
+
+def test_search_folds_only_files_that_match(env):
+    _index_for_search(env)
+    hits = _search(env, "mit", q="notiz", projekt=str(env["2402"]))["hits"]
+    assert [(h["path"], h["copies"]) for h in hits] == [("Projekte/2402_Beispiel/notiz.txt", [])]
+
+
+def test_search_with_every_copy_and_without_hashes(env):
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+
+    _index_for_search(env)
+    data = _search(env, "mit", q="notiz", kopien="true")
+    assert len(data["hits"]) == data["documents"] == 2 and all(h["copies"] == [] for h in data["hits"])
+    empty = _search(env, "mit", q="leer")
+    assert empty["documents"] == 2  # empty files are not copies of each other
+    with session_scope() as s:
+        s.get(Document, env["Projekte/2401_Muster/notiz.txt"]).sha256 = None  # not hashed yet
+    assert _search(env, "mit", q="notiz")["documents"] == 2

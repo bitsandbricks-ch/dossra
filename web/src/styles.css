@@ -247,12 +247,15 @@ mark { background: var(--d-mark); color: var(--d-ink); border-radius: 3px; paddi
 .card-snippet { font-size: 13.5px; color: #3f3f46; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card-project { font-size: 12px; color: var(--d-muted); display: flex; gap: 6px; align-items: center; }
 .card-path { font-family: var(--bnb-font-mono); font-size: 11px; color: var(--d-faint); word-break: break-all; }
-.card-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.card-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
 .card-sub { font-size: 12px; color: var(--d-faint); }
 .card-main > .card-sub { font-size: 13px; color: var(--d-muted); }
 .card-link { font-size: 13px; white-space: nowrap; }
 .page-pill { font-family: var(--bnb-font-mono); font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #f3f3f5; color: #3f3f46; border: 0; }
 button.page-pill { cursor: pointer; padding: 2px 9px; }
+.copies { display: inline-flex; }
+.doc-name .copies { margin-left: 6px; font-weight: 400; }
+.copies-menu { max-height: 320px; overflow-y: auto; }
 .page-pill.current { background: var(--d-planblau); color: #fff; }
 .meter { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--d-muted); white-space: nowrap; }
 .meter-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }

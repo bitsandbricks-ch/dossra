@@ -32,6 +32,11 @@ they are called and wherever they are. It shows the original, the copies, and ho
 Like everywhere: an admin sees only the files their NAS groups allow. A copy they can't see is not listed and not
 counted; a group with only one visible file doesn't appear.
 
+## In search
+
+Search shows identical files once, the oldest matching file, with "4 Kopien" for the others
+([search.md](search.md), "Identical files"). A copy the person can't see is not listed and not counted there either.
+
 ## API
 
 | Call | What |
@@ -40,5 +45,5 @@ counted; a group with only one visible file doesn't appear.
 | `GET /api/admin/duplicates.csv` (same filters) | the list for Excel |
 | `POST /api/admin/duplicates/hash` | queue `index.hash_missing` now |
 
-Code: `backend/src/dossra/api/admin_duplicates.py`, `modules/indexing.py` (`file_hash`, `hash_missing`),
+Code: `backend/src/dossra/api/admin_duplicates.py`, `modules/duplicates.py` (shared with search), `modules/indexing.py` (`file_hash`, `hash_missing`),
 `web/src/pages/admin/DuplicatesPage.tsx`. Tests: `backend/tests/test_duplicates.py`, `AdminPages.test.tsx`.
