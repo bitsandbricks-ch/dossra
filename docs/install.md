@@ -82,7 +82,7 @@ It asks for the password of `dossra-leser` and starts the first sync.
 
 ## Update
 
-Every push to `main` publishes a new image (`latest` and `sha-<commit>`). To update:
+A push to `main` publishes a new image (`sha-<commit>`, and `latest` only when that commit is still the current head of `main`) after the required CI jobs pass; failed or cancelled CI runs do not publish. To update:
 
 - **Container Manager > Project > dossra > Action > Stop**, then **Image**: update `ghcr.io/bitsandbricks-ch/dossra`,
   then **Project > Action > Start**, or
@@ -148,8 +148,9 @@ resolver default to `websecure` and `myresolver` and can be changed with
 
 Deploys are **pull-based**, so nothing on GitHub needs to reach the office network.
 
-1. A push to `main` runs CI and `.github/workflows/image.yml`, which publishes `ghcr.io/bitsandbricks-ch/dossra:latest`
-   and `:sha-<commit>`.
+1. A push to `main` runs CI; only after the required CI jobs pass does `.github/workflows/image.yml` publish
+   `ghcr.io/bitsandbricks-ch/dossra:sha-<commit>` (and `:latest` only if that commit is still the current head of
+   `main`). Failed or cancelled CI runs do not publish an image.
 2. Every 5 minutes, a systemd timer on a helper machine (any Linux box with `ssh` and `curl` that reaches the Docker
    host) runs `deploy/dossra-deploy.sh`. It reads the digest of `:latest` from ghcr.io. When it changed, it copies
    `docker-compose.yml` and `docker-compose.traefik.yml` from `main` to `DEPLOY_DIR` on the Docker host, runs
@@ -198,5 +199,7 @@ Mike's own lab is deployed from the infra repository instead, not with these fil
 
 - **workflows**: `actionlint` on the workflows and `shellcheck` on `deploy/*.sh`.
 
-`.github/workflows/image.yml` publishes the image to `ghcr.io` when `main` changes; the automation VM then deploys it
-(see "Automatic deploy").
+On a push to `main`, after `backend`, `web`, `docker` and `workflows` all pass, `.github/workflows/ci.yml` invokes
+`.github/workflows/image.yml` to publish `sha-<commit>` to `ghcr.io` (adding `latest` only when that commit is still
+the current head of `main`); failed or cancelled CI runs do not publish. The automation VM then deploys it (see
+"Automatic deploy").
