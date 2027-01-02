@@ -1,8 +1,8 @@
 # Dossra: notes for Claude
 
 File and norm search for Swiss architecture offices, self-hosted. Start with [README.md](README.md) (run, settings, list
-of docs) and [docs/architecture.md](docs/architecture.md) (parts and the rules that must hold). What is going on now:
-[STATUS.md](STATUS.md).
+of docs) and [docs/architecture.md](docs/architecture.md) (parts and the rules that must hold).
+The status of the work is in the GitHub issues and pull requests.
 
 ## Rules
 
@@ -16,7 +16,7 @@ of docs) and [docs/architecture.md](docs/architecture.md) (parts and the rules t
 
 ## Work
 
-- One issue per branch and PR. The PR closes its issue, and updates STATUS.md and the docs it touches.
+- One issue per branch and PR. The PR closes its issue and updates the docs it touches.
 - Changed a table: add an Alembic migration ([docs/migrations.md](docs/migrations.md)).
 - Changed index fields or analyzers: raise `SCHEMA_VERSION` in `backend/src/dossra/search/index.py`.
 
