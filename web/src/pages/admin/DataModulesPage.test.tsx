@@ -22,7 +22,7 @@ function mockServer(routes: Record<string, unknown>) {
 
 function show(path: string) {
   return render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/admin/*" element={<AdminRoutes />} />

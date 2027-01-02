@@ -74,7 +74,7 @@ function SignedIn() {
 
 function show(path = '/projekte/p1/grundstueck') {
   return render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <AuthProvider>
         <MemoryRouter initialEntries={[path]}>
           <Routes>

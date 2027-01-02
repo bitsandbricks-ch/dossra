@@ -20,7 +20,7 @@ describe('SaveSearchDialog', () => {
     }));
     const onSaved = vi.fn();
     render(
-      <MantineProvider>
+      <MantineProvider env="test">
         <SaveSearchDialog opened onClose={() => {}} onSaved={onSaved}
           search={{ query: 'Brandschutz', types: ['pdf'], project_id: null }} />
       </MantineProvider>,
