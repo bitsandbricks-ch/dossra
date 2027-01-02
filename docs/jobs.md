@@ -149,4 +149,4 @@ API (admins only): `GET /api/admin/jobs?view=now|history&status=`, `GET /api/adm
 `GET|PATCH /api/admin/schedules`, `POST /api/admin/schedules/{id}/run`, `POST /api/admin/index/rebuild`.
 
 Old jobs are deleted every night (`housekeeping.prune`: finished after 30 days, dead after 90); their log goes with
-them.
+them. The same job deletes expired sessions and the previews of files that no longer exist (see [files.md](files.md)).

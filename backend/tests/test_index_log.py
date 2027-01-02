@@ -85,3 +85,4 @@ def test_finished_index_job_says_how_many_files_were_indexed_and_skipped():
 
     assert result_text({"done": 23, "skipped": 2, "failed": 0, "more": False}) == "23 indexiert, 2 übersprungen"
     assert result_text({"done": 0, "skipped": 0, "failed": 0}) == "0 indexiert"
+    assert result_text({"jobs": 0, "sessions": 0, "previews": 3}) == "3 Vorschauen gelöscht"
