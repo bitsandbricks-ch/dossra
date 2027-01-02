@@ -78,6 +78,12 @@ fonts (same metrics as Calibri and Cambria, so page breaks stay close to Word's)
 Limits: preview reads files up to `DOSSRA_EXTRACT_MAX_MB` (default 200 MB); downloads up to 500 MB
 (`DOWNLOAD_MAX_MB` in `modules/files.py`). Bigger files answer with a German message to open them in the Finder.
 
+## Cleaning up previews
+
+`DATA_DIR/previews` holds the converted PDFs, drawings, small pictures and video copies. When a file is deleted on the
+NAS or its source is removed, its previews go with the next nightly `housekeeping.prune` (3:15), so content the office
+deleted does not stay on the server. The job's result says how many were removed (`previews`).
+
 ## Opening on the NAS
 
 `openOnNas.ts` picks the main button by the person's system:

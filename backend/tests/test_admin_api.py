@@ -180,3 +180,60 @@ def test_source_detail_has_plain_state_runs_and_next_run(client):
     assert "next_run" in d
     client.patch(f"/api/admin/sources/{src['id']}", json={"enabled": False})
     assert client.get(f"/api/admin/sources/{src['id']}").json()["state_state"] == "paused"
+
+
+def test_nightly_cleanup_deletes_previews_of_files_that_are_gone(client, tmp_path):
+    """Deleted on the NAS or source removed: the previews go. Files that still exist keep theirs."""
+    from types import SimpleNamespace
+
+    from PIL import Image
+    from sqlalchemy import select
+
+    from dossra.core.config import get_settings
+    from dossra.core.db import session_scope
+    from dossra.core.models import Document
+    from dossra.modules import indexing
+    from dossra.modules.housekeeping import prune
+
+    me = client.get("/api/auth/me").json()["id"]
+    client.patch(f"/api/admin/users/{me}", json={"nas_groups": ["projekte"]})
+    client.post("/api/auth/login", json=ADMIN)
+
+    def job(**payload):
+        return SimpleNamespace(payload=payload, job_id=uuid.uuid4())
+
+    def add_source(name: str) -> str:
+        root = tmp_path / name
+        root.mkdir()
+        (root / f"{name}.mp4").write_bytes(b"video")
+        Image.new("RGB", (50, 50)).save(root / f"{name}.jpg")
+        r = client.post("/api/admin/sources", json={"name": name, "provider_id": "local.folder",
+                                                    "settings": {"root_path": str(root)}, "default_groups": ["projekte"]})
+        assert r.status_code == 201, r.text
+        indexing.sync_source(job(source_id=r.json()["id"]))
+        return r.json()["id"]
+
+    nas, old = add_source("nas"), add_source("alt")
+    with session_scope() as s:
+        ids = {name: str(doc_id) for name, doc_id in s.execute(select(Document.name, Document.id))}
+    for name, doc_id in ids.items():
+        kind = "preview" if name.endswith(".mp4") else "thumb"
+        assert client.get(f"/api/files/{doc_id}/{kind}").status_code == 200
+    previews = get_settings().data_dir / "previews"
+    (previews / "notiz.txt").write_text("not a preview")
+
+    def left() -> set[str]:
+        return {name for name, doc_id in ids.items() if list(previews.glob(f"{doc_id}-*"))}
+
+    assert prune(job())["previews"] == 0
+    assert left() == set(ids)
+
+    (tmp_path / "nas" / "nas.mp4").unlink()
+    indexing.sync_source(job(source_id=nas))
+    assert prune(job())["previews"] == 1
+    assert left() == {"nas.jpg", "alt.mp4", "alt.jpg"}
+
+    assert client.delete(f"/api/admin/sources/{old}").status_code == 204
+    assert prune(job())["previews"] == 2
+    assert left() == {"nas.jpg"}
+    assert (previews / "notiz.txt").exists()

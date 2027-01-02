@@ -125,6 +125,25 @@ def _drop_old(d: Document, keep: Path) -> None:
             old.unlink(missing_ok=True)
 
 
+def drop_orphan_previews(s: Session) -> int:
+    """Delete previews of files Dossra no longer knows (deleted on the source, or the source was removed). Previews
+    that exist are listed before the documents are read, so one made meanwhile for a new file is never touched."""
+    folder = get_settings().data_dir / "previews"
+    if not folder.is_dir():
+        return 0
+    by_id: dict[uuid.UUID, list[Path]] = {}
+    for path in folder.iterdir():
+        try:
+            by_id.setdefault(uuid.UUID(path.name[:36]), []).append(path)  # <document id>-<mtime>-<size>.<ext>
+        except ValueError:
+            continue  # not one of our names
+    known = set(s.scalars(select(Document.id)))
+    gone = [path for doc_id, paths in by_id.items() if doc_id not in known for path in paths]
+    for path in gone:
+        path.unlink(missing_ok=True)
+    return len(gone)
+
+
 def dxf_to_svg(d: Document, data: bytes) -> Path:
     """DXF -> SVG (model space, black lines on white), cached until the file changes. Raises RuntimeError (German)."""
     import io
