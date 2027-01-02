@@ -95,6 +95,14 @@ Jeder Treffer bekommt eine Relevanz von 0 bis 1000 (Maus auf den Balken: «Relev
 - «Sortieren: Neueste» ordnet stattdessen nach Datum. Normen bekommen ihre Punkte gleich, aus ihrem
   Registereintrag (nie aus Normtext).
 
+## Gleiche Dateien
+
+Liegt dieselbe Datei an mehreren Orten, zeigt Dossra sie nur einmal: die älteste, mit dem Vermerk «4 Kopien». Ein Klick
+darauf zeigt, wo die Kopien liegen. Gleich heisst: der Inhalt stimmt genau überein, der Name darf anders sein.
+
+- Gezählt werden nur Kopien, die auch zur Suche und zu den Filtern passen und die du öffnen darfst.
+- In einem Ordner (Dateien) siehst du weiterhin jede Datei.
+
 ## Felder
 
 Mit einem Feld suchst du nur an einer Stelle. Nach dem Doppelpunkt kommt kein Leerschlag.
@@ -202,6 +210,13 @@ the `source` term when the rule has a source. `matches()` runs the same regex in
 on the System page. `hidden` counts the files the rules took out (visible ones only, after all other filters);
 `/api/search?ausschluss=aus` ignores the rules. The `relpath` field came with `SCHEMA_VERSION` 3: an older index is
 rebuilt on start.
+
+**Identical files.** `Searcher(copies_of=...)` gets `modules/duplicates.py` from the API: which of the matching files
+are copies of another one, by `document.sha256` in the database (the index has no hash). Each group becomes one hit,
+the oldest matching file, with the others in `copies`. By relevance the group keeps the place of its best file. All
+counts (files, types, projects, filter menus) count a content once per value, so they equal what the filter then
+shows; `hidden` still counts files. `/api/search?kopien=true` gives every file its own hit; the folder browser uses it. Files
+without a hash yet are never folded.
 
 **Known limits.** Compound and leading-wildcard queries scan the term dictionary; fine for an office archive
 (the demo share answers in a few ms), watch it on very large shares. Document counts are exact up to

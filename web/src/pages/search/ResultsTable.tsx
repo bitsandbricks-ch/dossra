@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { documentFileUrl, type NormCard, type ProjectHitCard, type SearchHit } from '../../api';
 import { formatDate, snippetParts, trimToHit } from '../../format';
 import { PathCrumbs } from '../files/PathCrumbs';
+import { Copies } from './Copies';
 import { Parts } from './Parts';
 import { fileHref, stop, useResultNav, type Row } from './useResultNav';
 
@@ -137,6 +138,7 @@ export function ResultsTable({ hits, norms = [], offset, selectedId, onSelect, o
                   {h.text_searched === false && (
                     <span className="tag" title={h.text_note ?? undefined}>Nur Name durchsucht</span>
                   )}
+                  <Copies hit={h} query={query} />
                 </div>
                 {h.text_searched === false && h.text_note && (
                   <div style={{ marginTop: 3, fontSize: 12, color: 'var(--d-muted)' }}>{h.text_note}</div>

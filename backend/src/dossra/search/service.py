@@ -6,7 +6,7 @@ import html
 import re
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -45,6 +45,8 @@ class Hit:
     words: int = 0
     # `score` is the relevance 0-1000 (see TIERS); `bm25` is the search engine's own score, used to break ties.
     bm25: float = 0.0
+    # Identical files that also match, folded into this hit (ids, oldest first).
+    copies: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -132,6 +134,12 @@ def relevance(counts: dict[str, list[int]]) -> int:
     return round(total / words)
 
 
+def _count(pairs: Iterable[tuple[str, str]]) -> dict[str, int]:
+    """Files per value (file type, project ...) from (value, file) pairs; a pair that comes twice counts once. With
+    the original's id as the file, identical files count once per value: as many as the filter on it would show."""
+    return dict(Counter(value for value, _file in set(pairs)))
+
+
 def _first(doc: tantivy.Document, f: str, default=None):
     v = doc.get_first(f)
     return default if v is None else v
@@ -170,8 +178,12 @@ def _fallback_snippet(text_: str, terms: list[Term], n: int = 220) -> str:
 class Searcher:
     def __init__(self, index: SearchIndex, project_resolver: Callable[[str], list[str]] | None = None,
                  site_resolver: Callable[[str, str], list[str]] | None = None,
-                 tag_resolver: Callable[[str], list[str]] | None = None) -> None:
+                 tag_resolver: Callable[[str], list[str]] | None = None,
+                 copies_of: Callable[[list[str]], dict[str, str]] | None = None) -> None:
+        """`copies_of` tells which of some files are copies of another one of them (modules/duplicates.py): search()
+        then shows and counts identical files once. Without it every file is its own hit."""
         self.index = index
+        self.copies_of = copies_of or (lambda ids: {})
         self.builder = Builder(index.index, index.stem, index.exact, project_resolver, site_resolver, tag_resolver)
 
     def _highlight_query(self, node: Node | None) -> tantivy.Query | None:
@@ -329,17 +341,21 @@ class Searcher:
             order.append(did)
             grouped[did] = self._hit(d, score, snip, terms, label)
             found[did] = _counts(d, keys)
-        ext_counts: dict[str, int] = {}
-        project_counts: dict[str, int] = {}
         for did in order:
             h = grouped[did]
             c = found[did]
             h.words = len(keys)
             h.words_found = sum(1 for i in range(len(keys)) if any(c[f][i] for f in c))
             h.bm25, h.score = h.score, relevance(c)
-            ext_counts[h.ext] = ext_counts.get(h.ext, 0) + 1
-            for n in h.projects:
-                project_counts[n] = project_counts.get(n, 0) + 1
+        copies = self.copies_of(order)
+        ext_counts = _count((grouped[i].ext, copies.get(i, i)) for i in order)
+        project_counts = _count((n, copies.get(i, i)) for i in order for n in grouped[i].projects)
+        for copy, original in copies.items():
+            h = grouped[original]
+            h.copies.append(copy)
+            if not (star_only or newest_first):  # a copy with a better name or folder must not lose its place
+                h.score, h.bm25 = max((h.score, h.bm25), (grouped[copy].score, grouped[copy].bm25))
+        order = [i for i in order if i not in copies]
         if ext_filter:
             # The tabs show what each kind would bring, so count without the type filter.
             ext_counts, project_counts = self._counts_of_all(searcher, tantivy.Query.boolean_query(filters + [is_file]))
@@ -395,10 +411,11 @@ class Searcher:
             for _score, addr in res.hits:
                 d = searcher.doc(addr).to_dict()
                 files.setdefault(d["doc_id"][0], {f: d.get(f, []) for f in chosen})
+            copies = self.copies_of(list(files))
             for f in chosen:
                 others = {o: set(v) for o, v in chosen.items() if o != f and v}
-                out[f] = dict(Counter(v for x in files.values() if all(w.intersection(x[o]) for o, w in others.items())
-                                      for v in x[f]))
+                out[f] = _count((v, copies.get(i, i)) for i, x in files.items()
+                                if all(w.intersection(x[o]) for o, w in others.items()) for v in x[f])
             return out
         # More pages than a search reads: ask the index which values occur. It counts pages, not files: no number.
         for f in chosen:
@@ -427,13 +444,14 @@ class Searcher:
         return {_first(searcher.doc(addr), "doc_id", "") for _s, addr in searcher.search(query, MAX_PAGE_HITS).hits}
 
     def _counts_of_all(self, searcher, query) -> tuple[dict[str, int], dict[str, int]]:
-        """Matching files per extension and per project (each file once)."""
+        """Matching files per extension and per project (each file once, identical files together)."""
         seen = {}
         for _score, addr in searcher.search(query, MAX_PAGE_HITS).hits:
             d = searcher.doc(addr)
             seen.setdefault(_first(d, "doc_id", ""), d)
-        return (dict(Counter(_first(d, "ext", "") for d in seen.values())),
-                dict(Counter(n for d in seen.values() for n in d.to_dict().get("project", []))))
+        copies = self.copies_of(list(seen))
+        return (_count((_first(d, "ext", ""), copies.get(i, i)) for i, d in seen.items()),
+                _count((n, copies.get(i, i)) for i, d in seen.items() for n in d.to_dict().get("project", [])))
 
     def count_files(self, q: str, *, groups: list[str], hidden_projects: list[str] | None = None) -> int:
         """How many files (not pages) this person can see match `q`. Cheaper than search(): no snippets, no ranking.

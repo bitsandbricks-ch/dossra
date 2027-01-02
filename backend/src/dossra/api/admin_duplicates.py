@@ -26,7 +26,8 @@ from sqlalchemy.orm import Session
 from ..core import audit, jobs
 from ..core.access import EVERYONE, under
 from ..core.auth import Principal
-from ..core.models import NO_HASH, Document, Job, Project, ProjectFolder, Source
+from ..core.models import Document, Job, Project, ProjectFolder, Source
+from ..modules.duplicates import hashed
 from .deps import DB, admin
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -70,15 +71,11 @@ def _visible(p: Principal):
     return Document.groups.overlap(list(p.nas_groups) + [EVERYONE])
 
 
-def _hashed():
-    return Document.sha256.is_not(None), Document.sha256 != NO_HASH, Document.size > 0
-
-
 def find_groups(s: Session, p: Principal) -> list[Group]:
     """Every group of two or more visible files with the same content, original first (oldest, then shortest
     path), groups by wasted space, largest first."""
     visible = _visible(p)
-    dup = (select(Document.sha256).where(visible, *_hashed()).group_by(Document.sha256)
+    dup = (select(Document.sha256).where(visible, *hashed()).group_by(Document.sha256)
            .having(func.count() > 1))
     rows = s.execute(select(Document.id, Document.source_id, Source.name, Document.rel_path, Document.size,
                             Document.mtime, Document.ext, Document.name, Document.open_url, Document.sha256)

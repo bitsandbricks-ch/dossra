@@ -146,6 +146,19 @@ describe('search page', () => {
     expect(screen.getByRole('button', { name: 'Karten' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it.each(['karten', 'liste'])('identical files are one result with "N Kopien" that opens them (%s)', async (ansicht) => {
+    const copies = [
+      { id: 'd8', name: 'Konzept.pdf', path: 'Archiv/2019/Konzept.pdf', source: 'NAS' },
+      { id: 'd9', name: 'Konzept (2).pdf', path: 'Archiv/2020/Konzept (2).pdf', source: 'NAS' },
+    ];
+    renderResults(result({ hits: [{ ...HIT, copies }, { ...HIT, id: 'd2', title: 'Werkplan', copies: [] }] }), `/?q=Holzelementbau&ansicht=${ansicht}`);
+    await userEvent.click(await screen.findByRole('button', { name: '2 Kopien' })); // only the first result has the button
+    const item = await screen.findByRole('menuitem', { name: 'NAS/Archiv/2020/Konzept (2).pdf' }, { timeout: 3000 });
+    expect(screen.getByTestId('where')).not.toHaveTextContent('doc='); // the card's own preview stayed closed
+    await userEvent.click(item);
+    expect(await screen.findByTestId('where')).toHaveTextContent('/dateien/d9?q=Holzelementbau&seite=7');
+  });
+
   it('switches to the list and back with Karten / Liste', async () => {
     mockFetch({ '/api/search': result() });
     page('/?q=Holzelementbau');

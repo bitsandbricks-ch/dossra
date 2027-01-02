@@ -133,6 +133,8 @@ export interface SearchHit {
   /** Relevance meter: search words found in the file, of `words` ("beide Begriffe", "1 von 2 Begriffen"). */
   words_found?: number;
   words?: number;
+  /** Other matching files with the same content, oldest first; the hit itself is the oldest ("4 Kopien"). */
+  copies?: { id: string; name: string; path: string; source: string | null }[];
 }
 
 export interface NormSection {
@@ -224,6 +226,8 @@ export interface SearchParams {
   unterordner?: boolean;
   /** "aus": show the files that search exclusion rules would hide. */
   ausschluss?: 'aus' | null;
+  /** True: every copy of a file is its own hit, instead of one hit with `copies`. */
+  kopien?: boolean;
   offset?: number;
   limit?: number;
 }
@@ -232,7 +236,7 @@ export const search = (p: SearchParams, signal?: AbortSignal) =>
   get<SearchResult>('/api/search', {
     q: p.q, projekt: p.projekt, typ: p.typ, quelle: p.quelle, tag: p.tag, jahr: p.jahr, sort: p.sort ?? undefined,
     ordner: p.ordner ?? undefined, unterordner: p.unterordner === false ? 'false' : undefined, offset: p.offset,
-    limit: p.limit, ausschluss: p.ausschluss ?? undefined,
+    limit: p.limit, ausschluss: p.ausschluss ?? undefined, kopien: p.kopien ? 'true' : undefined,
   }, signal);
 
 /** Choices for the filter dropdowns: only what this person can see. */

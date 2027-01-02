@@ -12,6 +12,7 @@ import { documentPage, type NormCard, type ProjectHitCard, type SearchHit } from
 import { snippetParts, trimToHit } from '../../format';
 import { thumbUrl } from '../files/api';
 import { PathCrumbs } from '../files/PathCrumbs';
+import { Copies } from './Copies';
 import { Parts } from './Parts';
 import { mixRows, titleAfterCode } from './ResultsTable';
 import { fileHref, stop, useResultNav } from './useResultNav';
@@ -115,9 +116,10 @@ function FileResult({ hit: h, query, selected, ...props }: { hit: SearchHit; que
           <div className="card-project"><span className="pnr">{h.project.number}</span>· {h.project.phase || h.project.name}</div>
         )}
         <div className="card-path"><PathCrumbs sourceId={h.source_id} sourceName={h.source} path={h.path} fileId={h.id} q={query} tabbable={false} /></div>
-        {pills.length > 0 && (
+        {(pills.length > 0 || !!h.copies?.length) && (
           <div className="card-pills">
             {pills.map((p) => <span key={p} className="page-pill">{p}</span>)}
+            <Copies hit={h} query={query} />
           </div>
         )}
       </div>

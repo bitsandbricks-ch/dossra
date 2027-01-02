@@ -18,7 +18,7 @@ from ..core.config import get_settings
 from ..core.models import Alert, Document, DocumentPage, Norm, Project, Source, Tag
 from ..extract import SUPPORTED
 from ..geodata import service as geodata
-from ..modules import ai_settings, exclusions, features, site, tags
+from ..modules import ai_settings, duplicates, exclusions, features, site, tags
 from ..modules import projects as proj
 from ..providers.runtime import instance
 from ..providers.sdk import ProviderError
@@ -58,9 +58,11 @@ def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None =
            ordner: str | None = Query(None, max_length=2000), unterordner: bool = True,
            offset: int = Query(0, ge=0, le=10_000), limit: int = Query(20, ge=1, le=1000),
            sort: str = Query("relevanz", pattern="^(relevanz|neu)$"),
-           ausschluss: str = Query("an", pattern="^(an|aus)$"), s: Session = DB, p: Principal = Depends(principal)) -> dict:
+           ausschluss: str = Query("an", pattern="^(an|aus)$"), kopien: bool = False,
+           s: Session = DB, p: Principal = Depends(principal)) -> dict:
     """`tag`: files with any of these tags or a tag below one of them. `ausschluss=aus` shows the
-    files that search exclusion rules (System › Ausschlüsse) would hide.
+    files that search exclusion rules (System › Ausschlüsse) would hide. Files with identical content are one hit, the
+    oldest of those that match, with the others in `copies`; `kopien=true` gives every file its own hit.
     A question ("Welcher Abbrand gilt nach TEST 901?") is searched by its words: all of them, or if no file has them
     all, any of them. The answer then has `question` true and the words in `question_words`."""
     question = is_question(q)
@@ -76,7 +78,8 @@ def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None =
         if len(chosen) == 1:
             scope = {"id": str(chosen[0].id), "number": chosen[0].number, "name": chosen[0].name}
     searcher = Searcher(get_index(), lambda t: proj.resolve_numbers(s, p, t),
-                        lambda f, v: site.resolve_field(s, p, f, v), lambda t: tags.resolve(s, t))
+                        lambda f, v: site.resolve_field(s, p, f, v), lambda t: tags.resolve(s, t),
+                        None if kopien else lambda ids: duplicates.copies_of(s, p, ids))
     tagged = files_with_tags(s, tag)
     rules = exclusions.rules(s) if ausschluss == "an" else []
 
@@ -107,6 +110,7 @@ def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None =
                 index.delete_document(h.doc_id)
         r = run(offset, limit)
         docs = in_db([h.doc_id for h in r.hits])
+    copies = in_db([c for h in r.hits for c in h.copies])
     sources = {x.id: x.name for x in s.scalars(select(Source))}
     projects = {x.number.lower(): x for x in s.scalars(proj.visible_query(p))}
     hits = []
@@ -126,6 +130,8 @@ def search(q: str = Query("", max_length=500), projekt: list[uuid.UUID] | None =
             "text_searched": h.has_text, "text_note": None if h.has_text else _text_note(d), "score": h.score,
             "places": h.places, "words_found": h.words_found, "words": h.words,
             "project": {"id": str(pr.id), "number": pr.number, "name": pr.name, "phase": pr.phase} if pr else None,
+            "copies": [{"id": str(c.id), "name": c.name, "path": c.rel_path, "source": sources.get(c.source_id)}
+                       for c in (copies.get(uuid.UUID(i)) for i in h.copies) if c],
         })
     # System › Funktionen: with "Normen und Gesetze" switched off, search shows files only (the register stays).
     norm_ids = [uuid.UUID(n.doc_id) for n in r.norms] if features.area_on(s, "norms") else []
