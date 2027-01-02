@@ -45,11 +45,12 @@ export function fakeServer(routes: Record<string, unknown | Handler>, role: 'adm
   return calls;
 }
 
-/** Render `element` at `path`, inside Mantine, BnbProvider, a router and a signed-in AuthProvider. */
+/** Render `element` at `path`, inside BnbProvider, Mantine, a router and a signed-in AuthProvider. Why Mantine sits
+ * inside and has env="test": src/test/render.tsx. */
 export function renderAt(path: string, routePattern: string, element: ReactElement) {
   return render(
-    <MantineProvider theme={theme}>
-      <BnbProvider theme={theme} locale="de" link={Link} useSearchParams={useSearchParams}>
+    <BnbProvider theme={theme} locale="de" link={Link} useSearchParams={useSearchParams}>
+      <MantineProvider theme={theme} env="test">
         <MemoryRouter initialEntries={[path]}>
           <AuthProvider>
             <SignedIn>
@@ -60,8 +61,8 @@ export function renderAt(path: string, routePattern: string, element: ReactEleme
             </SignedIn>
           </AuthProvider>
         </MemoryRouter>
-      </BnbProvider>
-    </MantineProvider>,
+      </MantineProvider>
+    </BnbProvider>,
   );
 }
 

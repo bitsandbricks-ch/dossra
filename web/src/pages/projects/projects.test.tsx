@@ -48,7 +48,7 @@ function SignedIn() {
 
 function show(path: string) {
   return render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <AuthProvider>
         <MemoryRouter initialEntries={[path]}>
           <Routes>

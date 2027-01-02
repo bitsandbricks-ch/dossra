@@ -91,7 +91,7 @@ function Where() {
 
 function renderAt(url: string) {
   return render(
-    <MantineProvider theme={theme} forceColorScheme="light">
+    <MantineProvider env="test" theme={theme} forceColorScheme="light">
       <MemoryRouter initialEntries={[url]}>
         <Routes>
           <Route path="/dateien/:id" element={<><FilePage /><Where /></>} />

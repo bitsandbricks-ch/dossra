@@ -26,7 +26,7 @@ function mockFetch(items: SavedSearch[]) {
 
 function renderPage() {
   return render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <MemoryRouter>
         <SavedSearchesPage />
       </MemoryRouter>

@@ -138,7 +138,8 @@ To add a filter: add the field to `Filters` and `readFilters()` in `filters.ts`,
    becomes `/projekte/:id`).
 3. Put its API calls next to it in `pages/projects/api.ts`, using `get`/`post`/... from `api.ts`, with types that match
    the server (`/api/docs` shows them).
-4. Add a test next to it (`*.test.tsx`); `test/render.tsx` has `renderAt()` and `mockFetch()`.
+4. Add a test next to it (`*.test.tsx`); `test/render.tsx` has `renderAt()` and `mockFetch()`. A test
+   with its own `MantineProvider` needs `env="test"` on it, else menus sometimes stay hidden.
 
 A new section needs a line in `shell/nav.tsx` (the rail) and a route in `App.tsx`. If people search
 files there, add it to `searchBarFor()` too.
