@@ -36,13 +36,29 @@ jobs:
             echo "::error::Refusing to publish stale commit ${TARGET_SHA}; main is at ${main_sha}."
             exit 1
           fi
-          success_count="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${TARGET_SHA}&status=completed&event=push&branch=main" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
-          if [ "$success_count" -lt 1 ]; then
-            echo "::error::No completed successful CI run found for commit ${TARGET_SHA}."
+          run_ids="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${TARGET_SHA}&status=completed&event=push&branch=main" \
+            --jq '.workflow_runs[].id')"
+          verified_run_id=""
+          for run_id in $run_ids; do
+            jobs_ndjson="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/jobs" \
+              --jq '.jobs[] | {name, status, conclusion}')"
+            if printf '%s\n' "$jobs_ndjson" | jq -s -e '
+              . as $jobs
+              | ["backend", "workflows", "web", "docker"]
+              | all(
+                  . as $req
+                  | any($jobs[]; .name == $req and .status == "completed" and .conclusion == "success")
+                )
+            ' >/dev/null; then
+              verified_run_id="$run_id"
+              break
+            fi
+          done
+          if [ -z "$verified_run_id" ]; then
+            echo "::error::No completed main push CI run with all required jobs (backend, workflows, web, docker) successful found for commit ${TARGET_SHA}."
             exit 1
           fi
-          echo "Verified successful CI run for main commit ${TARGET_SHA}."
+          echo "Verified required CI jobs passed in run ${verified_run_id} for main commit ${TARGET_SHA}."
 
   publish:
     needs: [verify-ci]
