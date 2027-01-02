@@ -36,7 +36,7 @@ jobs:
             echo "::error::Refusing to publish stale commit ${TARGET_SHA}; main is at ${main_sha}."
             exit 1
           fi
-          success_count="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${TARGET_SHA}&status=completed" \
+          success_count="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${TARGET_SHA}&status=completed&event=push&branch=main" \
             --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
           if [ "$success_count" -lt 1 ]; then
             echo "::error::No completed successful CI run found for commit ${TARGET_SHA}."
