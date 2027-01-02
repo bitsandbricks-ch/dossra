@@ -1,19 +1,72 @@
-# Publishes the server image to GitHub Container Registry when main changes.
+# Publishes the server image to GitHub Container Registry after CI succeeds on main.
 # The NAS pulls ghcr.io/bitsandbricks-ch/dossra:latest (or a sha-... tag to pin a version).
 name: Image
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   packages: write
 
 jobs:
-  publish:
+  verify-ci:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Verify CI passed for this commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+          TARGET_REF: ${{ github.ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET_REF" != "refs/heads/main" ]; then
+            echo "::error::Manual image publish is only allowed from main (got $TARGET_REF)."
+            exit 1
+          fi
+          main_sha="$(gh api "repos/${REPO}/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$TARGET_SHA" != "$main_sha" ]; then
+            echo "::error::Refusing to publish stale commit ${TARGET_SHA}; main is at ${main_sha}."
+            exit 1
+          fi
+          run_ids="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?head_sha=${TARGET_SHA}&status=completed&event=push&branch=main" \
+            --jq '.workflow_runs[].id')"
+          verified_run_id=""
+          for run_id in $run_ids; do
+            jobs_ndjson="$(gh api --paginate "repos/${REPO}/actions/runs/${run_id}/jobs" \
+              --jq '.jobs[] | {name, status, conclusion}')"
+            if printf '%s\n' "$jobs_ndjson" | jq -s -e '
+              . as $jobs
+              | ["backend", "workflows", "web", "docker"]
+              | all(
+                  . as $req
+                  | any($jobs[]; .name == $req and .status == "completed" and .conclusion == "success")
+                )
+            ' >/dev/null; then
+              verified_run_id="$run_id"
+              break
+            fi
+          done
+          if [ -z "$verified_run_id" ]; then
+            echo "::error::No completed main push CI run with all required jobs (backend, workflows, web, docker) successful found for commit ${TARGET_SHA}."
+            exit 1
+          fi
+          echo "Verified required CI jobs passed in run ${verified_run_id} for main commit ${TARGET_SHA}."
+
+  publish:
+    needs: [verify-ci]
+    if: ${{ !cancelled() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && needs.verify-ci.result == 'success')) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -22,12 +75,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - id: main-head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/${REPO}/git/ref/heads/main" --jq '.object.sha')"
+          if [ "${GITHUB_SHA}" = "${main_sha}" ]; then
+            echo "is_latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is_latest=false" >> "$GITHUB_OUTPUT"
+          fi
       - id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ steps.main-head.outputs.is_latest == 'true' }}
             type=sha,prefix=sha-
       - uses: docker/build-push-action@v7
         with:
