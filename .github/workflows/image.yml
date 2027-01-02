@@ -46,7 +46,7 @@ jobs:
 
   publish:
     needs: [verify-ci]
-    if: ${{ !cancelled() && (github.event_name == 'workflow_call' || needs.verify-ci.result == 'success') }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && needs.verify-ci.result == 'success')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

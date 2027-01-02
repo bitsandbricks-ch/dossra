@@ -3,6 +3,9 @@
 #
 # Build:  docker build -t ghcr.io/bitsandbricks-ch/dossra:latest .
 
+# --- Stage 0: uv binary (declared as FROM so Dependabot can track updates) -----------------------------------------
+FROM ghcr.io/astral-sh/uv:0.11 AS uv
+
 # --- Stage 1: build the web UI (web/ -> web/dist) ---------------------------------------------------------------
 FROM node:22-slim AS web
 WORKDIR /src
@@ -38,7 +41,7 @@ RUN apt-get update \
         fonts-crosextra-carlito fonts-crosextra-caladea fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.11 /uv /usr/local/bin/uv
+COPY --from=uv /uv /usr/local/bin/uv
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
